@@ -310,7 +310,7 @@ describe("The walkthrough", function()
             assert.is_false(tour.skip:IsShown())
             wow.run(tour.back, "OnClick")
             assert.are.equal(#ns.Walkthrough.STEPS - 1, ns.Walkthrough.Step())
-            assert.are.equal(weapon, wow.settings.opened, "back on the weapon and food step, its page still open")
+            assert.are.equal("Weapon and food buffs are here to stay", tour.title:GetText(), "back on the weapon and food step")
         end)
 
         it("scrolls the panel to the step's rows, within its range, now and once laid out", function()

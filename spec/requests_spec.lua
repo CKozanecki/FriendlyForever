@@ -1007,6 +1007,7 @@ describe("Buff requests in chat", function()
             wow.run(tour.next, "OnClick")
             wow.run(tour.next, "OnClick")
             wow.run(tour.next, "OnClick")
+            wow.run(tour.next, "OnClick")
             assert.are.equal(ns.Config.WALKTHROUGH_VERSION, ns.db.walkthrough.seen)
         end)
 
