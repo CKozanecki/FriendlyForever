@@ -2516,6 +2516,28 @@ test("each walkthrough step shown keeps its text inside it, on the screen, its r
                     end,
                 })
             end
+            if step.button then
+                -- The step's own button (#548): shown, its label inside it, across
+                -- inside the window, in its row between the text and Next.
+                check(walkthrough.action:IsShown(), label .. ": the button isn't shown")
+                CheckAll({
+                    function() AcrossInside(walkthrough, walkthrough.action, label .. " button") end,
+                    function() FrameTextInside(walkthrough.action, label .. " button", 1) end,
+                    function()
+                        local _, sb = Edges(walkthrough.scroll, "GetTop", "GetBottom")
+                        local bt, bb = Edges(walkthrough.action, "GetTop", "GetBottom")
+                        local nt = Edges(walkthrough.next, "GetTop", "GetBottom")
+                        if not (sb and bt and nt) then
+                            report("LAYOUT " .. label .. " button row: edges can't be read here")
+                            return
+                        end
+                        local line = ("LAYOUT %s button row: %.0f..%.0f, text area's bottom %.0f, Next's top %.0f")
+                            :format(label, bb, bt, sb, nt)
+                        report(line)
+                        check(bt <= sb + 1 and bb >= nt - 1, line .. ": overlaps the text or the buttons")
+                    end,
+                })
+            end
             local row = STEP_ROWS[step.name]
             if row then
                 -- The panel scrolls again a frame later, once laid out. A
