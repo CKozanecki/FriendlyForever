@@ -1,0 +1,119 @@
+-- Spec: #548
+-- Weapon and food buffs graduate from experimental: no player-facing text
+-- calls them experimental (raid assignments still do), they stay off, and
+-- one What's new step, seen once, has a button to their page.
+local wow = require("spec.support.wow")
+
+local STEP = "Weapon and food buffs are here to stay"
+
+local function stepIndex(ns)
+    for i, step in ipairs(ns.Walkthrough.STEPS) do
+        if step.title == STEP then return i end
+    end
+    error("no such step")
+end
+
+local function allText(frame, out)
+    out = out or {}
+    if frame.GetText then out[#out + 1] = tostring(frame:GetText() or "") end
+    if frame.GetChildren then
+        for _, child in ipairs({ frame:GetChildren() }) do allText(child, out) end
+    end
+    return out
+end
+
+describe("Weapon and food buffs after they graduate (#548)", function()
+    describe("the step (white)", function()
+        it("shows once after updating from 1.7.0 (walkthrough version 5), and not again", function()
+            local ns = wow.boot({ walkthrough = true, db = { enabled = true, walkthrough = { seen = 5, firstRun = false } } })
+            local tour = ns.Walkthrough.Frame()
+            assert.is_true(tour:IsShown())
+            assert.is_true(ns.Walkthrough.WhatsNew())
+            assert.are.equal("What's new: " .. STEP, tour.title:GetText())
+            assert.matches("no longer experimental", tour.stepText:GetText())
+            assert.matches("Well Fed", tour.stepText:GetText())
+            assert.matches("5%% more experience", tour.stepText:GetText())
+            assert.matches("always needs a click", tour.stepText:GetText())
+            assert.is_true(tour.action:IsShown())
+            wow.run(tour.skip, "OnClick")
+            assert.are.equal(ns.Config.WALKTHROUGH_VERSION, ns.db.walkthrough.seen)
+            -- The next login shows nothing.
+            local again = wow.boot({ walkthrough = true, db = ns.db })
+            assert.is_false(again.Walkthrough.Frame():IsShown())
+        end)
+
+        it("its button opens the Weapon and food buffs page", function()
+            local ns = wow.boot({ walkthrough = true, db = { enabled = true, walkthrough = { seen = 5, firstRun = false } } })
+            local tour = ns.Walkthrough.Frame()
+            wow.settings.opened = nil
+            wow.run(tour.action, "OnClick")
+            local weapon = select(3, ns.Options.Pages())
+            assert.are.equal(weapon.category:GetID(), wow.settings.opened)
+            assert.are.equal("Open the Weapon and food buffs page", tour.action:GetText())
+        end)
+
+        it("is in a new install's first-run walkthrough, before the closing step", function()
+            local ns = wow.boot({ walkthrough = true })
+            assert.are.equal(#ns.Walkthrough.STEPS - 1, stepIndex(ns))
+            local tour = ns.Walkthrough.Frame()
+            local found = false
+            while ns.Walkthrough.Step() do
+                if tour.title:GetText() == STEP then found = true end
+                wow.run(tour.next, "OnClick")
+            end
+            assert.is_true(found)
+        end)
+
+        it("only the step's own window shows the button", function()
+            local ns = wow.boot({ walkthrough = true })
+            local tour = ns.Walkthrough.Frame()
+            assert.is_false(tour.action:IsShown())
+            local index = stepIndex(ns)
+            while ns.Walkthrough.Step() < index do wow.run(tour.next, "OnClick") end
+            assert.is_true(tour.action:IsShown())
+            wow.run(tour.next, "OnClick")
+            assert.is_false(tour.action:IsShown())
+        end)
+    end)
+
+    describe("nothing changes (black)", function()
+        it("weapon and food buffs stay off after the update, and the button and skipping change no setting", function()
+            local ns = wow.boot({ walkthrough = true, db = { enabled = true, walkthrough = { seen = 5, firstRun = false } } })
+            local tour = ns.Walkthrough.Frame()
+            assert.is_false(ns.db.buffBack.weaponBuffs == true)
+            assert.is_false(ns.db.buffBack.foodBuffs == true)
+            wow.run(tour.action, "OnClick")
+            wow.run(tour.skip, "OnClick")
+            assert.is_false(ns.db.buffBack.weaponBuffs == true)
+            assert.is_false(ns.db.buffBack.foodBuffs == true)
+        end)
+    end)
+
+    describe("the shipped strings (white)", function()
+        it("no player-facing text calls weapon or food buffs experimental; raid assignments still do", function()
+            local ns = wow.boot({ walkthrough = true })
+            local texts = {}
+            local function add(t) texts[#texts + 1] = tostring(t) end
+            add(ns.Options.WEAPON_HELP)
+            add(ns.Options.FOOD_HELP)
+            for _, step in ipairs(ns.Walkthrough.STEPS) do add(step.title) add(step.text()) end
+            for _, entry in ipairs(ns.OptionsIndex.SETTINGS) do add(entry.name) add(entry.keywords) end
+            local weapon = select(3, ns.Options.Pages())
+            for _, t in ipairs(allText(weapon)) do add(t) end
+            add(weapon.heading and weapon.heading:GetText())
+            for _, t in ipairs(texts) do
+                assert.is_nil(t:lower():find("experimental", 1, true), t)
+            end
+            -- Raid assignments keep the label in /friendly help.
+            wow.printed = {}
+            _G.SlashCmdList.FRIENDLYFOREVER("help")
+            local said = table.concat(wow.printed, "\n")
+            assert.matches("/friendly raid [^\n]*%(experimental%)", said)
+            for line in said:gmatch("[^\n]+") do
+                if not line:find("raid", 1, true) then
+                    assert.is_nil(line:lower():find("experimental", 1, true), line)
+                end
+            end
+        end)
+    end)
+end)

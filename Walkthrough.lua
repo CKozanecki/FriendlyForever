@@ -316,6 +316,24 @@ Walkthrough.STEPS = {
         end,
     },
     {
+        -- Weapon and food buffs are no longer experimental (#548). Off by
+        -- default as before: the step only shows and offers a button.
+        since = 6,
+        title = "Weapon and food buffs are here to stay",
+        button = {
+            text = "Open the Weapon and food buffs page",
+            onClick = function() ns.Options.OpenPage((select(3, ns.Options.Pages()))) end,
+        },
+        text = function()
+            return "Weapon buffs and food buffs are no longer experimental. They stay off until you turn them "
+                .. "on, on the Weapon and food buffs page.\n\n"
+                .. "Weapon buffs offer a stone, oil, poison or shaman's imbue for each hand. Food gives Well Fed "
+                .. "and, on Forever, 5% more experience. Anything that uses an item always needs a click: buff "
+                .. "mode's key never uses one.\n\n"
+                .. "Skipping this changes nothing."
+        end,
+    },
+    {
         since = 1,
         title = "That's it",
         open = function() ns.Options.OpenStart() end,
@@ -344,11 +362,13 @@ local HEIGHT, CHOICE_ROW = 240, 30
 local function Fill()
     local info = steps[step]
     local last = step == #steps
-    local choosing = Choosing(info)
+    local choosing = Choosing(info) or info.button ~= nil
     frame:SetHeight(HEIGHT + (choosing and CHOICE_ROW or 0))
     frame.scroll:SetPoint("BOTTOMRIGHT", -34, 44 + (choosing and CHOICE_ROW or 0))
-    frame.keep:SetShown(choosing)
-    frame.new:SetShown(choosing)
+    frame.keep:SetShown(Choosing(info))
+    frame.new:SetShown(Choosing(info))
+    frame.action:SetShown(info.button ~= nil)
+    if info.button then frame.action:SetText(info.button.text) end
     frame.title:SetText((whatsNew and "What's new: " or "") .. info.title)
     frame.count:SetText(("%d of %d"):format(step, #steps))
     frame.stepText:SetText(info.text())
@@ -448,6 +468,13 @@ local function Create()
     frame.new:SetPoint("LEFT", frame.keep, "RIGHT", 8, 0)
     frame.keep:Hide()
     frame.new:Hide()
+    -- A step's own button (#548), which opens a page, in the same row.
+    frame.action = Button("", 260, function()
+        local info = step and steps[step]
+        if info and info.button then info.button.onClick() end
+    end)
+    frame.action:SetPoint("BOTTOMLEFT", 14, 12 + CHOICE_ROW)
+    frame.action:Hide()
 
     -- It closes as a fight starts, and one asked for in a fight starts
     -- once the fight is over.

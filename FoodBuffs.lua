@@ -1,4 +1,4 @@
--- Food buffs (#544, experimental, off by default): in buff mode, once the
+-- Food buffs (#544, off by default): in buff mode, once the
 -- button has nothing left for favours, your group, your own self-buffs or
 -- your weapon buffs, it offers the one food you chose (buffBack.foodItem)
 -- while you have no Well Fed and carry it. On WoW Forever, cooked food that

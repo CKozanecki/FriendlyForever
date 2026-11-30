@@ -260,14 +260,14 @@ Config.DEFAULTS = {
         fastCastInForm = false,
         -- Weapon buffs (WeaponBuffs.lua, #45): in buff mode, after your
         -- self-buffs, offer a stone, oil, poison or imbue for a hand with
-        -- none. Experimental, off by default (the owner). One kind per hand,
+        -- none. Off by default (the owner). One kind per hand,
         -- from Config.WEAPON_KINDS; "none" offers nothing for that hand.
         weaponBuffs = false,
         weaponMain = "none",
         weaponOff = "none",
         -- Food buffs (FoodBuffs.lua, #544): in buff mode, after your weapon
         -- buffs, offer the food you chose while you have no Well Fed.
-        -- Experimental, off by default (the owner). foodItem: the food's item
+        -- Off by default (the owner). foodItem: the food's item
         -- ID, one of FoodBuffs.FOODS; 0 is none.
         foodBuffs = false,
         foodItem = 0,
@@ -707,7 +707,7 @@ end
 -- version as its `since` and raise the version to match: players who finished
 -- an older one then see only the new steps (#169). A spec checks that
 -- they agree (spec/walkthrough_spec.lua).
-Config.WALKTHROUGH_VERSION = 5
+Config.WALKTHROUGH_VERSION = 6
 
 -- A checked copy of the saved walkthrough state. None at all (settings from
 -- before it): seen 0, so every step shows once, and not a first run, so the

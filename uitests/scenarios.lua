@@ -1448,7 +1448,7 @@ test("the Weapon and food buffs page, on with both hands' kinds and a food, keep
     WithPagesFilled(function()
         local page = FriendlyForeverUIPages.Open("weapon")
         check(page:IsVisible(), "the Weapon and food buffs page didn't open")
-        check(ShowsText(page, "Weapon and food buffs (experimental)"), "the page isn't the renamed one")
+        check(ShowsText(page, "Weapon and food buffs"), "the page isn't the renamed one")
         local food = false
         for _, child in ipairs({ page:GetChildren() }) do
             if child:IsShown() and ShowsText(child, "Prehistoric Pulled Raptor (none carried)") then food = true end

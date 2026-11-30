@@ -295,7 +295,7 @@ describe("The walkthrough", function()
         -- thanks (at the thank-you lines), buff requests, and its own step.
         -- #508: each character's own buffs, on the Weapon buffs page, before the last.
         it("opens each step's page: Buffs three times, Favours, Guild Join, Favours, Buffs, Favours, Weapon buffs, "
-            .. "then Start here", function()
+            .. "the page the weapon and food step leaves open, then Start here", function()
             local seen, lines = {}, {}
             while ns.Walkthrough.Step() < #ns.Walkthrough.STEPS do
                 wow.run(tour.next, "OnClick")
@@ -304,7 +304,7 @@ describe("The walkthrough", function()
             end
             local weapon = select(3, ns.Options.Pages()).category:GetID()
             assert.are.same({ "buffs", "buffs", "buffs", "favours", "guildJoin", "favours", "buffs", "favours",
-                weapon, "Start here" }, seen)
+                weapon, weapon, "Start here" }, seen)
             assert.are.equal("buff", lines.thanks, "the Thanks step opens the thank-you lines")
             assert.are.equal("Finish", tour.next:GetText())
             assert.is_false(tour.skip:IsShown())
