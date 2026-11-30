@@ -1,8 +1,15 @@
 -- Finding a setting (#48): one table of every setting in the options, with
--- the page it's on and words to find it by. /friendly find reads it, and so
--- does the game's own Settings search, where the game has one. A spec checks
--- that every control on every options page is in it, so it can't drift from
--- the pages.
+-- the page it's on and words to find it by. /friendly find reads it. A spec
+-- checks that every control on every options page is in it, so it can't
+-- drift from the pages.
+--
+-- The game's own Settings search doesn't find these (#555). Search tags can
+-- only be added to a heading by calling Blizzard's code from ours, and that
+-- writes our taint into the Settings panel's own tables: its search then ran
+-- tainted, and Blizzard's protected calls on its own pages (the Social page's
+-- Discord button, C_Discord.IsUserOAuthed) were blocked and blamed on us. So
+-- nothing of ours goes into the panel's shared settings list: our pages are
+-- canvas pages only (Options.lua), and the panel lists them by name.
 local _, ns = ...
 
 local OptionsIndex = {}
@@ -10,7 +17,6 @@ ns.OptionsIndex = OptionsIndex
 
 OptionsIndex.MAX_RESULTS = 8 -- lines /friendly find prints; the rest are counted
 OptionsIndex.MAX_QUERY = 40 -- letters (bytes) a search may have
-OptionsIndex.SEARCH_PAGE = "Find a setting" -- the page listing them all, for the game's search
 
 local MAIN = "the top of the options, every tab"
 local EVERY_TAB = "every message tab" -- the greetings' tabs: Favours has its own switches (#491)
@@ -274,37 +280,4 @@ function OptionsIndex.Command(args)
     if #found > OptionsIndex.MAX_RESULTS then
         ns.Print(string.format("  and %d more: add a word to narrow it down.", #found - OptionsIndex.MAX_RESULTS))
     end
-end
-
--- The game's Settings search, where it has one: a page under the addon's
--- listing every setting as a heading tagged with its words, which the
--- search box finds. Only when the client has every part of that API; the
--- other pages are drawn by the addon (canvas pages), which the search can't
--- look into. Returns whether the page was made. Whether Forever's Settings
--- panel has a search box, and finds these, was confirmed in game at launch.
-function OptionsIndex.RegisterSearch(parent)
-    if not (parent and type(Settings) == "table"
-        and type(Settings.RegisterVerticalLayoutSubcategory) == "function"
-        and type(CreateSettingsListSectionHeaderInitializer) == "function") then
-        return false
-    end
-    -- An API shaped differently from expected mustn't stop the options loading.
-    local ok, made = pcall(function()
-        local _, layout = Settings.RegisterVerticalLayoutSubcategory(parent, OptionsIndex.SEARCH_PAGE)
-        for _, entry in ipairs(OptionsIndex.SETTINGS) do
-            local init = CreateSettingsListSectionHeaderInitializer(entry.name .. " (on " .. entry.page .. ")")
-            if init then
-                if type(init.AddSearchTags) == "function" then
-                    local tags = { entry.name, SearchPage(entry) }
-                    for word in entry.keywords:gmatch("%S+") do tags[#tags + 1] = word end
-                    init:AddSearchTags(unpack(tags))
-                end
-                layout:AddInitializer(init)
-            end
-        end
-        return true
-    end)
-    local done = ok and made == true
-    ns.Diag.Log("options", "settings search page: %s", done and "made" or ("not made: " .. tostring(made)))
-    return done
 end

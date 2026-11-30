@@ -1,6 +1,7 @@
--- Spec: #48, #47, #208, #274, #179, #408, #45, #491, #496, #544
--- Finding a setting: /friendly find <word>, the game's Settings search where
--- the client has one, and the one table both read (OptionsIndex.lua).
+-- Spec: #48, #47, #208, #274, #179, #408, #45, #491, #496, #544, #555
+-- Finding a setting: /friendly find <word> and the table it reads
+-- (OptionsIndex.lua). The game's Settings search no longer lists them: what
+-- we'd add to it tainted the panel (#555, spec/settings_taint_spec.lua).
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")
 
@@ -290,73 +291,6 @@ describe("Finding a setting (#48)", function()
             end
             assert.are.same({}, wow.errors)
             assert.are.equal(before, ns.Serialize.Encode(ns.db))
-        end)
-    end)
-
-    describe("the game's Settings search", function()
-        it("isn't used on a client without it, and the options still load", function()
-            assert.is_nil(wow.settings.vertical)
-            local names = {}
-            for _, sub in ipairs(wow.settings.subcategories) do names[#names + 1] = sub.name end
-            assert.is_false(Has(names, ns.OptionsIndex.SEARCH_PAGE))
-            assert.is_false(ns.OptionsIndex.RegisterSearch({}))
-        end)
-
-        it("finds nameplate, snooze and buff settings where the client has it", function()
-            ns = wow.boot({ before = function(state) state.settingsSearch = true end })
-            local search = wow.settings.vertical[1]
-            assert.are.equal(ns.OptionsIndex.SEARCH_PAGE, search.name)
-            assert.are.equal(4242, search.parent:GetID())
-            assert.are.equal(#ns.OptionsIndex.SETTINGS, #search.layout.initializers)
-            assert.are.same({ "Show friendly player names (on the Favours tab)" }, wow.searchSettings("nameplate"))
-            assert.are.same({ "Snooze (on the General page)" }, wow.searchSettings("snooze"))
-            local buff = wow.searchSettings("buff")
-            assert.is_true(Has(buff, "Buff mode key (on the Buffs tab)"))
-            assert.is_true(Has(buff, "Name the buffs in the message (on the Favours tab)"))
-            -- the same table as /friendly find
-            assert.are.equal(#ns.OptionsIndex.Find("buff"), #buff)
-            -- each setting is found by its own name, as its page shows it
-            for _, entry in ipairs(ns.OptionsIndex.SETTINGS) do
-                assert.is_true(Has(wow.searchSettings(entry.name), entry.name .. " (on " .. entry.page .. ")"),
-                    entry.name)
-            end
-        end)
-
-        it("still lists the settings when headings can't be tagged", function()
-            ns = wow.boot({ before = function(state) state.settingsSearch = "noTags" end })
-            assert.are.equal(#ns.OptionsIndex.SETTINGS, #wow.settings.vertical[1].layout.initializers)
-            assert.are.same({}, wow.searchSettings("snooze"))
-        end)
-
-        it("makes no page without the headings, or the addon's own page to hang it on", function()
-            ns = wow.boot({ before = function(state) state.settingsSearch = true end })
-            local made = #wow.settings.vertical
-            assert.is_false(ns.OptionsIndex.RegisterSearch(nil))
-            assert.are.equal(made, #wow.settings.vertical)
-            _G.CreateSettingsListSectionHeaderInitializer = nil
-            assert.is_false(ns.OptionsIndex.RegisterSearch({}))
-            assert.are.equal(made, #wow.settings.vertical)
-        end)
-
-        it("doesn't stop the options loading when the API answers unexpectedly", function()
-            ns = wow.boot({ before = function(state) state.settingsSearch = true end })
-            _G.Settings.RegisterVerticalLayoutSubcategory = function() error("changed API") end
-            assert.is_false(ns.OptionsIndex.RegisterSearch({}))
-            _G.Settings.RegisterVerticalLayoutSubcategory = function() return {}, nil end
-            assert.is_false(ns.OptionsIndex.RegisterSearch({}))
-            _G.Settings.RegisterVerticalLayoutSubcategory = function() return {}, { AddInitializer = 1 } end
-            assert.is_false(ns.OptionsIndex.RegisterSearch({}))
-            -- a heading the client won't make is left out; the page is still made
-            local layout = { added = 0 }
-            function layout.AddInitializer() layout.added = layout.added + 1 end
-            _G.Settings.RegisterVerticalLayoutSubcategory = function() return {}, layout end
-            _G.CreateSettingsListSectionHeaderInitializer = function() return nil end
-            assert.is_true(ns.OptionsIndex.RegisterSearch({}))
-            assert.are.equal(0, layout.added)
-            _G.CreateSettingsListSectionHeaderInitializer = function() error("changed API") end
-            _G.Settings.RegisterVerticalLayoutSubcategory = function() return {}, { AddInitializer = function() end } end
-            assert.is_false(ns.OptionsIndex.RegisterSearch({}))
-            assert.is_false(ns.OptionsIndex.RegisterSearch(nil))
         end)
     end)
 end)

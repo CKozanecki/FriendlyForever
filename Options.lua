@@ -1388,7 +1388,9 @@ function Options.Create()
     -- The Guild page (#496). After an update and a /reload without a
     -- restart its file may be missing: then there's no page.
     if ns.GuildPanel then ns.GuildPanel.Create() end
-    ns.OptionsIndex.RegisterSearch(category)
+    -- No page in the panel's shared settings list (a vertical layout): what
+    -- we'd add there taints Blizzard's own pages when the player searches
+    -- (#555, OptionsIndex.lua). /friendly find finds a setting instead.
 
     -- Filled straight away too, so nothing can ever show empty boxes.
     Fill()

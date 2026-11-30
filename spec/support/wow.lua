@@ -1231,15 +1231,43 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         is a texture the client has had since Classic
 --                         Era; its look is not checked here: #283
 --                         asks for one look in game.
---   state.settingsSearch  the Settings panel's search (#48): nil (default,
---                         the pessimistic choice) is a client without
---                         Settings.RegisterVerticalLayoutSubcategory or
---                         CreateSettingsListSectionHeaderInitializer; true
---                         has both, as retail's does, and its search box
---                         finds a heading by its search tags (M.searchSettings);
---                         "noTags": headings without AddSearchTags. Whether
---                         Forever's panel has a search box, and finds these,
---                         was confirmed in game at launch.
+--   state.settingsSearch  the Settings panel's shared list (#48, #555): its
+--                         vertical pages, Settings.RegisterVerticalLayoutSubcategory
+--                         and CreateSettingsListSectionHeaderInitializer.
+--                         Forever's client has them (Blizzard's own pages use
+--                         them: the forever branch of Blizzard's UI source,
+--                         1.60.1), so they're here by default, where an addon
+--                         could be tempted to use them; false: a client
+--                         without them.
+--   Settings panel taint (#555): the panel's search box and its pages are
+--                         Blizzard's secure code, run by M.searchSettings and
+--                         M.showSettingsCategory. Blizzard's categories,
+--                         layouts and list items (initializers) are made by
+--                         Blizzard's code (a secure delegate, SettingsInbound
+--                         in the UI source), so the addon receives clean ones.
+--                         Any write the addon's code makes to one, a field or
+--                         a call of a method that changes it (AddInitializer,
+--                         AddSearchTags), taints it, as does a heading's data
+--                         that CreateSettingsListSectionHeaderInitializer
+--                         builds while the addon's code is running
+--                         (M.settings.taint lists what). When the search or a
+--                         page reads a tainted object, the rest of that run is
+--                         tainted, and the protected call a Blizzard row makes
+--                         (the Social page's Discord button calls
+--                         C_Discord.IsUserOAuthed when it is drawn,
+--                         Social.lua:295) raises ADDON_ACTION_FORBIDDEN for
+--                         the addon instead (M.settings.forbidden). Pessimistic
+--                         where the game is kinder: the game reads a layout's
+--                         list through securecallfunction, which a tainted
+--                         slot alone wouldn't spoil, but here any
+--                         AddInitializer from the addon taints. Canvas pages
+--                         (Settings.RegisterCanvasLayoutCategory, RegisterCanvasLayoutSubcategory)
+--                         are Blizzard's objects holding our frame, read
+--                         without taint, and Settings.OpenToCategory opens
+--                         the panel through an event (SETTINGS_PANEL_OPEN),
+--                         so neither taints it. The blame and the Discord
+--                         call match the player's report on #555; that the
+--                         fix ends them in game is #556's check.
 ------------------------------------------------------------------------
 
 local function targetableName(u)
@@ -3045,15 +3073,32 @@ function M.reset()
         end,
     }
 
+    -- The Settings panel and its taint (#555, see ASSUMPTIONS).
+    M.settings.tainted = setmetatable({}, { __mode = "k" }) -- object -> what tainted it
+    M.settings.taint = {} -- what the addon's code wrote, in order
+    M.settings.made = setmetatable({}, { __mode = "k" }) -- the objects Blizzard's code made
+    M.settings.forbidden = {} -- protected calls the panel's tainted runs made
+    M.settings.secure = false
+    M.settings.blizzard = {} -- Blizzard's own categories, listed before the addons'
+    local function SettingsObject(fields)
+        return M.settingsObject(fields)
+    end
+    local function CanvasCategory(panel, name, id, parent)
+        return M.secureSettings(function()
+            local layout = SettingsObject({ panel = panel })
+            return SettingsObject({ panel = panel, name = name, parent = parent, layout = layout,
+                GetID = function() return id end })
+        end)
+    end
     _G.Settings = {
         RegisterCanvasLayoutCategory = function(panel, name)
-            return { panel = panel, name = name, GetID = function() return 4242 end }
+            return CanvasCategory(panel, name, 4242)
         end,
         RegisterAddOnCategory = function(category)
             M.settings.categories[#M.settings.categories + 1] = category
         end,
         RegisterCanvasLayoutSubcategory = function(parent, panel, name)
-            local sub = { panel = panel, name = name, parent = parent, GetID = function() return name end }
+            local sub = CanvasCategory(panel, name, name, parent)
             M.settings.subcategories[#M.settings.subcategories + 1] = sub
             return sub
         end,
@@ -3083,6 +3128,19 @@ function M.reset()
         end,
     }
     _G.CreateSettingsListSectionHeaderInitializer = nil
+    -- Blizzard's Social page (Social.lua in the UI source): a button and the
+    -- Discord button, which makes a protected call when it is drawn.
+    M.settings.social = M.secureSettings(function()
+        local layout = M.verticalLayout()
+        local reset = M.settingsInitializer({ name = "Reset Chat Positions" })
+        reset:AddSearchTags("Reset Chat Positions", "Reset")
+        layout:AddInitializer(reset)
+        local discord = M.settingsInitializer({ name = "Discord" }, "IsUserOAuthed()")
+        discord:AddSearchTags("Enable Discord Functionality", "Sign in with Discord")
+        layout:AddInitializer(discord)
+        return SettingsObject({ name = "Social", layout = layout, GetID = function() return "Social" end })
+    end)
+    M.settings.blizzard[1] = M.settings.social
     -- The addon drop-down under the minimap. state.noCompartment: this client has none.
     M.compartment = {}
     _G.AddonCompartmentFrame = {
@@ -3131,45 +3189,173 @@ end
 -- Buff mode's turn-on triggers, which boot switches off for most specs.
 M.TURN_ON_TRIGGERS = { "autoOnJoin", "autoOnDeath", "autoOnBuffed", "autoOnMissing", "autoOnCampfire" }
 
--- The Settings panel's search (state.settingsSearch, see ASSUMPTIONS): vertical
--- pages, whose headings M.searchSettings finds by their search tags.
-function M.addSettingsSearch(withTags)
+-- The Settings panel's taint (#555, see ASSUMPTIONS) -------------------
+
+-- Records that the addon's code changed object, unless Blizzard's own code is
+-- running (M.secureSettings). The first write names what tainted it.
+function M.taintSettings(object, what)
+    if M.settings.secure or M.settings.tainted[object] then return end
+    M.settings.tainted[object] = what
+    M.settings.taint[#M.settings.taint + 1] = what
+end
+
+-- fn's result, made and run as Blizzard's own secure code.
+function M.secureSettings(fn)
+    local was = M.settings.secure
+    M.settings.secure = true
+    local ok, result = pcall(fn)
+    M.settings.secure = was
+    if not ok then error(result, 0) end
+    return result
+end
+
+-- One of Blizzard's settings objects, with fields (its methods too). A write
+-- to a field from the addon's code taints it.
+function M.settingsObject(fields)
+    local store = fields or {}
+    local object = {}
+    setmetatable(object, {
+        __index = store,
+        __newindex = function(_, key, value)
+            M.taintSettings(object, "a write to a settings object's " .. tostring(key))
+            store[key] = value
+        end,
+    })
+    if M.settings.secure then M.settings.made[object] = true end
+    return object
+end
+
+-- A vertical page's layout: its list of rows (initializers).
+function M.verticalLayout()
+    local list = {}
+    return M.settingsObject({
+        vertical = true,
+        initializers = list,
+        AddInitializer = function(self, init)
+            M.taintSettings(self, "AddInitializer on a vertical page's layout")
+            list[#list + 1] = init
+            return init
+        end,
+    })
+end
+
+-- A row of a vertical page, made by Blizzard's code (Settings.CreateElementInitializer),
+-- holding data. protected: the protected call it makes when it is drawn.
+function M.settingsInitializer(data, protected)
+    return M.secureSettings(function()
+        return M.settingsObject({
+            data = data,
+            protected = protected,
+            AddSearchTags = function(self, ...)
+                M.taintSettings(self, "AddSearchTags on a settings row")
+                local tags = self.searchTags
+                if not tags then
+                    tags = {}
+                    self.searchTags = tags
+                end
+                for i = 1, select("#", ...) do
+                    local tag = select(i, ...)
+                    if type(tag) == "string" and tag ~= "" then tags[#tags + 1] = tag:upper() end
+                end
+            end,
+        })
+    end)
+end
+
+-- The vertical pages' API, where the client has it (state.settingsSearch).
+function M.addSettingsSearch()
     M.settings.vertical = {}
     _G.Settings.RegisterVerticalLayoutSubcategory = function(parent, name)
-        local layout = { initializers = {} }
-        function layout:AddInitializer(init) self.initializers[#self.initializers + 1] = init end
-        local sub = { name = name, parent = parent, layout = layout, GetID = function() return name end }
+        local sub = M.secureSettings(function()
+            return M.settingsObject({ name = name, parent = parent, layout = M.verticalLayout(),
+                GetID = function() return name end })
+        end)
         M.settings.subcategories[#M.settings.subcategories + 1] = sub
         M.settings.vertical[#M.settings.vertical + 1] = sub
-        return sub, layout
+        return sub, sub.layout
     end
-    _G.CreateSettingsListSectionHeaderInitializer = function(text)
-        local init = { text = text, tags = {} }
-        if withTags then
-            function init:AddSearchTags(...)
-                for i = 1, select("#", ...) do self.tags[#self.tags + 1] = (select(i, ...)) end
-            end
-        end
-        return init
+    -- Blizzard's function builds the heading's data in its caller's run, so
+    -- called from the addon's code that data is tainted.
+    _G.CreateSettingsListSectionHeaderInitializer = function(name, tooltip)
+        local data = { name = name, tooltip = tooltip }
+        M.taintSettings(data, "a heading's data built by the addon's code")
+        return M.settingsInitializer(data)
     end
 end
 
--- What the search box shows for text: the heading text of every heading
--- with a search tag containing it (any case, plain text).
-function M.searchSettings(text)
+-- Draws rows as the panel's list does, in a run tainted by taint (or clean):
+-- each row's text, and its protected call, which a tainted run can't make.
+-- Returns the rows' text and what tainted the run.
+local function DrawSettingsRows(rows, taint)
     local shown = {}
-    text = text:lower()
-    for _, sub in ipairs(M.settings.vertical or {}) do
-        for _, init in ipairs(sub.layout.initializers) do
-            for _, tag in ipairs(init.tags) do
-                if tag:lower():find(text, 1, true) then
-                    shown[#shown + 1] = init.text
-                    break
-                end
+    for _, init in ipairs(rows) do
+        taint = taint or M.settings.tainted[init] or M.settings.tainted[init.data]
+        shown[#shown + 1] = init.data.name
+        if init.protected then
+            if taint then
+                M.settings.forbidden[#M.settings.forbidden + 1] = { call = init.protected, taint = taint }
+                M.fire("ADDON_ACTION_FORBIDDEN", M.ADDON_NAME, init.protected)
+            else
+                M.settings.protectedCalls = (M.settings.protectedCalls or 0) + 1
             end
         end
     end
-    return shown
+    return shown, taint
+end
+
+-- Every category the panel lists: Blizzard's, then the addon's.
+local function AllSettingsCategories()
+    local all = {}
+    for _, list in ipairs({ M.settings.blizzard, M.settings.categories, M.settings.subcategories }) do
+        for _, c in ipairs(list) do all[#all + 1] = c end
+    end
+    return all
+end
+
+-- The player types text into the panel's search box (SettingsPanel's
+-- OnSearchTextChanged): every vertical page's rows are read and matched by
+-- their search tags (any word, plain, any case), then the matches are drawn.
+-- Returns the matching rows' text and what tainted the run (nil: clean).
+function M.searchSettings(text)
+    local words = { text:upper() }
+    for word in text:upper():gmatch("[^, ]+") do words[#words + 1] = word end
+    local taint, found = nil, {}
+    local function Read(object)
+        if object ~= nil then taint = taint or M.settings.tainted[object] end
+    end
+    M.secureSettings(function()
+        for _, category in ipairs(AllSettingsCategories()) do
+            Read(category)
+            local layout = category.layout
+            Read(layout)
+            if layout and layout.vertical then
+                for _, init in ipairs(layout.initializers) do
+                    Read(init)
+                    if not M.settings.made[init] then taint = taint or "a row the addon's code made" end
+                    local matched = false
+                    for _, tag in ipairs(init.searchTags or {}) do
+                        for _, word in ipairs(words) do
+                            if not matched and tag:find(word, 1, true) then matched = true end
+                        end
+                    end
+                    if matched then found[#found + 1] = init end
+                end
+            end
+        end
+    end)
+    return DrawSettingsRows(found, taint)
+end
+
+-- The player picks a category in the panel's list (SettingsPanel's
+-- DisplayCategory): a vertical page's rows are drawn; a canvas page is our
+-- frame, which reads nothing of Blizzard's. Returns the rows' text and what
+-- tainted the run.
+function M.showSettingsCategory(category)
+    local taint = M.settings.tainted[category]
+    local layout = category.layout
+    taint = taint or (layout and M.settings.tainted[layout])
+    if not (layout and layout.vertical) then return {}, taint end
+    return DrawSettingsRows(layout.initializers, taint)
 end
 
 -- Fresh client, addon loaded, logged in and past the login grace period.
@@ -3201,7 +3387,7 @@ function M.boot(opts)
     -- with auraSources[i] = false, or opts.unnamedCasters for every buff.
     if not opts.unnamedCasters then M.state.auraSourceDefault = "player" end
     if opts.before then opts.before(M.state) end
-    if M.state.settingsSearch then M.addSettingsSearch(M.state.settingsSearch ~= "noTags") end
+    if M.state.settingsSearch ~= false then M.addSettingsSearch() end
     -- Which turn-on triggers the given settings set, read before loading
     -- fills in every default (see below).
     local triggersGiven = {}
