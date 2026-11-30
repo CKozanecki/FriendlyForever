@@ -1,5 +1,5 @@
 -- Spec: #45, #483, #544
--- Weapon buffs (experimental, off by default): in buff mode, after your
+-- Weapon buffs (off by default): in buff mode, after your
 -- group and your self-buffs, the button offers the kind you chose for a hand
 -- with no temporary enchant: the best you carry and can use. One press puts
 -- it on, through the same secure button: "/use item:<id>" then "/use 16" or

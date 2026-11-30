@@ -1,4 +1,4 @@
--- Weapon buffs (#45, experimental, off by default): in buff mode, once the
+-- Weapon buffs (#45, off by default): in buff mode, once the
 -- button has nothing left for favours, your group or your own self-buffs,
 -- it offers to put a weapon buff on a hand of yours that has no temporary
 -- enchant: a sharpening stone, a weightstone, a wizard or mana oil, a

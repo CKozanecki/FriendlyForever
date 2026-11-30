@@ -1771,11 +1771,10 @@ function Options.OpenTab(tab, row)
 end
 
 ------------------------------------------------------------------------
--- Weapon and food buffs (#45, #544): their own small page, experimental, off
--- by default.
+-- Weapon and food buffs (#45, #544): their own small page, off by default.
 ------------------------------------------------------------------------
 
-Options.WEAPON_HELP = "Experimental. In buff mode, once your favours, your group and your self-buffs are done, "
+Options.WEAPON_HELP = "In buff mode, once your favours, your group and your self-buffs are done, "
     .. "the button offers the kind you choose for a hand that has none on it: the best one you carry and can "
     .. "use. One click on the button puts it on: buff mode's key never uses an item (a shaman's imbue goes on "
     .. "with it, as any buff). Nothing is ever put on by itself. Right-click skips your weapon buffs for 5 minutes."
@@ -1812,7 +1811,7 @@ end
 -- now, the highest level first, at most FOOD_ROWS of them, and your choice
 -- even when you carry none. 0 is none.
 Options.FOOD_ROWS = 10
-Options.FOOD_HELP = "Experimental. Food that gives Well Fed (5% more experience on Forever), offered after your "
+Options.FOOD_HELP = "Food that gives Well Fed (5% more experience on Forever), offered after your "
     .. "weapon buffs while you have no Well Fed and carry it, out of combat and not where you rest. Solo, buff "
     .. "mode turns on to offer it when Well Fed runs out. One click on the button eats it: buff mode's key never "
     .. "does. Right-click skips your food for 5 minutes."
@@ -1860,7 +1859,7 @@ end
 
 function Options.CreateWeaponPage()
     local w = widgets.weapon
-    weaponPage = SubPage("Weapon and food buffs", "Weapon and food buffs (experimental)", Options.WEAPON_PAGE)
+    weaponPage = SubPage("Weapon and food buffs", "Weapon and food buffs", Options.WEAPON_PAGE)
     local page = weaponPage
     w.help = Note(page, page.heading, Options.WEAPON_HELP)
     w.enabled = Checkbox(page, "Offer weapon buffs in buff mode, after my self-buffs", function(on)

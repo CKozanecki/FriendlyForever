@@ -1,5 +1,5 @@
 -- Spec: #544
--- Food buffs (experimental, off by default): in buff mode, after everyone
+-- Food buffs (off by default): in buff mode, after everyone
 -- else and after your weapon buffs, the button offers the one food you chose
 -- while you have no Well Fed, carry it, aren't in combat and aren't resting.
 -- One press eats it ("/use item:<id>"), through the same secure button; Well
@@ -638,7 +638,7 @@ describe("Food buffs", function()
             boot({ off = true, food = 0, items = { [F.spicedWolfMeat] = 1, [F.monsterOmelet] = 2, [117] = 5 } })
             local _, _, page = ns.Options.Pages()
             assert.are.equal("Weapon and food buffs", page.name)
-            assert.matches("Weapon and food buffs %(experimental%)", page.heading:GetText())
+            assert.matches("Weapon and food buffs", page.heading:GetText())
             wow.run(page, "OnShow")
             local w = ns.Options.widgets.weapon
             assert.is_false(w.foodEnabled:GetChecked())

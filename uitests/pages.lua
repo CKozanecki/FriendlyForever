@@ -795,7 +795,10 @@ end
 -- the Buffs tab, added in version 3, with its keep-or-reset choice
 -- offered (choice: the player's buff rules are made to wait for it, #408),
 -- the Favours tab, added in version 4, saying where things moved (#491),
--- and each character's own buff settings, added in version 5 (#508).
+-- each character's own buff settings, added in version 5 (#508),
+-- and weapon and food buffs graduating from experimental, with a button to
+-- their page, added in version 6 (#548; button: the step has its own button,
+-- in a row of its own above the window's).
 Pages.WALKTHROUGH_STEPS = {
     { name = "welcome", title = "Welcome" },
     { name = "buff-mode-key", title = "its key" },
@@ -804,6 +807,8 @@ Pages.WALKTHROUGH_STEPS = {
     { name = "whats-new-buffs", title = "Your buffs have a tab of their own", whatsNew = true, choice = true },
     { name = "whats-new-favours", title = "Favours: thanking and buffing back", whatsNew = true },
     { name = "whats-new-characters", title = "Each character's own buffs", whatsNew = true },
+    { name = "whats-new-weapon-food", title = "Weapon and food buffs are here to stay", whatsNew = true,
+        button = true },
 }
 -- The walkthrough version a returning player last finished, for a What's new
 -- run: the one before the buff requests step's (Walkthrough.lua's since = 2).
