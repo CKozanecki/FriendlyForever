@@ -488,10 +488,10 @@ describe("the UI simulator's walkthrough steps", function()
                 assert.are.equal("What's new: " .. step.title, walkthrough.title:GetText())
             end
         end
-        assert.are.equal(4, whatsNew,
-            "the What's new steps shot: buff requests, the Buffs tab, Favours and each character's own buffs (#508)")
+        assert.are.equal(5, whatsNew,
+            "the What's new steps shot: buff requests, the Buffs tab, Favours, each character's own buffs (#508) and weapon and food buffs (#548)")
         assert.are.equal(select(3, ns.Options.Pages()).category:GetID(), wow.settings.opened,
-            "the last step shot is on the Weapon buffs page (#508)")
+            "the last step shot leaves the Weapon buffs page open (#508, #548)")
     end)
 
     -- #362: the buff requests step, as a returning player who finished the

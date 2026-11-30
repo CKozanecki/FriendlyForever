@@ -89,6 +89,29 @@ describe("Weapon and food buffs after they graduate (#548)", function()
         end)
     end)
 
+    describe("the shipped docs (white)", function()
+        it("no line of the README or the CurseForge description calls weapon or food buffs experimental; raid assignments still do", function()
+            for _, path in ipairs({ "README.md", "docs/curseforge-1.7.md" }) do
+                local file = assert(io.open(path, "r"))
+                local raid = 0
+                for line in file:lines() do
+                    local lower = line:lower()
+                    if lower:find("experimental", 1, true) then
+                        if lower:find("raid", 1, true) and (lower:find("assignment", 1, true)
+                            or lower:find("/friendly raid", 1, true)) then
+                            raid = raid + 1
+                        else
+                            assert.is_nil(lower:find("weapon", 1, true) or lower:find("food", 1, true)
+                                or lower:find("experimental", 1, true), path .. ": " .. line)
+                        end
+                    end
+                end
+                file:close()
+                assert.is_true(raid >= 1, path .. " still says raid assignments are experimental")
+            end
+        end)
+    end)
+
     describe("the shipped strings (white)", function()
         it("no player-facing text calls weapon or food buffs experimental; raid assignments still do", function()
             local ns = wow.boot({ walkthrough = true })
