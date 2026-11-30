@@ -156,7 +156,7 @@ describe("A character with no profile record (#519)", function()
         it("tells the new character its profile is its own, and shared only once another uses it", function()
             local function welcomed(extra)
                 local db = mainActive(9, extra)
-                db.walkthrough = { seen = 5, firstRun = false } -- the step about each character's own buffs: new
+                db.walkthrough = { seen = 6, firstRun = false } -- the step about each character's own buffs is new for it, whatever its version
                 login(db, nil, nil, true)
                 local said = {}
                 for _, line in ipairs(wow.printed) do

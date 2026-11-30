@@ -995,7 +995,7 @@ describe("Buff requests in chat", function()
             assert.are.equal("What's new: Buff requests in chat", tour.title:GetText())
             -- Then the Buffs tab's step, added after it (#408), the Favours tab's (#491)
             -- and each character's own buffs (#508).
-            assert.are.equal("1 of 4", tour.count:GetText())
+            assert.are.equal("1 of 5", tour.count:GetText())
             assert.are.equal(ns.Options.FAVOURS_TAB, ns.Options.CurrentType())
             local text = tour.stepText:GetText()
             assert.is_truthy(text:find("never casts by itself", 1, true))

@@ -486,7 +486,7 @@ describe("Favours (#491)", function()
             boot({ walkthrough = true, db = { enabled = true, buffBack = { sayLine = true },
                 walkthrough = { seen = 3, firstRun = false } } })
             tour = ns.Walkthrough.Frame()
-            assert.are.equal(2, ns.Walkthrough.Count(), "then #508's step")
+            assert.are.equal(3, ns.Walkthrough.Count(), "then #508's step and #548's")
             assert.is_true(tour:IsShown())
             assert.are.equal("What's new: Favours: thanking and buffing back", tour.title:GetText())
             assert.are.equal(ns.Options.FAVOURS_TAB, ns.Options.CurrentType(), "it opens the Favours tab")

@@ -96,7 +96,10 @@ describe("Weapon and food buffs after they graduate (#548)", function()
             local function add(t) texts[#texts + 1] = tostring(t) end
             add(ns.Options.WEAPON_HELP)
             add(ns.Options.FOOD_HELP)
-            for _, step in ipairs(ns.Walkthrough.STEPS) do add(step.title) add(step.text()) end
+            for _, step in ipairs(ns.Walkthrough.STEPS) do
+                -- The new step itself says they are no longer experimental.
+                if step.title ~= STEP then add(step.title) add(step.text()) end
+            end
             for _, entry in ipairs(ns.OptionsIndex.SETTINGS) do add(entry.name) add(entry.keywords) end
             local weapon = select(3, ns.Options.Pages())
             for _, t in ipairs(allText(weapon)) do add(t) end
