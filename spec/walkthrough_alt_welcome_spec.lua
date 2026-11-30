@@ -174,6 +174,8 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
             local db = account()
             db.walkthrough = { seen = 4, firstRun = false } -- before the step about each character's own buffs (5)
             login("Bo", db, V0 + 1)
+            assert.are.equal(0, said(WELCOME_LINE), "the run's own line covers it, as before (#550's decision)")
+            assert.are.equal(1, said(WHATS_NEW_LINE))
             local titles, texts = finish()
             assert.are.equal(1, count(titles, "What's new: " .. CHARACTER))
             assert.are.equal(0, count(titles, CHARACTER))
@@ -398,7 +400,7 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
     describe("red: chaos over releases, characters and logins", function()
         -- How often each path ran, over every seed: each must run.
         local reach = { bump = 0, together = 0, alone = 0, newOnly = 0, finished = 0, skipped = 0, left = 0,
-            nothing = 0 }
+            nothing = 0, fromOld = 0 }
 
         for _, seed in ipairs({ 1, 7, 52, 550, 2026, 31337 }) do
             it("seed " .. seed .. ": each unwelcomed character sees its step exactly once, every new step shows "
@@ -407,10 +409,13 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
                 -- The model: what the account and each character have seen,
                 -- kept here from what the windows showed, not read from the addon.
                 local version = V0
-                local accountSeen = V0          -- the account finished the shipped walkthrough
+                -- The account finished the shipped walkthrough, or one from
+                -- before the step about each character's own buffs (5), for
+                -- which that step is new.
+                local accountSeen = random.random(2) == 1 and 4 or V0
                 local welcomedSeen = {}         -- characters who finished or skipped a run with their step
                 local shownStep = {}            -- how many finished or skipped runs showed each one its step
-                local db = { enabled = true, walkthrough = { seen = V0, firstRun = false } }
+                local db = { enabled = true, walkthrough = { seen = accountSeen, firstRun = false } }
                 for _ = 1, 14 do
                     if random.random(4) == 1 and version < V0 + 4 then
                         version = version + 1 -- a release that adds a step
@@ -418,12 +423,26 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
                     end
                     local who = NAMES[random.random(#NAMES)]
                     login(who, db, version)
-                    -- What should show at this login, from the model alone.
+                    -- The shipped steps' titles by version (data, not the rule
+                    -- under test), and the later releases' own.
+                    local titled = {}
+                    for _, info in ipairs(ns.Walkthrough.STEPS) do
+                        titled[info.since] = titled[info.since] or {}
+                        table.insert(titled[info.since], info.title)
+                    end
+                    -- What should show at this login, from the model alone:
+                    -- the character's step brought along when it isn't new,
+                    -- then every step added since, What's new.
                     local expected = {}
-                    if not welcomedSeen[who] then expected[#expected + 1] = CHARACTER end
-                    for v = accountSeen + 1, version do expected[#expected + 1] = "What's new: New " .. v end
+                    local brought = not welcomedSeen[who] and accountSeen >= 5
+                    if brought then expected[#expected + 1] = CHARACTER end
+                    for v = accountSeen + 1, version do
+                        for _, title in ipairs(titled[v]) do expected[#expected + 1] = "What's new: " .. title end
+                    end
                     local behind = accountSeen < version
-                    assert.are.equal(not welcomedSeen[who] and 1 or 0, said(WELCOME_LINE), who .. "'s welcome line")
+                    if behind and accountSeen < 5 then reach.fromOld = reach.fromOld + 1 end
+                    local welcomeLine = brought or (not welcomedSeen[who] and not behind)
+                    assert.are.equal(welcomeLine and 1 or 0, said(WELCOME_LINE), who .. "'s welcome line")
                     assert.are.equal(behind and 1 or 0, said(WHATS_NEW_LINE))
                     if #expected == 0 then
                         assert.is_false(tour():IsShown(), who .. " has nothing to see")
@@ -443,7 +462,7 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
                             reach[how == 1 and "finished" or "skipped"] = reach[how == 1 and "finished" or "skipped"] + 1
                             assert.are.same(expected, titles, who .. "'s run")
                             assert.is_false(tour():IsShown())
-                            if count(titles, CHARACTER) == 1 then
+                            if count(titles, CHARACTER) + count(titles, "What's new: " .. CHARACTER) == 1 then
                                 shownStep[who] = (shownStep[who] or 0) + 1
                                 welcomedSeen[who] = true
                             end

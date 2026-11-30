@@ -37,7 +37,8 @@ ns.Walkthrough = Walkthrough
 Walkthrough.NAME = "FriendlyForeverWalkthrough"
 
 local frame
-local steps         -- the steps of this run, in order (every step, or just the new ones)
+local steps         -- the steps of this run, in order (every step, or just the new ones and, for a
+                    -- character that hasn't seen it, the step about its own settings, #550)
 local from          -- in a What's new run (the steps added since the player last finished it, #169),
                     -- the version they last finished; nil in any other run
 local step          -- the step shown (an index into steps), or nil while closed
@@ -587,6 +588,18 @@ local function WelcomeLine()
         .. " > Weapon and food buffs.")
 end
 
+-- Whether a What's new run from the version seen brings the step about this
+-- character's own settings only because the character hasn't seen it, the
+-- step itself not being new: then chat says so, as the welcome does (#550).
+-- Where the step is new to the account, the run is as it always was.
+local function BringsWelcome(seen)
+    if not ns.Profiles.NeedsWelcome() then return false end
+    for _, info in ipairs(Walkthrough.STEPS) do
+        if info.character and info.since <= seen then return true end
+    end
+    return false
+end
+
 -- At login, until the current version has been finished or skipped: say
 -- where Start here is, and start the walkthrough. Someone who finished an
 -- older version gets only what's new, and the step about this character's
@@ -616,7 +629,7 @@ function Walkthrough.OnLogin()
         or "new: a short walkthrough of the main settings. "
     ns.Print(intro .. "The Start here page shows your settings: Esc > Options > AddOns > " .. ns.TITLE
         .. " > Start here.")
-    if new and ns.Profiles.NeedsWelcome() then WelcomeLine() end
+    if BringsWelcome(state.seen) then WelcomeLine() end
     Walkthrough.Start(new)
 end
 
@@ -629,7 +642,8 @@ function Walkthrough.EndFirstRun()
 end
 
 function Walkthrough.Step() return step end
--- How many steps this run has (every step, or the new ones), 0 before any.
+-- How many steps this run has (every step, or the new ones and any step about the
+-- character's own settings brought with them, #550), 0 before any.
 function Walkthrough.Count() return steps and #steps or 0 end
 function Walkthrough.WhatsNew() return from ~= nil end
 -- Whether the step shown is new in this run (IsNew): false while closed.
