@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.2
+
+- **An alt's own-buffs step comes with What's new:** a character that hasn't yet seen the walkthrough step "Each character's own buffs" now gets it in the same What's new run as the new steps after an update, at that login, with its chat line about weapon buffs, instead of a login later. Finishing or skipping counts for both, and no setting changes. (#550)
+
 ## 1.7.1
 
 - **Weapon and food buffs are no longer experimental:** they stay off until you turn them on, on the Weapon and food buffs page. A new What's new step, shown once, explains them and has a button that opens the page; skipping it changes nothing. Raid assignments are still experimental. (#548)
