@@ -1,4 +1,4 @@
--- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544
+-- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555
 -- The simulated client itself, where its test hooks could fool other specs.
 local wow = require("spec.support.wow")
 
@@ -2429,5 +2429,106 @@ describe("The simulated client's eating and Well Fed (#544)", function()
         assert.are.equal("BuffModeKey", wow.itemUses[2].by)
         wow.runMacro("/use item:" .. WOLF)
         assert.is_nil(wow.itemUses[3].by, "no press: nothing")
+    end)
+    -- #555: the Settings panel's taint model (ASSUMPTIONS, "Settings panel
+    -- taint"). Each test taints the panel one way only, so each path that
+    -- decides a taint is the one a test depends on.
+    describe("the Settings panel's taint (#555, white)", function()
+        local DISCORD = "IsUserOAuthed()"
+
+        before_each(function()
+            wow.boot()
+        end)
+
+        -- A search for Discord's button: what tainted it, and whether its call was blocked.
+        local function SearchDiscord()
+            local shown, taint = wow.searchSettings("discord")
+            assert.are.same({ "Discord" }, shown)
+            return taint
+        end
+
+        it("is clean before anything is written: Discord's button makes its call", function()
+            local calls = wow.settings.protectedCalls or 0
+            assert.is_nil(SearchDiscord())
+            assert.are.equal(calls + 1, wow.settings.protectedCalls)
+            assert.are.same({}, wow.settings.taint)
+            assert.are.same({}, wow.settings.forbidden)
+        end)
+
+        it("taints a category the addon's code writes one field of, and a search blames it", function()
+            wow.settings.categories[1].ID = 7
+            assert.are.same({ "a write to a settings object's ID" }, wow.settings.taint)
+            assert.are.equal(7, wow.settings.categories[1].ID)
+            local taint = SearchDiscord()
+            assert.are.equal("a write to a settings object's ID", taint)
+            assert.are.same({ { call = DISCORD, taint = taint } }, wow.settings.forbidden)
+        end)
+
+        it("doesn't taint what Blizzard's own code writes", function()
+            wow.secureSettings(function() wow.settings.categories[1].ID = 7 end)
+            assert.are.same({}, wow.settings.taint)
+            assert.is_nil(SearchDiscord())
+            assert.are.same({}, wow.settings.forbidden)
+        end)
+
+        it("blocks Discord's call when its own page's category alone is tainted and the page is drawn", function()
+            wow.settings.social.extra = true
+            local shown, taint = wow.showSettingsCategory(wow.settings.social)
+            assert.are.same({ "Reset Chat Positions", "Discord" }, shown)
+            assert.are.equal("a write to a settings object's extra", taint)
+            assert.are.same({ { call = DISCORD, taint = taint } }, wow.settings.forbidden)
+        end)
+
+        it("blocks Discord's call when its own page's layout alone is tainted and the page is drawn", function()
+            wow.settings.social.layout.extra = true
+            local _, taint = wow.showSettingsCategory(wow.settings.social)
+            assert.are.equal("a write to a settings object's extra", taint)
+            assert.are.same({ { call = DISCORD, taint = taint } }, wow.settings.forbidden)
+        end)
+
+        it("taints a search when only a layout is tainted: a Blizzard-made row added by the addon's code", function()
+            local layout = wow.secureSettings(function()
+                local _, l = _G.Settings.RegisterVerticalLayoutSubcategory(wow.settings.categories[1], "Rows")
+                return l
+            end)
+            local row = wow.secureSettings(function()
+                local r = _G.CreateSettingsListSectionHeaderInitializer("Chat")
+                r:AddSearchTags("Chat")
+                return r
+            end)
+            layout:AddInitializer(row)
+            assert.are.same({ "AddInitializer on a vertical page's layout" }, wow.settings.taint)
+            local taint = SearchDiscord()
+            assert.are.equal("AddInitializer on a vertical page's layout", taint)
+            assert.are.same({ { call = DISCORD, taint = taint } }, wow.settings.forbidden)
+        end)
+
+        it("taints a search when only a row is tainted: search tags the addon's code added", function()
+            local row = wow.secureSettings(function()
+                local _, layout = _G.Settings.RegisterVerticalLayoutSubcategory(wow.settings.categories[1], "Rows")
+                local r = _G.CreateSettingsListSectionHeaderInitializer("Chat")
+                layout:AddInitializer(r)
+                return r
+            end)
+            row:AddSearchTags("Chat")
+            assert.are.same({ "AddSearchTags on a settings row" }, wow.settings.taint)
+            -- Discord's search doesn't match the row: reading it is enough
+            local taint = SearchDiscord()
+            assert.are.equal("AddSearchTags on a settings row", taint)
+            assert.are.same({ { call = DISCORD, taint = taint } }, wow.settings.forbidden)
+        end)
+
+        it("taints a search when a row the addon's code made is in a clean layout's list", function()
+            local layout = wow.secureSettings(function()
+                local _, l = _G.Settings.RegisterVerticalLayoutSubcategory(wow.settings.categories[1], "Rows")
+                return l
+            end)
+            table.insert(layout.initializers, { data = { name = "Ours" }, searchTags = { "OURS" } })
+            -- no write to any of Blizzard's objects: only the search notices the row
+            assert.are.same({}, wow.settings.taint)
+            local taint = SearchDiscord()
+            assert.are.equal("a row the addon's code made", taint)
+            assert.are.same({ { call = DISCORD, taint = taint } }, wow.settings.forbidden)
+        end)
     end)
 end)

@@ -34,7 +34,7 @@ Run `/friendly status` first and paste it into your scratch file.
 
 - [ ] **Skyborne race and race ID** appear in `/friendly status` (High Order 95, Windshaper 96). → #50
 - [ ] **Addon compartment exists**, and the icon shows in all three places: minimap button (round, no square corners), compartment, AddOns list at character select. Greys out when the addon is off. **[S]** minimap button + hover tooltip, compartment entry, optionally the AddOns list.
-- [ ] **Settings search** (#48; the **Find a setting** page was removed in #555, as it tainted the panel's search: only `/friendly find` is left): does Esc > Options have a search box? Is there a **Find a setting** page? Does searching `snooze`, `nameplate`, `buff` find headings? Fallback `/friendly find snooze` prints "Snooze: on the General page". If the page is missing: `/friendly debug`, `/reload`, look for `settings search page: not made: …` (the API exists but failed). **No such line at all** means the client doesn't have `Settings.RegisterVerticalLayoutSubcategory` or `CreateSettingsListSectionHeaderInitializer`, which is the likelier reason; note that.
+- [ ] **Settings search** (#48): the **Find a setting** page this item checked was removed in #555, because adding search tags to the game's Settings search tainted the panel. Now only `/friendly find snooze` is left, which prints "Snooze: on the General page"; #556 checks the panel's search in game.
 - [ ] **Combat event timing:** run this once, then pull a mob. → #50, #100
   `/run local f=CreateFrame("Frame") f:RegisterEvent("PLAYER_REGEN_DISABLED") f:SetScript("OnEvent",function() print("REGEN_DISABLED, lockdown:", InCombatLockdown()) end)`
   (`false` = what we assume; `true` = scenarios' assumption should change.)
