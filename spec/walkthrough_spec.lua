@@ -1226,6 +1226,8 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             assert.are.equal("What's new: " .. CHARACTERS_STEP, tour.title:GetText(), "then #508's step")
             assert.are.equal("kept", ns.db.buffBack.whoChoice)
             wow.run(tour.next, "OnClick")
+            assert.are.equal("What's new: Weapon and food buffs are here to stay", tour.title:GetText(), "then #548's")
+            wow.run(tour.next, "OnClick")
             assert.is_false(tour:IsShown())
             assert.are.same({ seen = V0, firstRun = false }, ns.db.walkthrough)
             assert.are.same({}, wow.errors)
@@ -1247,6 +1249,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             wow.run(tour.next, "OnClick")
             assert.are.equal("What's new: " .. CHARACTERS_STEP, tour.title:GetText(), "then #508's step")
             wow.run(tour.next, "OnClick")
+            wow.run(tour.next, "OnClick") -- #548's step
             assert.is_false(tour:IsShown())
             assert.are.equal("new", ns.db.buffBack.whoChoice)
             assert.are.same({ seen = V0, firstRun = false }, ns.db.walkthrough)
@@ -1303,6 +1306,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
                     wow.run(tour.next, "OnClick")
                     assert.are.equal("What's new: " .. CHARACTERS_STEP, tour.title:GetText())
                     wow.run(tour.next, "OnClick")
+                    wow.run(tour.next, "OnClick") -- #548's step
                 end
                 assert.is_false(tour:IsShown(), how)
                 assert.are.same(before, settingsBut(ns.db), how .. ": no setting changed")
