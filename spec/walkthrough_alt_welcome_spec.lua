@@ -17,8 +17,10 @@ local CHARS = {
     Bo = { name = "Bo", surname = "Reed" },
     Cy = { name = "Cy", surname = "Dunn" },
     Di = { name = "Di", surname = "Moss" },
+    Ed = { name = "Ed", surname = "Rowe" },
+    Fi = { name = "Fi", surname = "Lake" },
 }
-local NAMES = { "Ann", "Bo", "Cy", "Di" }
+local NAMES = { "Ann", "Bo", "Cy", "Di", "Ed", "Fi" }
 local function key(who) return "Forever Realm:" .. CHARS[who].name .. "-" .. CHARS[who].surname end
 
 -- What the player sees, written out here rather than read from the addon.
@@ -399,8 +401,11 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
 
     describe("red: chaos over releases, characters and logins", function()
         -- How often each path ran, over every seed: each must run.
-        local reach = { bump = 0, together = 0, alone = 0, newOnly = 0, finished = 0, skipped = 0, left = 0,
-            nothing = 0, fromOld = 0 }
+        -- brought: #550's own case, an unwelcomed character's step brought
+        -- along into a What's new run (the account past version 5, behind);
+        -- fromOld: a run from version 4, where the step is itself new.
+        local reach = { bump = 0, brought = 0, fromOld = 0, alone = 0, newOnly = 0, finished = 0, skipped = 0,
+            left = 0, nothing = 0 }
 
         for _, seed in ipairs({ 1, 7, 52, 550, 2026, 31337 }) do
             it("seed " .. seed .. ": each unwelcomed character sees its step exactly once, every new step shows "
@@ -412,12 +417,15 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
                 -- The account finished the shipped walkthrough, or one from
                 -- before the step about each character's own buffs (5), for
                 -- which that step is new.
-                local accountSeen = random.random(2) == 1 and 4 or V0
+                local accountSeen = random.random(4) == 1 and 4 or V0
+                local broughtHere = 0           -- this seed's runs of #550's own case
                 local welcomedSeen = {}         -- characters who finished or skipped a run with their step
                 local shownStep = {}            -- how many finished or skipped runs showed each one its step
                 local db = { enabled = true, walkthrough = { seen = accountSeen, firstRun = false } }
-                for _ = 1, 14 do
-                    if random.random(4) == 1 and version < V0 + 4 then
+                -- Six characters and frequent releases, so characters not yet
+                -- welcomed often log in while the account is behind.
+                for _ = 1, 16 do
+                    if random.random(2) == 1 and version < V0 + 6 then
                         version = version + 1 -- a release that adds a step
                         reach.bump = reach.bump + 1
                     end
@@ -441,6 +449,10 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
                     end
                     local behind = accountSeen < version
                     if behind and accountSeen < 5 then reach.fromOld = reach.fromOld + 1 end
+                    if brought and behind then
+                        reach.brought = reach.brought + 1
+                        broughtHere = broughtHere + 1
+                    end
                     local welcomeLine = brought or (not welcomedSeen[who] and not behind)
                     assert.are.equal(welcomeLine and 1 or 0, said(WELCOME_LINE), who .. "'s welcome line")
                     assert.are.equal(behind and 1 or 0, said(WHATS_NEW_LINE))
@@ -449,8 +461,8 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
                         reach.nothing = reach.nothing + 1
                     else
                         assert.is_true(tour():IsShown(), who .. " sees it at this login")
-                        local kind = not welcomedSeen[who] and (behind and "together" or "alone") or "newOnly"
-                        reach[kind] = reach[kind] + 1
+                        if not welcomedSeen[who] and not behind then reach.alone = reach.alone + 1 end
+                        if welcomedSeen[who] then reach.newOnly = reach.newOnly + 1 end
                         local before = settings(_G.FriendlyForeverDB)
                         local how = random.random(3)
                         if how == 3 then
@@ -482,6 +494,7 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
                 for name, n in pairs(shownStep) do
                     assert.are.equal(1, n, name .. " saw the step exactly once")
                 end
+                assert.is_true(broughtHere > 0, "this seed reached a step brought along into a What's new run")
             end)
         end
 
