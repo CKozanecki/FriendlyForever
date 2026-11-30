@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+
+- **Weapon and food buffs are no longer experimental:** they stay off until you turn them on, on the Weapon and food buffs page. A new What's new step, shown once, explains them and has a button that opens the page; skipping it changes nothing. Raid assignments are still experimental. (#548)
+
 ## 1.7.0
 
 - **Food buffs (experimental, off by default):** choose a food that gives Well Fed (5% more experience on Forever) on the Weapon buffs page, now called "Weapon and food buffs". In buff mode, once everyone else and your weapon buffs are done, the button offers it while you have no Well Fed and carry it, out of combat and not while you're resting; one click on the button eats it, and Well Fed comes after 10 seconds of eating; meanwhile the button offers nothing else, so no press stands you up mid-meal. Solo, buff mode turns on to offer it again when Well Fed runs out. A meal cut short (you moved, say) or refused waits a moment; right-click skips your food for 5 minutes. **Anything that uses an item now needs a click on the button:** buff mode's key never eats your food, or puts on a stone, oil or poison, in a form or not, whatever **Fast-cast buffs in form** says, so it can't happen by accident; the button says to click. A shaman's weapon imbues are spells, and go on with the key like any buff, by the same form rules. The foods and Well Fed buffs are read from Forever's own data. `/friendly find food` finds the page. (#544)
