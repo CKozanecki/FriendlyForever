@@ -19,6 +19,11 @@
 -- sees every step. Finishing or skipping saves the current version, and
 -- never turns the addon on or off.
 --
+-- A character that hasn't seen the step about its own settings (#508,
+-- Profiles.NeedsWelcome) gets it in a What's new run too, in its place in
+-- the order, as the welcome shows it, and the welcome's chat line (#550):
+-- the step and the new ones, in one run, at one login.
+--
 -- The one exception to "it changes no setting" (#408): the step about the
 -- Buffs tab offers the player's choice of how their buff rules start, while
 -- it is still to be made (BuffRules.Pending). Its two buttons call
@@ -33,7 +38,8 @@ Walkthrough.NAME = "FriendlyForeverWalkthrough"
 
 local frame
 local steps         -- the steps of this run, in order (every step, or just the new ones)
-local whatsNew      -- whether this run is only the steps added since the player last finished
+local from          -- in a What's new run (the steps added since the player last finished it, #169),
+                    -- the version they last finished; nil in any other run
 local step          -- the step shown (an index into steps), or nil while closed
 local pending       -- the step to show when the fight is over, or nil
 
@@ -279,7 +285,10 @@ Walkthrough.STEPS = {
         -- the Weapon and food buffs page to set them, and names the settings each
         -- character copied. Each character sees it once (character = true:
         -- Walkthrough.OnLogin, Profiles.NeedsWelcome), in the walkthrough,
-        -- What's new, or on its own.
+        -- What's new, or on its own. It says weapon buffs are "now" set for
+        -- each character only where it is new to the player (StepIsNew): a
+        -- What's new run that brings it to an alt that hadn't seen it
+        -- shows it as the welcome does (#550).
         since = 5,
         character = true,
         title = "Each character's own buffs",
@@ -295,11 +304,11 @@ Walkthrough.STEPS = {
                         .. "profile's, the same for each character on it")
                     or ("the profile " .. ns.Util.StripChat(shared) .. ", which only this character uses, so "
                         .. "these settings are that profile's, and changing them changes no other character")
-                start = (Walkthrough.WhatsNew() and "Weapon buffs are now set for each character, and were "
+                start = (Walkthrough.StepIsNew() and "Weapon buffs are now set for each character, and were "
                     .. "reset for every character, this profile's included: set them again here.\n\n" or "")
                     .. "This character uses " .. whose .. ": its weapon buffs, here on the Weapon and food buffs page, "
                     .. "and:\n\n"
-            elseif Walkthrough.WhatsNew() then
+            elseif Walkthrough.StepIsNew() then
                 start = "Weapon buffs are now set for each character, and were reset for every character: set "
                     .. "this character's again here, on the Weapon and food buffs page.\n\nThese are each "
                     .. "character's own too, and started as a copy of the settings you had: check or change them.\n\n"
@@ -359,6 +368,13 @@ end
 -- the two choice buttons above the others, while the choice is offered.
 local HEIGHT, CHOICE_ROW = 240, 30
 
+-- Whether a step is new in this run: a What's new run's step added since the
+-- player last finished, not the step about a character's own settings
+-- brought along for a character that hasn't seen it (#550).
+local function IsNew(info)
+    return from ~= nil and info.since > from
+end
+
 local function Fill()
     local info = steps[step]
     local last = step == #steps
@@ -369,7 +385,7 @@ local function Fill()
     frame.new:SetShown(Choosing(info))
     frame.action:SetShown(info.button ~= nil)
     if info.button then frame.action:SetText(info.button.text) end
-    frame.title:SetText((whatsNew and "What's new: " or "") .. info.title)
+    frame.title:SetText((IsNew(info) and "What's new: " or "") .. info.title)
     frame.count:SetText(("%d of %d"):format(step, #steps))
     frame.stepText:SetText(info.text())
     -- The text's scrolling area holds all of it, back at its top.
@@ -499,20 +515,26 @@ end
 
 -- Starts it at the first step, or once the fight is over when in one: every
 -- step, or with new set, only those added since the player last finished
--- it, or with new "character", only the step about each character's own
--- settings (#508).
+-- it, with the step about each character's own settings in its place while
+-- this character hasn't seen it (#550), or with new "character", only that
+-- step (#508).
 function Walkthrough.Start(new)
+    from = nil
     if new == "character" then
         steps = {}
         for _, info in ipairs(Walkthrough.STEPS) do
             if info.character then steps[#steps + 1] = info end
         end
-        new = false
+    elseif new == true then
+        from = State().seen
+        local welcome = ns.Profiles.NeedsWelcome()
+        steps = {}
+        for _, info in ipairs(Walkthrough.STEPS) do
+            if info.since > from or (welcome and info.character) then steps[#steps + 1] = info end
+        end
     else
-        new = new == true
-        steps = new and Walkthrough.StepsSince(State().seen) or Walkthrough.STEPS
+        steps = Walkthrough.STEPS
     end
-    whatsNew = new
     if InCombatLockdown() then
         if not pending then ns.Print("the walkthrough will start when this fight is over.") end
         pending = 1
@@ -554,10 +576,23 @@ function Walkthrough.Skip()
     Close(true)
 end
 
+-- What chat says to a character that hasn't seen the step about its own
+-- settings, when the walkthrough brings it (#508, #550).
+local function WelcomeLine()
+    ns.Print((ns.Profiles.SharedProfile() and (ns.Profiles.SharedWithOthers()
+            and "this character uses a shared profile's buff settings"
+            or "this character uses its own profile's buff settings")
+        or "this character's weapon buffs aren't set yet, and some buff settings are its own")
+        .. ": the walkthrough shows where. Esc > Options > AddOns > " .. ns.TITLE
+        .. " > Weapon and food buffs.")
+end
+
 -- At login, until the current version has been finished or skipped: say
 -- where Start here is, and start the walkthrough. Someone who finished an
--- older version gets only what's new. Otherwise, a character that hasn't
--- seen the step about its own settings gets that step alone, once (#508).
+-- older version gets only what's new, and the step about this character's
+-- own settings with it while the character hasn't seen it (#550).
+-- Otherwise, a character that hasn't seen that step gets it alone, once
+-- (#508).
 function Walkthrough.OnLogin()
     local state = State()
     local latest = ns.Config.WALKTHROUGH_VERSION
@@ -570,12 +605,7 @@ function Walkthrough.OnLogin()
     end
     if state.seen >= latest then
         if ns.Profiles.NeedsWelcome() then
-            ns.Print((ns.Profiles.SharedProfile() and (ns.Profiles.SharedWithOthers()
-                    and "this character uses a shared profile's buff settings"
-                    or "this character uses its own profile's buff settings")
-                or "this character's weapon buffs aren't set yet, and some buff settings are its own")
-                .. ": the walkthrough shows where. Esc > Options > AddOns > " .. ns.TITLE
-                .. " > Weapon and food buffs.")
+            WelcomeLine()
             Walkthrough.Start("character")
         end
         return
@@ -586,6 +616,7 @@ function Walkthrough.OnLogin()
         or "new: a short walkthrough of the main settings. "
     ns.Print(intro .. "The Start here page shows your settings: Esc > Options > AddOns > " .. ns.TITLE
         .. " > Start here.")
+    if new and ns.Profiles.NeedsWelcome() then WelcomeLine() end
     Walkthrough.Start(new)
 end
 
@@ -600,6 +631,8 @@ end
 function Walkthrough.Step() return step end
 -- How many steps this run has (every step, or the new ones), 0 before any.
 function Walkthrough.Count() return steps and #steps or 0 end
-function Walkthrough.WhatsNew() return whatsNew == true end
+function Walkthrough.WhatsNew() return from ~= nil end
+-- Whether the step shown is new in this run (IsNew): false while closed.
+function Walkthrough.StepIsNew() return step ~= nil and IsNew(steps[step]) end
 function Walkthrough.IsPending() return pending ~= nil end
 function Walkthrough.Frame() return frame end
