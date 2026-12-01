@@ -70,6 +70,42 @@ if type(_G.DisplayInterfaceActionBlockedMessage) == "function" then
     end
 end
 
+-- Every Lua error the client's script time limits raise while this file is
+-- loaded, counted by kind (#561). Since wow-ui-sim f244c42 an addon's
+-- handler that runs past its wall-clock limit stops with "script ran too
+-- long", and insecure addon code past its time bucket with "insecure
+-- scripts exceeded execution limit for addon <name>"; either can leave a
+-- page half built. The client's own error handler still gets every error:
+-- this only counts the two kinds on the way, and the scenarios' last test
+-- lists them.
+Pages.scriptLimits = { order = {}, count = {} }
+Pages.errors = { order = {}, count = {} }
+local function Short(text)
+    text = tostring(text):match("^[^\n]*") or ""
+    return #text > 200 and text:sub(1, 197) .. "..." or text
+end
+if type(geterrorhandler) == "function" and type(seterrorhandler) == "function" then
+    pcall(function()
+        local original = geterrorhandler()
+        seterrorhandler(function(err, ...)
+            local text = tostring(err)
+            local kind = text:find("script ran too long", 1, true) and "script ran too long"
+                or text:match("insecure scripts exceeded execution limit for addon [%w_]+")
+            if kind then
+                local limits = Pages.scriptLimits
+                if not limits.count[kind] then limits.order[#limits.order + 1] = kind end
+                limits.count[kind] = (limits.count[kind] or 0) + 1
+            end
+            -- And every error, by its first line, so a run says what
+            -- stopped a Blizzard panel part way (#561).
+            local errors, first = Pages.errors, Short(text)
+            if not errors.count[first] then errors.order[#errors.order + 1] = first end
+            errors.count[first] = (errors.count[first] or 0) + 1
+            if type(original) == "function" then return original(err, ...) end
+        end)
+    end)
+end
+
 -- The frames' names (Options.GENERAL_PAGE, Options.LEDGER_PAGE,
 -- Options.WEAPON_PAGE, Options.START_PAGE, Window.NAME and Walkthrough.NAME).
 Pages.GENERAL = "FriendlyForeverGeneralPage"
@@ -188,6 +224,47 @@ function Pages.Fill()
     end
 end
 
+-- Measures again each text line of frame whose height comes from its text,
+-- then sizes a scrolling page's content to its rows, as the addon does each
+-- time its scroll frame shows (#482). At wow-ui-sim f244c42 a line pinned on
+-- both sides wraps at the span between its anchors, but its height is
+-- measured only when its text is set: a line given its text before its
+-- anchors (Options.lua's Note and the like) keeps one line's height while
+-- it draws two or more, so what hangs below it and the content's height
+-- read short. The game's height follows the wrapped text (#561,
+-- docs/ui-simulator.md). Setting the same text again measures it at its
+-- anchors; a line given a height keeps it. Nothing when the client can't.
+function Pages.Remeasure(frame)
+    if type(frame) ~= "table" or not frame.GetRegions then return end
+    for _, region in ipairs({ frame:GetRegions() }) do
+        local text = region:GetObjectType() == "FontString" and region:GetText()
+        if type(text) == "string" and text ~= "" then pcall(region.SetText, region, text) end
+    end
+    local scroll = frame.GetParent and frame:GetParent()
+    local onShow = scroll and scroll.GetObjectType and scroll:GetObjectType() == "ScrollFrame"
+        and scroll:GetScript("OnShow")
+    if onShow then onShow(scroll) end
+end
+
+-- Shows the main panel afresh, so it fills its rows again from the saved
+-- settings (it fills them as it shows, not while it stays open): the way a
+-- player does, by opening another page under Friendly Forever (Start here)
+-- and then /friendly. Hiding the panel itself doesn't do it: with the
+-- Settings window still open at its category, /friendly then changes
+-- nothing, since Blizzard's SettingsPanelMixin:SelectCategory skips the
+-- current category and ShowUIPanel an open window, so the panel stays
+-- hidden. wow-ui-sim follows that since f244c42; dbcfbd7 showed it again
+-- (#561).
+function Pages.ShowAfresh()
+    local start = _G[Pages.START]
+    if type(start) == "table" and start.category then Settings.OpenToCategory(start.category:GetID()) end
+    -- The window hid the panel as it moved to Start here; spec/'s stand-in
+    -- client may not have, since its window adopts a page only when opened.
+    local panel = _G[Pages.PANEL]
+    if type(panel) == "table" and panel.IsShown and panel:IsShown() then panel:Hide() end
+    SlashCmdList.FRIENDLYFOREVER("")
+end
+
 -- Opens one of the options pages ("general", "ledger", "weapon" or "start") as
 -- clicking it in the AddOns options would. Returns the page.
 local PAGE_FRAMES = { general = Pages.GENERAL, ledger = Pages.LEDGER, weapon = Pages.WEAPON, start = Pages.START,
@@ -201,7 +278,34 @@ function Pages.Open(which)
     if page:IsShown() then page:Hide() end
     Settings.OpenToCategory(page.category:GetID())
     if not page:IsShown() then page:Show() end
+    -- Its scrolling content, or the page itself where its lines sit on it
+    -- (the Weapon and food buffs page, the Favour Ledger).
+    Pages.Remeasure(page.content or page)
     return page
+end
+
+-- Remeasure on every options page and the main panel now shown (#561): the
+-- walkthrough's steps open them through the addon's own code.
+function Pages.RemeasureShown()
+    local panel = _G[Pages.PANEL]
+    if type(panel) == "table" and panel:IsVisible() then
+        for _, child in ipairs({ panel:GetChildren() }) do
+            local content = child.GetScrollChild and child:GetScrollChild()
+            if content then Pages.Remeasure(content) end
+        end
+    end
+    for _, which in ipairs({ "start", "general", "ledger", "weapon", "guild" }) do
+        local page = _G[PAGE_FRAMES[which]]
+        if type(page) == "table" and page.IsVisible and page:IsVisible() then Pages.Remeasure(page.content or page) end
+    end
+end
+
+-- For the screenshot job: the General page as a new install has it, its
+-- lists empty (#35), opened from the main panel.
+function Pages.ShowGeneralNew()
+    Pages.SkipWalkthrough()
+    SlashCmdList.FRIENDLYFOREVER("")
+    Pages.Open("general")
 end
 
 -- For the screenshot job: fill the pages, then show one. The Guild page
@@ -274,6 +378,7 @@ function Pages.OpenTab(name)
     end
     -- The selected tab's button is disabled, and a click on it does nothing.
     if button:IsEnabled() then button:Click() end
+    Pages.Remeasure(button:GetParent())
     return button:GetParent(), tab
 end
 
@@ -333,6 +438,7 @@ function Pages.OpenBuffs(place)
     local buttons = FindButtons(content, label, 1)
     local button = buttons[#buttons]
     if button and button:IsEnabled() then button:Click() end
+    Pages.Remeasure(content)
     return content
 end
 
@@ -372,11 +478,10 @@ function Pages.ShowRaidBlessings(state)
         A_Admin.FireEvent("SPELLS_CHANGED")
     end
     -- The panel fills its rows when it is shown, not when it is already open: it is
-    -- hidden first, so each state is read afresh (the run on #479 showed the
+    -- shown afresh, so each state is read afresh (the run on #479 showed the
     -- header of the state before).
     local function OpenFresh()
-        local panel = _G[Pages.PANEL]
-        if type(panel) == "table" and panel.IsShown and panel:IsShown() then panel:Hide() end
+        Pages.ShowAfresh()
         return Pages.OpenBuffs("raid")
     end
     local content
@@ -549,6 +654,14 @@ function Pages.ShowTab(name)
     Pages.OpenTab(name)
 end
 
+-- For the screenshot job: the Favours tab with its longest "Thank them
+-- with" choice, both (#101, #491).
+function Pages.ShowFavoursThankBoth()
+    Pages.SkipWalkthrough()
+    FriendlyForeverDB.buff.thankStyle = "both"
+    Pages.OpenTab("favours")
+end
+
 -- The Find a setting box with results (#557), for the screenshot job: the
 -- main panel opened, with a word typed in as a player types it, so its list
 -- shows over the tabs. "buff" gives a full list and its count of the rest.
@@ -652,6 +765,8 @@ local function Settle(content)
         for _, p in ipairs(points) do region:SetPoint(unpack(p, 1, 5)) end
         if region.GetTop then region:GetTop() end
     end
+    -- Heights first, so the places below follow them (Pages.Remeasure).
+    Pages.Remeasure(content)
     for _ = 1, 2 do
         for _, region in ipairs({ content:GetRegions() }) do Again(region) end
         for _, child in ipairs({ content:GetChildren() }) do Again(child) end
@@ -881,10 +996,27 @@ function Pages.OpenWalkthrough(name)
         start.widgets.tour:Click()
     end
     local walkthrough = _G[Pages.WALKTHROUGH]
+    local function AtStep()
+        return walkthrough:IsShown() and (walkthrough.title:GetText() or ""):find(wanted.title, 1, true) ~= nil
+    end
     -- At most one click a step, so a title never found can't loop forever.
     for _ = 1, 20 do
         if not walkthrough:IsShown() then break end
-        if (walkthrough.title:GetText() or ""):find(wanted.title, 1, true) then return walkthrough end
+        if AtStep() then
+            -- The pages a step opened are measured again (Pages.Remeasure,
+            -- #561), and the step taken again from the one before, so it
+            -- places its row from their heights as the game's would be.
+            Pages.RemeasureShown()
+            local back = walkthrough.back
+            if back and back:IsShown() and back:IsEnabled() then
+                back:Click()
+                Pages.RemeasureShown()
+                walkthrough.next:Click()
+                Pages.RemeasureShown()
+                if not AtStep() then break end
+            end
+            return walkthrough
+        end
         walkthrough.next:Click()
     end
     local why = "the walkthrough never reached " .. name
@@ -1102,8 +1234,7 @@ end
 -- their lines: the note under its settings (decision 6).
 function Pages.ShowGuildTab()
     Pages.FillGuild("member")
-    local panel = _G[Pages.PANEL]
-    if type(panel) == "table" and panel.IsShown and panel:IsShown() then panel:Hide() end
+    Pages.ShowAfresh()
     return Pages.OpenTab("guild-login")
 end
 

@@ -49,6 +49,12 @@ end
 -- The lines that called the client's own blocked-action chat line, which
 -- fires no event (pages.lua's hook, #160).
 local blockedMessage = type(FriendlyForeverUIPages) == "table" and FriendlyForeverUIPages.blockedMessage or {}
+-- The errors the client's script time limits raised, by kind (pages.lua,
+-- #561). Empty in spec/'s stand-in.
+local scriptLimits = type(FriendlyForeverUIPages) == "table" and FriendlyForeverUIPages.scriptLimits
+    or { order = {}, count = {} }
+local luaErrors = type(FriendlyForeverUIPages) == "table" and FriendlyForeverUIPages.errors
+    or { order = {}, count = {} }
 
 -- Fails the test with message, unlike assertTrue, which drops its message.
 local function check(ok, message)
@@ -227,6 +233,13 @@ test("reports what the simulator does by itself (docs/ui-simulator.md)", functio
         holder:Hide()
         return ("%s lines, %.1f high, %.1f a line"):format(tostring(lines), height, height / math.max(lines or 1, 1))
     end)
+    -- The time bucket insecure addon code runs under (#561, since f244c42).
+    fact("the script time bucket", function()
+        local function cvar(name) return tostring(GetCVar and GetCVar(name)) end
+        return ("on %s, restricted %s ms a second, burst %s ms"):format(
+            cvar("luaScriptBucketThrottleEnabled"), cvar("luaScriptBucketThrottleMaxMsPerSecondRestricted"),
+            cvar("luaScriptBucketThrottleMaxMsBurstRestricted"))
+    end)
     fact("C_VoiceChat.GetAvailableOutputDevices exists", function()
         return C_VoiceChat ~= nil and C_VoiceChat.GetAvailableOutputDevices ~= nil
     end)
@@ -356,11 +369,12 @@ end
 
 -- How many lines the game wraps a text line's text onto, worked out from
 -- its width rather than counted: with word wrap on, text wider than its
--- line wraps at that width, up to its max lines. This matters where the
--- client doesn't wrap a line itself: the simulator sizes a line whose two
--- sides are pinned to different frames (like the button's hint) to its
--- whole text, so it stays on one line there. Nothing when the client can't
--- say.
+-- line wraps at that width, up to its max lines. A guard: it counts only
+-- where the client counts fewer lines than this. Up to wow-ui-sim dbcfbd7
+-- the client didn't wrap a line pinned on both sides (like the button's
+-- hint) and kept it on one line; since f244c42 it wraps it at the span
+-- between its anchors (#561), and this adds nothing there. Nothing when the
+-- client can't say.
 local function WrappedLines(region, left, right)
     -- pcall gives back the error message, never true, when it fails.
     local _, wraps = pcall(function() return region:CanWordWrap() end)
@@ -378,7 +392,7 @@ end
 -- bottom, or both ways from its middle. One pinned on its top and bottom
 -- keeps between them, and the client cuts what doesn't fit. growth is how
 -- many times taller the game draws it than the client does, for a line the
--- client doesn't wrap (WrappedLines).
+-- client wraps onto fewer lines than the game would (WrappedLines).
 local function DrawnUpDown(region, top, bottom, growth)
     local height = Measure(region, "GetStringHeight")
     if not height and growth == 1 then return top, bottom end
@@ -1224,6 +1238,45 @@ local function Short(text)
     return #text > 40 and text:sub(1, 37) .. "..." or text
 end
 
+-- What frame holds, for a failure that found nothing on it (#561): whether
+-- it is shown and visible, how many text lines and children it has, and the
+-- first of its text lines, each marked "(hidden)" when it isn't shown, so a
+-- run says whether the page was empty, hidden or holding something else.
+local function WhatShows(frame)
+    if type(frame) ~= "table" or not frame.GetRegions then return "[no frame]" end
+    local ok, said = pcall(function()
+        local texts, total, shown = {}, 0, 0
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if region:GetObjectType() == "FontString" then
+                local on = region:IsShown()
+                total = total + 1
+                if on then shown = shown + 1 end
+                if #texts < 12 then texts[#texts + 1] = Short(region:GetText() or "") .. (on and "" or " (hidden)") end
+            end
+        end
+        -- The ancestors that aren't shown, by name, and the Settings window.
+        local hidden, up = {}, frame.GetParent and frame:GetParent()
+        while type(up) == "table" and #hidden < 6 do
+            if up.IsShown and not up:IsShown() then
+                hidden[#hidden + 1] = tostring(up.GetName and up:GetName() or up.GetObjectType and up:GetObjectType())
+            end
+            up = up.GetParent and up:GetParent()
+        end
+        local settings = _G.SettingsPanel
+        local category = "?"
+        pcall(function()
+            local current = settings:GetCurrentCategory()
+            category = current and current:GetName() or "none"
+        end)
+        return ("[shown %s, visible %s, hidden above: %s, SettingsPanel shown %s at %s, %d text lines (%d shown), "
+            .. "%d children: %s]"):format(tostring(frame:IsShown()), tostring(frame:IsVisible()),
+            #hidden > 0 and table.concat(hidden, " < ") or "none",
+            tostring(type(settings) == "table" and settings.IsShown and settings:IsShown()), category, total, shown,
+            select("#", frame:GetChildren()), table.concat(texts, " | "))
+    end)
+    return ok and said or ("[can't be read: " .. tostring(said) .. "]")
+end
+
 -- Runs each check, collecting failures instead of stopping at the first.
 local function CheckAll(checks)
     local failures = {}
@@ -1293,6 +1346,10 @@ local function Settle(content)
         -- which were laid out the same way just before.
         Edges(region, "GetTop", "GetBottom")
     end
+    -- Text heights first, so the places below follow them (pages.lua's
+    -- Remeasure, #561). Not in spec/'s stand-in, whose heights are set.
+    local Pages = FriendlyForeverUIPages
+    if type(Pages) == "table" and Pages.Remeasure then Pages.Remeasure(content) end
     for _ = 1, 2 do
         for _, region in ipairs({ content:GetRegions() }) do Again(region) end
         for _, child in ipairs({ content:GetChildren() }) do Again(child) end
@@ -1303,9 +1360,12 @@ local function Settle(content)
 end
 
 -- In the game a text line with no height set grows with its wrapped text,
--- and pushes down whatever is anchored below it. The simulator doesn't wrap
--- a line pinned to two frames (WrappedLines), so nothing moves there. This
--- works out where each region would end in the game: pushed down by the
+-- and pushes down whatever is anchored below it. Where the client wraps a
+-- line onto fewer lines than the game would (WrappedLines, a guard since
+-- the client wraps lines pinned on both sides, #561), or draws its text
+-- taller than its own box (the height it measured before its anchors,
+-- #561), nothing moves there.
+-- This works out where each region would end in the game: pushed down by the
 -- extra lines of every text line above it, and lower still by its own extra
 -- lines, at the pessimistic 17 px a line (docs/ui-simulator.md). Prints a
 -- LAYOUT line for the lowest region, fails if it would leave frame, and
@@ -1394,7 +1454,18 @@ local function PushedDownInside(frame, label)
             local tl, tr = Edges(region, "GetLeft", "GetRight")
             local wrapped = tl and WrappedLines(region, tl, tr)
             local count = Measure(region, "GetNumLines") or 1
-            if wrapped and wrapped > count then extra[region] = (wrapped - count) * PUSH_LINE end
+            local grow = wrapped and wrapped > count and (wrapped - count) * PUSH_LINE or 0
+            -- Its text drawn taller than its own box: the client wrapped it
+            -- but kept a shorter height (docs/ui-simulator.md, #561), where
+            -- the game's box grows and pushes down what hangs below. A line
+            -- pinned on its top and bottom keeps between them.
+            local height = Measure(region, "GetStringHeight")
+            local top, bottom = Edges(region, "GetTop", "GetBottom")
+            if height and top and not (AnchoredOn(region, "TOP") and AnchoredOn(region, "BOTTOM"))
+                and height - (top - bottom) > 1 then
+                grow = math.max(grow, height - (top - bottom))
+            end
+            if grow > 0 then extra[region] = grow end
         end
     end
     for _, child in ipairs({ frame:GetChildren() }) do
@@ -1775,7 +1846,7 @@ local function RowsInOrder(content, label, follows)
             and tonumber((region:GetText() or ""):match("^(%d+)%.$"))
         if n then rows[n] = region end
     end
-    check(#rows > 0, label .. ": no message rows")
+    if #rows == 0 then check(false, label .. ": no message rows " .. WhatShows(content)) end
     -- last: the top of the last row read, lastN its number.
     local problems, last, lastN = {}, nil, nil
     for n = 1, #rows do
@@ -2085,7 +2156,7 @@ test("the Raid Blessings header and boxes read right and stay inside the page, i
                         header = region
                     end
                 end
-                check(header ~= nil, name .. ": the header isn't shown")
+                if header == nil then check(false, name .. ": the header isn't shown " .. WhatShows(content)) end
                 check(header:GetText():find(wanted[state], 1, true) ~= nil,
                     name .. ": the header says '" .. tostring(header:GetText()) .. "', not " .. wanted[state])
                 local boxes = {}
@@ -2161,7 +2232,9 @@ function()
             Settle(content)
             local name = "Favours tab, passers-by switch, nameplates " .. nameplates
             local box = FavoursBox(content, PASSERS_LABEL)
-            check(box ~= nil and box:IsVisible(), name .. ": the switch isn't shown")
+            if not (box ~= nil and box:IsVisible()) then
+                check(false, name .. ": the switch isn't shown " .. WhatShows(content))
+            end
             local offset = Measure(scroll, "GetVerticalScroll") or 0
             local top, bottom = Edges(box, "GetTop", "GetBottom")
             local viewTop, viewBottom = Edges(scroll, "GetTop", "GetBottom")
@@ -2198,13 +2271,14 @@ function()
         for _, tab in ipairs({ { name = "guild-login", label = "Guild Login", shows = "vetoed by your guild" },
             { name = "guild-join", label = "Guild Join", shows = "welcome a new member" } }) do
             -- Shown afresh, so the tab fills from the guild just set up.
-            local panel = _G[Pages.PANEL]
-            if type(panel) == "table" and panel:IsShown() then panel:Hide() end
+            Pages.ShowAfresh()
             local content = Pages.OpenTab(tab.name)
             check(content ~= nil, "couldn't open the " .. tab.label .. " tab")
             Settle(content)
             local name = tab.label .. " tab, the guild's note"
-            check(ShowsText(content, tab.shows), name .. ": the note isn't shown")
+            if not ShowsText(content, tab.shows) then
+                check(false, name .. ": the note isn't shown " .. WhatShows(content))
+            end
             RowsInOrder(content, name, "Preview random")
             CheckAll({
                 function() TabTextInside(content, name) end,
@@ -2213,8 +2287,7 @@ function()
         end
     end)
     undo()
-    local panel = _G[FriendlyForeverUIPages.PANEL]
-    if type(panel) == "table" and panel:IsShown() then panel:Hide() end
+    FriendlyForeverUIPages.ShowAfresh()
     OpenTab(FriendlyForeverUIPages.TABS[1].label)
     if not ok then error(err, 0) end
 end)
@@ -2617,6 +2690,18 @@ test("reports the actions the client blocked while the scenarios ran", function(
     end
     for i, line in ipairs(blockedMessage) do
         report(("FACT sim the blocked-action chat line, caller %d: %s"):format(i, line))
+    end
+    -- The client's script time limits (#561): any here stopped a handler
+    -- part way, so a page it built may be missing rows.
+    if #scriptLimits.order == 0 then report("FACT sim script time limits hit: none") end
+    for _, kind in ipairs(scriptLimits.order) do
+        report(("FACT sim script time limit hit: %s (%d time(s))"):format(kind, scriptLimits.count[kind]))
+    end
+    -- Every Lua error the client's error handler got during the run, by its
+    -- first line (#561): the client's own and Blizzard's included.
+    if #luaErrors.order == 0 then report("FACT sim Lua errors: none") end
+    for _, first in ipairs(luaErrors.order) do
+        report(("FACT sim Lua error: %s (%d time(s))"):format(first, luaErrors.count[first]))
     end
     assertTrue(true)
 end)

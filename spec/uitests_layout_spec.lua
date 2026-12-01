@@ -1,4 +1,4 @@
--- Spec: #35, #52, #90, #112, #148, #158, #47, #173, #208, #160, #177, #343, #362, #482
+-- Spec: #35, #52, #90, #112, #148, #158, #47, #173, #208, #160, #177, #343, #362, #482, #561
 -- The UI simulator's layout check (uitests/scenarios.lua), run here against
 -- stand-in regions whose edges, anchors and text sizes each test sets
 -- itself, so the expected answer comes from those numbers and not from the
@@ -81,10 +81,11 @@ describe("UI simulator layout check (TextInside)", function()
         end)
 
         -- #362: the walkthrough's text, in a body the addon sizes from the
-        -- text's own height. The simulator doesn't wrap it (docs/ui-simulator.md),
-        -- so the check's wrap estimate (4 lines for a 1500-pixel paragraph in
-        -- 400) outgrows the body sized to the client's 3 lines; the game's body
-        -- grows with the wrapped text. grows compares the two as laid out.
+        -- text's own height. Where the client wraps it onto fewer lines than
+        -- the game would (up to wow-ui-sim dbcfbd7 it didn't wrap it at all,
+        -- #561), the check's wrap estimate (4 lines for a 1500-pixel paragraph
+        -- in 400) outgrows the body sized to the client's 3 lines; the game's
+        -- body grows with the wrapped text. grows compares the two as laid out.
         local function walkthroughText(height)
             return region({
                 left = 296, right = 696, top = 316, bottom = 316 - height,
@@ -163,9 +164,10 @@ describe("UI simulator layout check (TextInside)", function()
                 "LAYOUT hint: text 46..214, frame 0..220, cut short (its text is 200 wide); up and down: text 6..18, frame 0..44", line)
         end)
 
-        -- The simulator sizes the hint to its whole text (it is pinned to the
-        -- icon on one side and the button on the other), so it never wraps it
-        -- and GetNumLines says 1. The game wraps it.
+        -- A client that sizes the hint to its whole text (it is pinned to the
+        -- icon on one side and the button on the other), so never wraps it,
+        -- and says GetNumLines 1, as wow-ui-sim did up to dbcfbd7 (#561). The
+        -- game wraps it.
         local function wide(wraps, methods)
             methods = methods or {}
             methods.GetStringWidth = methods.GetStringWidth or function() return 184 end
@@ -489,6 +491,39 @@ describe("UI simulator layout check (PushedDownInside)", function()
         cut.CanWordWrap = function() return false end
         local line = checks.PushedDownInside(page({ text("Heading", 280, 50), cut }), "page")
         assert.are.equal('LAYOUT page pushed down by wrapped text: lowest "Row" ends at 28, frame bottom 0', line)
+    end)
+
+    -- #561: wow-ui-sim f244c42 wraps a line pinned on both sides, and counts
+    -- its lines, but keeps the height it measured before its anchors: its
+    -- text drawn taller than its own box. The game's box grows with it.
+    local function short(label, top, drawn)
+        local r = text(label, top, 50)
+        r.GetNumLines = function() return math.max(1, math.ceil(drawn / 15)) end
+        r.GetStringHeight = function() return drawn end
+        return r
+    end
+
+    it("pushes a button down by a note drawn taller than its own box (black)", function()
+        -- The note's box is 12 high (100 to 88) but its text 45 (to 55): 33
+        -- more, so the button below, its bottom at 20, ends at -13.
+        local err = fails(function()
+            checks.PushedDownInside(page({ short("Note", 100, 45) }, { button("Clear", 42) }), "page")
+        end)
+        assert.truthy(err:find('lowest "Clear" ends at -13, frame bottom 0: would leave its frame in the game', 1, true),
+            err)
+    end)
+
+    it("pushes nothing for a note whose box holds its text, and passes (white)", function()
+        local line = checks.PushedDownInside(page({ short("Note", 100, 12) }, { button("Clear", 42) }), "page")
+        assert.are.equal('LAYOUT page pushed down by wrapped text: lowest "Clear" ends at 20, frame bottom 0', line)
+    end)
+
+    it("doesn't push for a line pinned on its top and bottom, which keeps between them (white)", function()
+        local boxed = short("Note", 100, 45)
+        boxed.GetNumPoints = function() return 2 end
+        boxed.GetPoint = function(_, i) return ({ "TOPLEFT", "BOTTOMRIGHT" })[i] end
+        local line = checks.PushedDownInside(page({ boxed }, { button("Clear", 42) }), "page")
+        assert.are.equal('LAYOUT page pushed down by wrapped text: lowest "Clear" ends at 20, frame bottom 0', line)
     end)
 end)
 
