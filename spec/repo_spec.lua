@@ -2108,6 +2108,10 @@ describe("UI simulator workflow", function()
                 assert.is_truthy(narrow:find("^| %-%-%- layout at 1024x768 %(#148%): 6000 lines\n| START 1 a long one\n"), out:sub(1, 300))
                 local note = "| --- cut at 1,000,000 bytes: the rest of the 1024x768 lines are in the ui-sim-report artifact\n"
                 assert.is_truthy(out:find(note, 1, true), "no note of the cut")
+                -- The cut ends the size's lines: the note comes once, right before its results.
+                assert.are.equal(1, select(2, out:gsub("| %-%-%- cut at ", "")), "the note isn't printed once")
+                assert.is_truthy(out:find(note .. "| --- scenario results at 1024x768\n", 1, true), "lines follow the cut")
+                assert.is_falsy(out:find("row 06000", 1, true), "the last row was printed after the cut")
                 -- Every line before the note is whole, and together they're at most 1,000,000 bytes as read.
                 local before = out:sub(1, out:find(note, 1, true) - 1)
                 local printed, bytes = 0, 0
