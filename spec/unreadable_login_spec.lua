@@ -217,9 +217,9 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             wow.state.units.player.nameLoading = true
             wow.state.secretRealm = true
         end
-        local function loadingScreen(login, reload)
+        local function loadingScreen(isLogin, isReload)
             unreadableNow()
-            wow.fire("PLAYER_ENTERING_WORLD", login, reload)
+            wow.fire("PLAYER_ENTERING_WORLD", isLogin, isReload)
             wow.fire("ZONE_CHANGED_NEW_AREA")
         end
 
