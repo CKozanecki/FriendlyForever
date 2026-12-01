@@ -2122,6 +2122,74 @@ test("the Buffs tab stays inside its page at its tallest, at every place, names 
     if not ok then error(err, 0) end
 end)
 
+-- The Buffs tab's keep-or-reset choice as it's offered (#567): the choice's
+-- text and both notes wrap inside the content, with nothing below it
+-- overlapping. The saved settings are put back, even when a check fails.
+test("the Buffs tab's choice, as it's offered, keeps every line inside the content (#567)", function()
+    local Pages = FriendlyForeverUIPages
+    local saved = FriendlyForeverDB and FriendlyForeverDB.buffBack
+    check(type(saved) == "table", "no saved Buff Back settings")
+    local had = DeepCopy(saved)
+    local ok, err = pcall(function()
+        saved.whoChoice = "pending"
+        local content = Pages.OpenBuffs("party")
+        check(content ~= nil, "couldn't open the Buffs tab with the choice offered")
+        Settle(content)
+        local name = "Buffs tab, choice offered"
+        local lines = 0
+        for _, region in ipairs({ content:GetRegions() }) do
+            local text = region.GetText and region:GetText() or ""
+            if region:IsShown() and (text:find("buff rules haven't moved", 1, true)
+                or text:find("copies your rules to Party", 1, true)
+                or text:find("recommended if you never changed", 1, true)) then
+                lines = lines + 1
+            end
+        end
+        report(("LAYOUT %s: %d choice lines shown"):format(name, lines))
+        check(lines == 3, ("%s: %d of the choice's 3 text lines are shown"):format(name, lines))
+        -- Down the column, each shown part starts at or below the one above's
+        -- bottom: the notes can't be drawn over what hangs below them.
+        local function Find(match)
+            for _, region in ipairs({ content:GetRegions() }) do
+                local text = region.GetText and region:GetText() or ""
+                if region:IsShown() and text:find(match, 1, true) then return region end
+            end
+            for _, child in ipairs({ content:GetChildren() }) do
+                local text = child.GetText and child:GetText() or ""
+                if child:IsShown() and text:find(match, 1, true) then return child end
+            end
+        end
+        local column = {
+            { "Party: buff mode", "place help" }, { "buff rules haven't moved", "choice text" },
+            { "Keep my settings", "Keep button" }, { "copies your rules to Party", "Keep note" },
+            { "Use the new defaults", "New-defaults button" }, { "recommended if you never", "New-defaults note" },
+            { "Who gets it:", "who-gets heading" },
+        }
+        CheckAll({
+            function() TabTextInside(content, name) end,
+            function() PushedDownInside(content, name) end,
+            function()
+                local previous, previousBottom
+                for _, part in ipairs(column) do
+                    local found = Find(part[1])
+                    check(found ~= nil, name .. ": the " .. part[2] .. " isn't shown")
+                    local top, bottom = Edges(found, "GetTop", "GetBottom")
+                    check(top and bottom, name .. ": the " .. part[2] .. "'s edges can't be read here")
+                    local line = ("LAYOUT %s, %s: %.0f..%.0f up%s"):format(name, part[2], bottom, top,
+                        previous and (", below the %s (bottom %.0f)"):format(previous, previousBottom) or "")
+                    report(line)
+                    check(not previousBottom or top <= previousBottom + 1, line .. ": overlaps the line above")
+                    previous, previousBottom = part[2], bottom
+                end
+            end,
+        })
+    end)
+    for k in pairs(saved) do saved[k] = nil end
+    for k, v in pairs(had) do saved[k] = v end
+    OpenTab(FriendlyForeverUIPages.TABS[1].label)
+    if not ok then error(err, 0) end
+end)
+
 -- The raid Blessings header and boxes on the Raid place (#444, #439): a
 -- paladin who knows Kings, Wisdom and Might, out of a raid, in one with
 -- Might unticked, and with the game's raid answer unreadable. The header

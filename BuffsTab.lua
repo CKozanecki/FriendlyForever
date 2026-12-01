@@ -476,11 +476,17 @@ function BuffsTab.Create(content, tabsBottom)
     w.choice.keep = ui.Button(area, "Keep my settings", 160, function() BuffsTab.Choose("kept") end)
     w.choice.keep:SetPoint("TOPLEFT", w.choice.text, "BOTTOMLEFT", 0, -6)
     w.choice.keepNote = ui.Label(area, BuffsTab.KEEP_NOTE, "GameFontHighlightSmall")
-    w.choice.keepNote:SetPoint("LEFT", w.choice.keep, "RIGHT", 8, 0)
+    -- Each note sits under its button, pinned on both sides so it wraps
+    -- inside the content (#567); what hangs below follows its height.
+    w.choice.keepNote:SetPoint("TOPLEFT", w.choice.keep, "BOTTOMLEFT", 0, -2)
+    w.choice.keepNote:SetPoint("RIGHT", area, "RIGHT", -24, 0)
+    w.choice.keepNote:SetWordWrap(true)
     w.choice.new = ui.Button(area, "Use the new defaults", 160, function() BuffsTab.Choose("new") end)
-    w.choice.new:SetPoint("TOPLEFT", w.choice.keep, "BOTTOMLEFT", 0, -4)
+    w.choice.new:SetPoint("TOPLEFT", w.choice.keepNote, "BOTTOMLEFT", 0, -6)
     w.choice.newNote = ui.Label(area, BuffsTab.NEW_NOTE, "GameFontHighlightSmall")
-    w.choice.newNote:SetPoint("LEFT", w.choice.new, "RIGHT", 8, 0)
+    w.choice.newNote:SetPoint("TOPLEFT", w.choice.new, "BOTTOMLEFT", 0, -2)
+    w.choice.newNote:SetPoint("RIGHT", area, "RIGHT", -24, 0)
+    w.choice.newNote:SetWordWrap(true)
 
     -- A row per buff with a rule (anchored in Fill).
     w.whoRows = {}
@@ -727,7 +733,9 @@ function BuffsTab.Fill()
     if pending then
         w.choice.text:ClearAllPoints()
         w.choice.text:SetPoint("TOPLEFT", w.placeHelp, "BOTTOMLEFT", 0, -10)
-        last = w.choice.new
+        -- ClearAllPoints took its right edge too: put it back, or it never wraps (#567).
+        w.choice.text:SetPoint("RIGHT", area, "RIGHT", -24, 0)
+        last = w.choice.newNote
     end
     local rules
     last, rules = FillRows(buffs, pending, last)
