@@ -2176,8 +2176,7 @@ test("the Buffs tab's choice, as it's offered, keeps every line inside the conte
                     local top, bottom = Edges(found, "GetTop", "GetBottom")
                     check(top and bottom, name .. ": the " .. part[2] .. "'s edges can't be read here")
                     local line = ("LAYOUT %s, %s: %.0f..%.0f up%s"):format(name, part[2], bottom, top,
-                        previous and (", below the " .. previous .. " (bottom " .. ("%.0f"):format(previousBottom) .. ")")
-                            or "")
+                        previous and (", below the %s (bottom %.0f)"):format(previous, previousBottom) or "")
                     report(line)
                     check(not previousBottom or top <= previousBottom + 1, line .. ": overlaps the line above")
                     previous, previousBottom = part[2], bottom
