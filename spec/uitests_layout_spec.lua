@@ -622,6 +622,15 @@ describe("UI simulator layout check for an options tab (TabTextInside, #112)", f
             .. "frame 0..600", 1, true), err)
     end)
 
+    it("fails a Buffs tab choice note wider than the content, naming the tab (black, #567)", function()
+        local err = fails(function()
+            checks.TabTextInside(content({ text("copies your rules to Party and Raid; PvP starts off", 100, 700) },
+                {}), "Buffs tab, choice offered")
+        end)
+        assert.truthy(err:find('LAYOUT Buffs tab, choice offered "copies your rules to Party and Raid; ...": '
+            .. "text 100..800, frame 0..600", 1, true), err)
+    end)
+
     it("fails a button whose label is wider than the button, though inside the panel (black)", function()
         local err = fails(function()
             checks.TabTextInside(content({}, { button("How to thank: a line and a /thank emote", 100, 390, 300) }),
