@@ -547,6 +547,13 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             assert.is_nil(ns.db.characterAdopt, "a shared profile")
             assert.are.equal("Party", ns.Profiles.Active())
             assert.are.equal("manaOil", rec("Ann").settings.weaponMain, "her own record, untouched")
+            -- A shared profile in use, and Ann's record on Default: she goes
+            -- back to her own, never the profile's settings as hers.
+            local db = file(false, 9, "Party")
+            db.characters["Old Realm:Ann-Vale"].profile = nil
+            bootAnn(db)
+            assert.are.equal("Default", ns.Profiles.Active())
+            assert.are.equal("manaOil", ns.db.buffBack.weaponMain, "her own")
             bootAnn(file(false, 10))
             assert.is_nil(ns.db.characterAdopt, "schema 10: an unreadable session under this version")
             assert.are.equal("manaOil", ns.db.buffBack.weaponMain, "her record")
