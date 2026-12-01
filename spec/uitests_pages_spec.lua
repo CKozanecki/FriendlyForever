@@ -1,4 +1,4 @@
--- Spec: #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497
+-- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497
 -- The UI simulator's fill (uitests/pages.lua), loaded against the simulated
 -- client. The addon checks saved settings when it uses them and repairs what
 -- it can't trust, so a fill it would throw away leaves the simulator's
@@ -152,6 +152,28 @@ describe("the UI simulator's options tabs", function()
         assert.is_truthy(table.concat(_G.GameTooltip.lines, "\n"):find("{greeting} can be:", 1, true))
         Pages.OpenTab = function() return nil end
         assert.is_nil(Pages.ShowMessageHover("nowhere"))
+    end)
+
+    it("shows the Find a setting box with results for its shot (white, #557)", function()
+        local box = ns.Options.widgets.find.box
+        local opened
+        box.GetObjectType = function() return "EditBox" end
+        Pages.OpenTab = function(name)
+            opened = name
+            ns.Options.Open()
+            return { GetChildren = function() return box end }
+        end
+        assert.is_truthy(Pages.ShowFind())
+        assert.are.equal("guild-login", opened)
+        assert.are.equal(Pages.FIND_WORD, box:GetText())
+        assert.are.equal(Pages.FIND_BOX_WIDTH, box:GetWidth())
+        assert.is_true(ns.Options.widgets.find.list:IsShown())
+        assert.is_true(#ns.OptionsIndex.Find(Pages.FIND_WORD) > ns.OptionsIndex.MAX_RESULTS)
+        local workflow = wow.readFile(".github/workflows/ui-sim.yml")
+        assert.is_truthy(workflow:find("FriendlyForeverUIPages.ShowFind()", 1, true))
+        assert.is_truthy(workflow:find('shoot options-find --exec-lua "@/shot-lua/tab-find.lua"', 1, true))
+        Pages.OpenTab = function() return nil end
+        assert.is_nil(Pages.ShowFind())
     end)
 
     it("shows the Favours tab with the passers-by note, friendly nameplates off, for its shot (white, #521)",

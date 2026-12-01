@@ -1,4 +1,4 @@
--- Spec: #555
+-- Spec: #555, #557
 -- The Settings panel isn't tainted by the addon: nothing of ours goes into
 -- its shared list of settings, so Blizzard's own pages (the Social page's
 -- Discord button, which makes a protected call when drawn) never have their
@@ -125,6 +125,23 @@ describe("The Settings panel isn't tainted by Friendly Forever (#555)", function
             AssertClean()
         end)
 
+        it("search for a setting in the Find a setting box without touching it (#557)", function()
+            OpenEveryPage(ns)
+            ns.Options.Open()
+            local f = ns.Options.widgets.find
+            for _, text in ipairs({ "snooze", "buff", "nameplate", "f", "discord" }) do
+                f.box:SetText(text)
+                f.box:GetScript("OnTextChanged")(f.box, true)
+                assert.is_true(f.list:IsShown(), text)
+                for _, row in ipairs(f.rows) do
+                    if row:IsShown() and row.entry then row.scripts.OnClick(row) break end
+                end
+                local _, taint = wow.searchSettings(text)
+                assert.is_nil(taint, text)
+            end
+            AssertClean()
+        end)
+
         it("still find a setting with /friendly find", function()
             wow.printed = {}
             _G.SlashCmdList.FRIENDLYFOREVER("find snooze")
@@ -188,6 +205,8 @@ describe("The Settings panel isn't tainted by Friendly Forever (#555)", function
     describe("random use of the options and the panel (red)", function()
         local BYTES = { "f", "r", "i", "e", "n", "d", "s", "c", "o", " ", "%", "(", "\0", "\255" }
 
+        local SETTING_WORDS = { "snooze", "buff", "campfire", "login", "ignore", "" }
+
         local function RandomText()
             local parts = {}
             for i = 1, random.random(0, 12) do parts[i] = BYTES[random.random(#BYTES)] end
@@ -199,7 +218,7 @@ describe("The Settings panel isn't tainted by Friendly Forever (#555)", function
                 random.seed(seed)
                 local pages = { ns.Options.StartPage(), ns.Options.Pages() }
                 for _ = 1, 200 do
-                    local roll = random.random(7)
+                    local roll = random.random(9)
                     if roll == 1 then
                         wow.searchSettings(RandomText())
                     elseif roll == 2 then
@@ -212,6 +231,16 @@ describe("The Settings panel isn't tainted by Friendly Forever (#555)", function
                         ns.Options.Refresh()
                     elseif roll == 6 then
                         _G.SlashCmdList.FRIENDLYFOREVER("find " .. RandomText())
+                    elseif roll == 7 then
+                        -- typing in the Find a setting box (#557), and clearing it
+                        local f = ns.Options.widgets.find
+                        f.box:SetText(random.random(4) == 1 and "" or RandomText() .. SETTING_WORDS[random.random(#SETTING_WORDS)])
+                        f.box:GetScript("OnTextChanged")(f.box, true)
+                    elseif roll == 8 then
+                        -- clicking a result of it, if there is one
+                        local f = ns.Options.widgets.find
+                        local row = f.rows[random.random(#f.rows)]
+                        if row:IsShown() then row.scripts.OnClick(row) end
                     else
                         wow.fire("CVAR_UPDATE", "nameplateShowFriends", "1")
                     end

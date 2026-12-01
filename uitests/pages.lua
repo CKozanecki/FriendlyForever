@@ -549,6 +549,30 @@ function Pages.ShowTab(name)
     Pages.OpenTab(name)
 end
 
+-- The Find a setting box with results (#557), for the screenshot job: the
+-- main panel opened, with a word typed in as a player types it, so its list
+-- shows over the tabs. "buff" gives a full list and its count of the rest.
+Pages.FIND_WORD = "buff"
+Pages.FIND_BOX_WIDTH = 200 -- Options.CreateFind
+function Pages.ShowFind()
+    local content = Pages.OpenTab("guild-login")
+    if not content then return nil end
+    -- The box is the content's 200-wide edit box (the steppers' are 44, the
+    -- message lines' 300 or more).
+    local box
+    for _, child in ipairs({ content:GetChildren() }) do
+        if child:GetObjectType() == "EditBox" and child:GetWidth() == Pages.FIND_BOX_WIDTH then box = child break end
+    end
+    if not box then
+        report("the options panel has no Find a setting box")
+        return nil
+    end
+    box:SetText(Pages.FIND_WORD)
+    local changed = box:GetScript("OnTextChanged")
+    if changed then changed(box, true) end
+    return content
+end
+
 -- The passers-by note (#521), for the screenshot job: the Favours tab, in
 -- its first view, with passers-by on and the game answering "0" for the
 -- friendly nameplate setting (only that one), so the note under the switch

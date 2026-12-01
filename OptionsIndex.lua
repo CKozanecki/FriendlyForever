@@ -32,6 +32,30 @@ local START = "the Start here page"
 local WEAPON = "the Weapon and food buffs page" -- #544: food buffs share it
 local GUILD = "the Guild page" -- #496
 
+-- Where a click on a result goes (#557), by the page text above. page: one of
+-- Options' pages ("start", "general", "ledger", "weapon", "guild"); tab: a tab
+-- of the main page (a message type, "favours" or "buffs"); message: a message tab (favours: or the Favours tab too);
+-- none of these: the main page as it is. Opens it and nothing more: no scrolling to the setting. A
+-- spec checks every entry's page has one.
+OptionsIndex.TARGETS = {
+    [MAIN] = {},
+    [EVERY_TAB] = { message = true }, -- stays on a message tab, else opens the first
+    [LINES] = { message = true, favours = true }, -- the same, or the Favours tab
+    ["the Guild Login tab"] = { tab = "guildLogin" },
+    [FAVOURS] = { tab = "favours" },
+    [BUFFS] = { tab = "buffs" },
+    [BUFFS_PARTY] = { tab = "buffs" },
+    [BUFFS_RAID] = { tab = "buffs" },
+    [BUFFS_PVP] = { tab = "buffs" },
+    ["the Buffs tab's Strangers place"] = { tab = "buffs" },
+    ["the Buffs tab's Party, Raid and PvP places"] = { tab = "buffs" },
+    [GENERAL] = { page = "general" },
+    [LEDGER] = { page = "ledger" },
+    [START] = { page = "start" },
+    [WEAPON] = { page = "weapon" },
+    [GUILD] = { page = "guild" },
+}
+
 -- name: as the page shows it. page: where it is. keywords: more words to find
 -- it by, the Favours tab's settings including the old tabs' names, "buff
 -- thanks" and "buff back", so a player who knows them still finds them

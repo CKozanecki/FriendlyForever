@@ -1118,6 +1118,136 @@ function Options.CreateFavours(content, tabsBottom)
     widgets.linesHelp:SetWordWrap(true)
 end
 
+------------------------------------------------------------------------
+-- Find a setting (#557): a box at the top of the main page. It lists the
+-- settings /friendly find does (OptionsIndex.Find: the same table and
+-- rules), and clicking one opens its page or tab. Our own frames only: it
+-- adds nothing to the game's Settings panel (#555).
+------------------------------------------------------------------------
+
+Options.FIND_LABEL = "Find a setting:"
+Options.FIND_ROW = 22
+Options.FIND_LONG = "Search for a word or two, up to %d letters."
+Options.FIND_NONE = "No settings match. Try another word, such as buff, snooze or ignore."
+Options.FIND_MORE = "and %d more: add a word to narrow it down."
+Options.FIND_ROW_WIDTH = 520
+
+-- The page or tab a result opens, as OptionsIndex.TARGETS says, the way
+-- Start here's links open them. Opens it and nothing more: no scrolling.
+function Options.OpenSetting(entry)
+    local target = type(entry) == "table" and ns.OptionsIndex.TARGETS[entry.page]
+    if not target then return end
+    if target.page then
+        local pages = { start = startPage, general = generalPage, ledger = ledgerPage, weapon = weaponPage,
+            guild = ns.GuildPanel and ns.GuildPanel.Page() }
+        local page = pages[target.page]
+        if page then Options.OpenPage(page) end
+        return
+    end
+    if not panel:IsShown() then Options.Open() end
+    if target.tab then Options.SelectType(target.tab) end
+    if target.message then
+        local info = Config.TYPE_INFO[currentType]
+        local onMessageTab = info and not info.favours
+        if not onMessageTab and not (target.favours and currentType == Options.FAVOURS_TAB) then
+            Options.SelectType(Config.TYPES[1])
+        end
+    end
+end
+
+-- Empties the box and its results.
+function Options.ClearFind()
+    local f = widgets.find
+    if not f then return end
+    f.box:SetText("")
+    f.box:ClearFocus()
+    Options.ShowFind()
+end
+
+-- Lists what the box's text finds, or hides the list for no text. The text
+-- is plain: OptionsIndex.Find reads it as words, never as a pattern, and
+-- none of it is shown back, so no code in it is ever read as a code.
+function Options.ShowFind()
+    local f = widgets.find
+    if not f then return end
+    local text = f.box:GetText()
+    if type(text) ~= "string" or text:find("%S") == nil then
+        f.list:Hide()
+        return
+    end
+    local found = ns.OptionsIndex.Find(text)
+    local lines, entries = {}, {}
+    if not found then
+        lines[1] = string.format(Options.FIND_LONG, ns.OptionsIndex.MAX_QUERY)
+    elseif #found == 0 then
+        lines[1] = Options.FIND_NONE
+    else
+        for i = 1, math.min(#found, ns.OptionsIndex.MAX_RESULTS) do
+            lines[i] = found[i].name .. ": on " .. found[i].page
+            entries[i] = found[i]
+        end
+        if #found > ns.OptionsIndex.MAX_RESULTS then
+            lines[#lines + 1] = string.format(Options.FIND_MORE, #found - ns.OptionsIndex.MAX_RESULTS)
+        end
+    end
+    for i, row in ipairs(f.rows) do
+        if lines[i] then
+            row:SetText(lines[i])
+            row.entry = entries[i]
+            row.tooltip = lines[i]
+            row:SetEnabled(entries[i] ~= nil)
+            row:Show()
+        else
+            row.entry = nil
+            row:Hide()
+        end
+    end
+    f.list:SetHeight(Options.FIND_ROW * #lines)
+    f.list:Show()
+end
+
+function Options.CreateFind(content, title)
+    local f = {}
+    widgets.find = f
+    local label = Label(content, Options.FIND_LABEL, "GameFontNormal")
+    label:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -12)
+    -- A few letters past the limit are typed, so the box can say it's too long.
+    f.box = TextBox(content, 200, ns.OptionsIndex.MAX_QUERY + 20)
+    f.box:SetPoint("LEFT", label, "RIGHT", 10, 0)
+    f.box:SetScript("OnTextChanged", function() Options.ShowFind() end)
+    f.box:SetScript("OnEscapePressed", function() Options.ClearFind() end)
+    f.clear = Button(content, "Clear", 60, function() Options.ClearFind() end)
+    f.clear:SetPoint("LEFT", f.box, "RIGHT", 6, 0)
+
+    -- The list floats over the tabs below the box, above the other rows.
+    f.list = Floating(CreateFrame("Frame", nil, content))
+    f.list:SetFrameStrata("DIALOG")
+    f.list:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -8)
+    f.list:SetSize(Options.FIND_ROW_WIDTH, Options.FIND_ROW)
+    f.list:Hide()
+    f.rows = {}
+    for i = 1, ns.OptionsIndex.MAX_RESULTS + 1 do
+        local row = Button(f.list, "", Options.FIND_ROW_WIDTH, function(self)
+            local entry = self.entry
+            Options.ClearFind()
+            Options.OpenSetting(entry)
+        end)
+        row:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -Options.FIND_ROW * (i - 1))
+        local text = row:GetFontString()
+        text:ClearAllPoints()
+        text:SetPoint("LEFT", row, "LEFT", 8, 0)
+        text:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+        text:SetJustifyH("LEFT")
+        row:Hide()
+        Tooltip(row, "")
+        f.rows[i] = row
+    end
+    f.list:SetScript("OnHide", function()
+        for _, row in ipairs(f.rows) do row:Hide() end
+    end)
+    return label
+end
+
 function Options.Create()
     if panel then return end
     panel = CreateFrame("Frame", "FriendlyForeverOptionsPanel")
@@ -1153,6 +1283,8 @@ function Options.Create()
     local labelWidth = widgets.skipAFK.label:GetStringWidth() or 0
     widgets.skipAFK:SetPoint("RIGHT", widgets.master, "LEFT", -(labelWidth + 16), 0)
 
+    local findBox = Options.CreateFind(content, title)
+
     -- Tabs wrap after Options.TABS_PER_ROW, so eight of them still fit the
     -- panel's width (#273): two rows since Favours took the place of two
     -- (#491). The header hangs from the last row.
@@ -1161,7 +1293,7 @@ function Options.Create()
         local text = Options.TAB_TEXT[tabName] or Config.TYPE_INFO[tabName].label
         local tab = Button(content, text, 84, function() Options.SelectType(tabName) end)
         if i == 1 then
-            tab:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -14)
+            tab:SetPoint("TOPLEFT", findBox, "BOTTOMLEFT", 0, -14)
             rowStart = tab
         elseif (i - 1) % Options.TABS_PER_ROW == 0 then
             tab:SetPoint("TOPLEFT", rowStart, "BOTTOMLEFT", 0, -4)
@@ -1372,6 +1504,8 @@ function Options.Create()
     Options.Collect(nil)
 
     panel:SetScript("OnShow", OnPanelShow)
+    -- A search doesn't outlast the page (#557).
+    panel:SetScript("OnHide", function() Options.ClearFind() end)
 
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, ns.TITLE)

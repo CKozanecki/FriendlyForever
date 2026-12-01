@@ -973,6 +973,9 @@ jobs:
           # A message line's hover (#441): the Favours tab with the pointer over its line 4.
           { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowMessageHover("favours")\n'; } \
             > "$states/tab-favours-hover.lua"
+          # The Find a setting box with its results (#557).
+          { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowFind()\n'; } \
+            > "$states/tab-find.lua"
           # The passers-by note under its switch, friendly nameplates off (#521).
           { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowPassersByNameplates()\n'; } \
             > "$states/tab-favours-nameplates.lua"
@@ -1015,8 +1018,8 @@ jobs:
       - name: Take screenshots (no network, addon read-only)
         # A backstop: the shots below stop themselves inside this. Every shot
         # that hits its own 180 s limit takes about 200 s with its checks and
-        # clean-up, so a pass of 62 shots can take about 207 minutes in the
-        # worst case, and both passes together about 413. No shot starts
+        # clean-up, so a pass of 63 shots can take about 210 minutes in the
+        # worst case, and both passes together about 420. No shot starts
         # after SHOT_CUTOFF (4200 s, 70 minutes) of the step, in either pass,
         # so the last one ends by about 4400 s with the probe: inside this
         # step's 75 minutes (4500 s). (Each usually takes about 8 s, so a
@@ -1119,6 +1122,8 @@ jobs:
             shoot options-favours-hover --exec-lua "@/shot-lua/tab-favours-hover.lua"
             # The passers-by note, friendly nameplates off (#521).
             shoot options-favours-nameplates --exec-lua "@/shot-lua/tab-favours-nameplates.lua"
+            # The Find a setting box with its list over the tabs (#557).
+            shoot options-find --exec-lua "@/shot-lua/tab-find.lua"
             # The Buffs tab (#408): options-buffs-party, options-buffs-party-list...
             for shot in $BUFFS_SHOTS; do
               shoot "options-buffs-$shot" --exec-lua "@/shot-lua/buffs-$shot.lua"

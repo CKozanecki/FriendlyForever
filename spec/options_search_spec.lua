@@ -1,4 +1,4 @@
--- Spec: #48, #47, #208, #274, #179, #408, #45, #491, #496, #544, #555
+-- Spec: #557, #48, #47, #208, #274, #179, #408, #45, #491, #496, #544, #555
 -- Finding a setting: /friendly find <word> and the table it reads
 -- (OptionsIndex.lua). The game's Settings search no longer lists them: what
 -- we'd add to it tainted the panel (#555, spec/settings_taint_spec.lua).
@@ -6,9 +6,9 @@ local wow = require("spec.support.wow")
 local random = require("spec.support.random")
 
 local CONTROL_KINDS = { Button = true, CheckButton = true, EditBox = true }
--- Not settings: the tabs move between pages, and the key capture only waits
+-- Not settings: the Find a setting box and its results (#557), the tabs move between pages, and the key capture only waits
 -- for buff mode's key (its button is in the table).
-local NOT_SETTINGS = { tabs = true, keyCapture = true }
+local NOT_SETTINGS = { tabs = true, keyCapture = true, find = true }
 
 -- Every control in Options.widgets, by its path ("*" for a list's rows), found
 -- by walking the widgets table itself, not the index.
@@ -78,7 +78,10 @@ describe("Finding a setting (#48)", function()
                 -- A dropdown's rows and click-away catcher (#274) belong to
                 -- the dropdown, which the table names; its list has `catcher`.
                 local inDropdown = frame.parent and frame.parent.catcher
-                if CONTROL_KINDS[frame.kind] and OnAPage(frame, pages) and not inDropdown then
+                -- The Find a setting box (#557) searches the table; it isn't in it.
+                local inFind = frame == ns.Options.widgets.find.box or frame == ns.Options.widgets.find.clear
+                    or frame.parent == ns.Options.widgets.find.list
+                if CONTROL_KINDS[frame.kind] and OnAPage(frame, pages) and not inDropdown and not inFind then
                     local path = paths[frame]
                     local tab = false
                     for _, t in pairs(ns.Options.widgets.tabs) do tab = tab or t == frame end
