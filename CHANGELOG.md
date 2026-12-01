@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.2
+
+- **No more blocked Discord call in the game's options:** searching the game's Settings could make BugSack report that Friendly Forever "tried to call the protected function IsUserOAuthed()", Blizzard's own Discord button. Friendly Forever no longer puts anything into the game's Settings search, so its search runs clean. The **Find a setting** page is gone; `/friendly find <word>` still finds any setting and the page it's on. (#555)
+
 ## 1.7.1
 
 - **Weapon and food buffs are no longer experimental:** they stay off until you turn them on, on the Weapon and food buffs page. A new What's new step, shown once, explains them and has a button that opens the page; skipping it changes nothing. Raid assignments are still experimental. (#548)
