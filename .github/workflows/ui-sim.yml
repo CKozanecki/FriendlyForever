@@ -723,8 +723,8 @@ jobs:
             # plain (#153, #367); the run step names them all so.
             name=$(basename "$file")
             case "$name" in *[!A-Za-z0-9._-]*) echo "skipping a report with an unsafe name"; continue ;; esac
-            # Only the start of each report goes in the log (#473): a session's log tool
-            # reads the last 5,000 lines, and the full files, every LAYOUT and FACT line
+            # Only the start of each report goes in the log (#473): the digest below
+            # prints what a reader needs, and the full files, every LAYOUT and FACT line
             # among them, are in the ui-sim-report artifact.
             echo "::group::$name"
             wc -lc < "$file" 2>&1 | shown "lines and bytes: "
@@ -739,25 +739,37 @@ jobs:
           shown() { tr '\r' '\n' | sed -e "s/^/${1:-| }/" -e 's/##\[/##(/g'; }
           report="$RUNNER_TEMP/report"
           {
-            # The simulator logs each A_Print line twice (as it runs, and in its
-            # console at the end), so repeats are dropped.
-            # A session's log tool reads only the last 5,000 lines (#308, #473), and a run's
-            # LAYOUT lines are about 9,500, so the log holds each pass's count, its results
-            # and, in full, the last size's lines (the one most players use). Every LAYOUT
-            # line of every pass is in the ui-sim-report artifact, and a failed check prints
-            # its line in the results ("✗").
+            # run-tests logs each A_Print line twice (as it runs, and in its console at the
+            # end), so its repeats are dropped; the sized passes print each line once (below).
+            # A session reads the whole job log with `gh api .../actions/jobs/<id>/logs` (#569),
+            # but not the ui-sim-report artifact or the summary, whose hosts its proxy refuses. So
+            # the log holds the main pass's count and results (a failed check prints its line,
+            # "✗"), then every sized pass's LAYOUT lines, each size under its own heading, and
+            # its results, and the client facts last, where a reader of only the log's end still
+            # finds them (#308, #473). Every LAYOUT line of every pass is in the artifact.
             echo "--- layout (main pass): $(grep "LAYOUT " "$report/run-tests.log" | awk '!seen[$0]++' | grep -c .) lines"
             echo "--- scenario results"
             # The main pass prints a failure on two lines, "✗ file > name" and then its error,
             # which holds the failed LAYOUT line: the line after each ✗ is kept too.
             awk '/✗/ { print; if ((getline more) > 0) print more; next } /✓|tests,/' "$report/run-tests.log" || true
-            last=${LAYOUT_SIZES##* }
+            # A sized pass's LAYOUT lines (#569), each scenario's after the START line that names
+            # it, so a reader finds a pull request's new scenario by its name. A line is dropped
+            # only when it repeats within its own scenario, so a line two scenarios share shows
+            # under both: a sized pass doesn't print its lines twice (about 3,980 lines in
+            # all for 3,276 LAYOUT lines on #570's runs, against about 7,640 for run-tests). Whole lines, up to 1,000,000 bytes a size (a
+            # pass was about 560,000 on #568's run), then a note. Through a file, so the cut
+            # can't end a pipeline early under the runner's bash -e, which has no pipefail (#527).
+            lines="$RUNNER_TEMP/layout-digest.txt"
             for size in $LAYOUT_SIZES; do
-              if [ "$size" = "$last" ]; then
-                echo "--- layout at $size (#148)"
-                grep "LAYOUT " "$report/layout-$size.log" | awk '!seen[$0]++' | grep . || echo "none printed"
+              grep -E "START [0-9]+ |LAYOUT " "$report/layout-$size.log" \
+                | awk '/START [0-9]+ / && !/LAYOUT / { scenario = $0 } !seen[scenario SUBSEP $0]++' > "$lines" || true
+              echo "--- layout at $size (#148): $(grep -c "LAYOUT " "$lines") lines"
+              if grep -q "LAYOUT " "$lines"; then
+                LC_ALL=C awk -v size="$size" '{ bytes += length($0) + 1 }
+                  bytes > 1000000 { print "--- cut at 1,000,000 bytes: the rest of the " size " lines are in the ui-sim-report artifact"; exit }
+                  { print }' "$lines"
               else
-                echo "--- layout at $size (#148): $(grep "LAYOUT " "$report/layout-$size.log" | awk '!seen[$0]++' | grep -c .) lines"
+                echo "none printed"
               fi
               echo "--- scenario results at $size"
               grep -E "✓|✗|tests," "$report/layout-$size.log" | awk '!seen[$0]++' || true
