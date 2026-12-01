@@ -15,7 +15,7 @@ local Config = {}
 ns.Config = Config
 
 
-Config.SCHEMA_VERSION = 9
+Config.SCHEMA_VERSION = 10
 Config.NUM_MESSAGES = 30
 Config.MAX_LOG = 400 -- diagnostic log lines kept in saved variables
 Config.MAX_IGNORED = 500
@@ -522,6 +522,19 @@ end
 
 -- Each entry upgrades a saved file from version (key - 1) to key.
 local MIGRATIONS = {
+    [10] = function(db)
+        -- Forever's GetRealmName() answers "" (#574): 1.5.2 to 1.7.2 keyed
+        -- each character by realm and name, so no login found its own
+        -- settings. On Default the live settings were then nobody's
+        -- (characterLive false), shared by every character, and saved at each
+        -- logout, weapon and food buffs included (they went off only at the
+        -- next login). As put to the owner on #574: the first character whose name
+        -- reads takes them as its own (Profiles.OnLogin, characterAdopt);
+        -- every other character keeps its own record. Only on Default:
+        -- OnLogin checks that, after loading has checked the profile.
+        -- Nothing else changes.
+        if db.characterLive == false then db.characterAdopt = true end
+    end,
     [9] = function(db)
         -- Some buff settings became each character's own (#508). Weapon
         -- buffs are reset once, for every character: here, and in a stored

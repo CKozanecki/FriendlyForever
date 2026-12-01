@@ -417,6 +417,154 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
         end)
     end)
 
+    describe("white: the settings every character shared while realm reads failed (#574)", function()
+        -- A file 1.7.1 saved on live Forever: schema 9, the records under
+        -- "realm:First-Surname" from before realm reads failed, and the live
+        -- settings nobody's (characterLive false), changed since and saved
+        -- at the last logout, weapon and food buffs included.
+        local SHARED = { true, "weightstone", "none", true, OTHER_FOOD }
+        local function v171(opts)
+            opts = opts or {}
+            local db = annSaved()
+            local ann = db.characters[key("Ann")]
+            ann.settings.weaponBuffs, ann.settings.weaponMain = false, "none" -- from before: stale
+            ann.settings.foodBuffs, ann.settings.foodItem = false, 0
+            ann.settings.buffModeKey = "F"
+            db.characters = { ["Old Realm:Bo-Reed"] = { settings = { buffModeKey = "B", weaponBuffs = true,
+                weaponMain = "manaOil" } } }
+            if not opts.noRecord then db.characters["Old Realm:Ann-Vale"] = ann end
+            db.characterLive = opts.live or false
+            db.schemaVersion = opts.schema or 9
+            db.buffBack.weaponBuffs, db.buffBack.weaponMain, db.buffBack.weaponOff = true, "weightstone", "none"
+            db.buffBack.foodBuffs, db.buffBack.foodItem = true, OTHER_FOOD
+            db.buffBack.buffModeKey = "G"
+            return db
+        end
+        local function bootAs(who, db, opts)
+            local c = CHARS[who]
+            ns = wow.boot({ db = db, before = function(state)
+                state.units.player = { name = c.name, surname = c.surname, id = c.name .. "-" .. c.surname,
+                    isPlayer = true, level = 60 }
+                state.realm = ""
+                if opts and opts.nameUnread then state.units.player.nameLoading = true end
+            end })
+        end
+
+        it("the first character to log in takes them as its own; the others keep their own", function()
+            bootAs("Ann", v171())
+            assert.are.same(SHARED, held(), "the weapon and food buffs set last session")
+            assert.are.equal("G", ns.db.buffBack.buffModeKey, "and the other settings changed since")
+            assert.are.same(SHARED, held(rec("Ann").settings), "saved as hers")
+            assert.is_nil(ns.db.characterAdopt, "once")
+            bootAs("Bo", logout())
+            assert.are.same({ "B", true, "manaOil" }, { ns.db.buffBack.buffModeKey, ns.db.buffBack.weaponBuffs,
+                ns.db.buffBack.weaponMain }, "Bo's own, from before")
+            bootAs("Ann", logout())
+            assert.are.same(SHARED, held())
+            assert.are.equal("G", ns.db.buffBack.buffModeKey)
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a character with no record takes them too, never the seed or unset", function()
+            bootAs("Ann", v171({ noRecord = true }))
+            assert.are.same(SHARED, held())
+            assert.are.equal("G", ns.db.buffBack.buffModeKey)
+            assert.are.same(SHARED, held(rec("Ann").settings))
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("whoever logs in first takes them: the next one gets its own from before", function()
+            bootAs("Bo", v171())
+            assert.are.same(SHARED, held(), "Bo first: the shared ones are his now")
+            bootAs("Ann", logout())
+            assert.are.same({ false, "none", "none", false, 0 }, held(), "Ann's from before")
+            assert.are.equal("F", ns.db.buffBack.buffModeKey)
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a name that loads late at that first login: the shared weapon and food buffs still become its own",
+            function()
+            bootAs("Ann", v171(), { nameUnread = true })
+            assert.are.same(OFF, held(), "off while the name can't be read (#544)")
+            ns.db.buffBack.weaponOff = "sharpening" -- changed meanwhile: kept over the shared one
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.same({ true, "weightstone", "sharpening", true, OTHER_FOOD }, held())
+            assert.are.same({ true, "weightstone", "sharpening", true, OTHER_FOOD }, held(rec("Ann").settings))
+            assert.is_nil(ns.db.characterAdopt)
+            assert.are.same({}, wow.errors)
+        end)
+    end)
+
+    describe("black: no adoption", function()
+        local function bootAnn(db)
+            ns = wow.boot({ db = db, before = function(state)
+                state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true, level = 60 }
+                state.realm = ""
+            end })
+        end
+        local function copy(t)
+            local out = {}
+            for k, v in pairs(t) do out[k] = type(v) == "table" and copy(v) or v end
+            return out
+        end
+        -- A file whose Ann record differs from the live settings: live is
+        -- whether those were hers (realm reads worked), profile a shared
+        -- profile in use.
+        local function file(live, schema, profile)
+            local db = annSaved()
+            local ann = db.characters[key("Ann")]
+            ann.settings.weaponMain = "manaOil"
+            db.characters = { ["Old Realm:Ann-Vale"] = ann }
+            db.characterLive = live and "Old Realm:Ann-Vale" or false
+            db.schemaVersion = schema
+            if profile then
+                db.activeProfile = profile
+                db.profiles = { [profile] = { schemaVersion = schema, buffBack = copy(db.buffBack) },
+                    Default = { schemaVersion = schema } }
+                ann.profile = profile
+            end
+            return db
+        end
+
+        it("when realm reads still worked (the live settings were a character's), each record is used as ever",
+            function()
+            bootAnn(file(true, 9))
+            assert.is_nil(ns.db.characterAdopt)
+            assert.are.equal("sharpening", ns.db.buffBack.weaponMain, "the live ones were hers: kept as hers")
+            -- The live ones Bo's, as he logged out last: Ann gets her own, Bo keeps his.
+            local db = file(false, 9)
+            db.characters["Old Realm:Bo-Reed"] = { settings = { weaponMain = "rockbiter" } }
+            db.characterLive = "Old Realm:Bo-Reed"
+            bootAnn(db)
+            assert.are.equal("manaOil", ns.db.buffBack.weaponMain, "Ann's own")
+            assert.are.equal("sharpening", rec("Bo").settings.weaponMain, "the live ones, kept as Bo's")
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("when a shared profile was in use, or the file is already this version's", function()
+            bootAnn(file(false, 9, "Party"))
+            assert.is_nil(ns.db.characterAdopt, "a shared profile")
+            assert.are.equal("Party", ns.Profiles.Active())
+            assert.are.equal("manaOil", rec("Ann").settings.weaponMain, "her own record, untouched")
+            bootAnn(file(false, 10))
+            assert.is_nil(ns.db.characterAdopt, "schema 10: an unreadable session under this version")
+            assert.are.equal("manaOil", ns.db.buffBack.weaponMain, "her record")
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a damaged adoption mark is dropped", function()
+            for _, junk in ipairs({ "yes", 1, {} }) do
+                local db = file(false, 10)
+                db.characterAdopt = junk
+                bootAnn(db)
+                assert.is_nil(ns.db.characterAdopt)
+                assert.are.equal("manaOil", ns.db.buffBack.weaponMain)
+            end
+            assert.are.same({}, wow.errors)
+        end)
+    end)
+
     describe("black", function()
         it("a name that never loads changes no character's saved settings", function()
             local saved = annSaved()

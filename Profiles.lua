@@ -44,6 +44,11 @@
 -- naming a profile that is gone, while a shared profile is active, gets a
 -- profile of its own the same way.
 --
+-- db.characterAdopt (#574, set once by Config's migration 10): the live
+-- settings on Default were every character's while realm reads failed; the
+-- first character whose name reads at login takes them as its own. Cleared
+-- by that login; true or nil.
+--
 -- db.characterLive is the key of the character whose own settings are the
 -- live ones (ns.db.buffBack), so they are kept as that character's when
 -- another takes over; false when the live ones are a shared profile's, or
@@ -380,6 +385,7 @@ function Profiles.ValidateCharacters(db)
         for _, key in ipairs(keys) do Keep(key, db.characters[key]) end
     end
     db.characters = kept
+    db.characterAdopt = db.characterAdopt == true or nil
     local seed = db.characterSeed
     if type(seed) == "table" and type(seed.settings) == "table" then
         db.characterSeed = { settings = ns.Config.ValidCharacter(seed.settings) }
@@ -475,8 +481,10 @@ end
 
 -- While the key can't be read (#574): the weapon and food values Unreadable
 -- put in place, to tell the player's own changes from them once it can be,
--- or nil when it can. A plain Lua value: a /reload starts afresh.
-local unread
+-- or nil when it can. A plain Lua value: a /reload starts afresh. And the
+-- values they replaced, put back for a login that adopts the live settings
+-- (characterAdopt).
+local unread, unreadBefore
 -- Whether a look for the key is scheduled.
 local retryScheduled = false
 Profiles.RETRY_SECONDS = 2
@@ -503,8 +511,9 @@ local function Unreadable()
     StashOwn()
     ns.db.characterLive = false
     local section = ns.Config.Section("buffBack")
-    unread = {}
+    unread, unreadBefore = {}, {}
     for _, field in ipairs(HeldFields()) do
+        unreadBefore[field] = section[field]
         section[field] = Util.DeepCopy(ns.Config.DEFAULTS.buffBack[field])
         unread[field] = section[field] -- a boolean, a string or a number: compared as it is
     end
@@ -648,6 +657,17 @@ function Profiles.OnLogin()
         if db.activeProfile ~= Profiles.DEFAULT then return Profiles.Use(Profiles.DEFAULT) end
         return Unreadable()
     end
+    local adopt = db.characterAdopt
+    db.characterAdopt = nil
+    -- A file saved by 1.7.x with characterLive false: still false here
+    -- (nothing since loading changes it), so only the profile is checked.
+    if adopt and db.activeProfile == Profiles.DEFAULT then
+        -- The live settings, every character's while realm reads failed,
+        -- become this one's (#574, Config's migration 10).
+        -- Kept as its own by the switch or LoadOwn below (StashOwn).
+        db.characterLive = key
+        ns.Diag.Log("profiles", "%s takes the settings every character shared as its own", key)
+    end
     local record, new = Record(key)
     local want = record.profile
     if new and want == nil and db.activeProfile ~= Profiles.DEFAULT then return OwnProfile(key, record) end
@@ -695,7 +715,12 @@ Retry = function()
     for _, field in ipairs(HeldFields()) do
         if section[field] ~= unread[field] then changed[field] = section[field] end
     end
-    unread = nil
+    if ns.db.characterAdopt then
+        -- The live settings become this character's: the ones turned off
+        -- come back first (#574).
+        for field, value in pairs(unreadBefore) do section[field] = value end
+    end
+    unread, unreadBefore = nil, nil
     ns.Diag.Log("profiles", "your name can be read now")
     Profiles.OnLogin()
     section = ns.Config.Section("buffBack")

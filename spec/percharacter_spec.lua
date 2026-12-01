@@ -309,7 +309,7 @@ describe("Each character's own buff settings (#508)", function()
             login("Bo", logout())
             login("Ann", logout())
             assert.are.same({ true, "manaOil", "none" }, weapons(), "not reset again")
-            assert.are.equal(9, ns.db.schemaVersion)
+            assert.are.equal(10, ns.db.schemaVersion)
             slash("profile use Old")
             assert.are.same({ false, "none", "none" }, weapons(), "a profile stored by 1.5.0 is reset as it is used")
             ns.db.buffBack.weaponMain = "rockbiter"
@@ -943,7 +943,7 @@ describe("Each character's own buff settings (#508)", function()
                 end
                 local db = logout()
                 assert.are.same({}, wow.errors)
-                assert.are.equal(9, db.schemaVersion)
+                assert.are.equal(10, db.schemaVersion)
                 if start.kind == "lost" or seedLost then
                     assert.is_nil(db.characterSeed, "no 1.5.0 buff settings to copy")
                 else
