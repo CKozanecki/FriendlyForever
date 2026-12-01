@@ -43,7 +43,7 @@ These come from Blizzard's UI code in the simulator, not from the addon. They're
 
 On the Forever profile (`936d5f5`), seen in #160's runs:
 
-- `Blizzard_AchievementUI.lua:986`: `GetTrackedIDs` is nil, many times a run. It fills the first 60,000 bytes of `run-tests.log`, which is all the job log shows of it; the digest and the summary are taken from the whole file (#160).
+- `Blizzard_AchievementUI.lua:986`: `GetTrackedIDs` is nil, many times a run. It fills `run-tests.log`, of which the job log shows only the first 3,000 bytes (the "Show the reports in the log" step's `head -c 3000`); the digest and the summary are taken from the whole file, and every line is in the `ui-sim-report` artifact (#160, #571).
 - `PlayerFrame.lua:352`: `GetUnitPvPIndicatorDisplayInfo` is nil (#160).
 
 Both are gaps in the simulator's Forever profile, noted on #100 for the contribution project and still pending ([Upstream](#upstream)).
