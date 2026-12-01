@@ -1467,6 +1467,60 @@ describe("The simulated client's form spells (#495)", function()
         assert.are.same({ { true, true }, { false, true } }, halves)
         assert.is_false(wow.hardware)
     end)
+
+    describe("a disabled button (#562)", function()
+        local function pressable()
+            druid()
+            local b = _G.CreateFrame("Button", "DisabledPressTest", _G.UIParent, "SecureActionButtonTemplate")
+            b:RegisterForClicks("AnyUp", "AnyDown")
+            b:SetAttribute("type", "macro")
+            b:SetAttribute("macrotext", "/cast [@player] Mark of the Wild")
+            local ran = {}
+            for _, name in ipairs({ "PreClick", "OnClick", "PostClick" }) do
+                b:SetScript(name, function() ran[#ran + 1] = name end)
+            end
+            return b, ran
+        end
+
+        it("runs no script and no secure action on press or pressHalf, and an enabled one still does", function()
+            local b, ran = pressable()
+            local casts = #wow.casts
+            wow.press(b, "LeftButton")
+            -- Down then up: each half runs the three scripts.
+            assert.are.same({ "PreClick", "OnClick", "PostClick", "PreClick", "OnClick", "PostClick" }, ran)
+            assert.is_true(#wow.casts > casts, "an enabled button casts")
+
+            for _, off in ipairs({ function() b:SetEnabled(false) end, function() b:Disable() end }) do
+                b:Enable()
+                off()
+                assert.is_false(b:IsEnabled())
+                for i = #ran, 1, -1 do ran[i] = nil end
+                local before = #wow.casts
+                wow.press(b, "LeftButton")
+                wow.press(b, "BuffModeKey")
+                wow.pressHalf(b, "LeftButton", true)
+                wow.pressHalf(b, "LeftButton", false)
+                assert.are.same({}, ran)
+                assert.are.equal(before, #wow.casts)
+                assert.is_false(wow.hardware)
+            end
+        end)
+
+        it("works again once enabled", function()
+            local b, ran = pressable()
+            b:SetEnabled(false)
+            wow.press(b, "LeftButton")
+            assert.are.same({}, ran)
+            b:SetEnabled(true)
+            wow.press(b, "LeftButton")
+            assert.are.equal(6, #ran)
+            b:Disable()
+            b:Enable()
+            for i = #ran, 1, -1 do ran[i] = nil end
+            wow.pressHalf(b, "LeftButton", true)
+            assert.are.equal(3, #ran)
+        end)
+    end)
 end)
 
 describe("The simulated client's form spells and Moonkin Form (#485)", function()
