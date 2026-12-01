@@ -383,6 +383,7 @@ function Pages.OpenBuffs(place)
     local buttons = FindButtons(content, label, 1)
     local button = buttons[#buttons]
     if button and button:IsEnabled() then button:Click() end
+    Pages.Remeasure(content)
     return content
 end
 

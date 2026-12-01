@@ -367,11 +367,12 @@ end
 
 -- How many lines the game wraps a text line's text onto, worked out from
 -- its width rather than counted: with word wrap on, text wider than its
--- line wraps at that width, up to its max lines. This matters where the
--- client doesn't wrap a line itself: the simulator sizes a line whose two
--- sides are pinned to different frames (like the button's hint) to its
--- whole text, so it stays on one line there. Nothing when the client can't
--- say.
+-- line wraps at that width, up to its max lines. A guard: it counts only
+-- where the client counts fewer lines than this. Up to wow-ui-sim dbcfbd7
+-- the client didn't wrap a line pinned on both sides (like the button's
+-- hint) and kept it on one line; since f244c42 it wraps it at the span
+-- between its anchors (#561), and this adds nothing there. Nothing when the
+-- client can't say.
 local function WrappedLines(region, left, right)
     -- pcall gives back the error message, never true, when it fails.
     local _, wraps = pcall(function() return region:CanWordWrap() end)
@@ -389,7 +390,7 @@ end
 -- bottom, or both ways from its middle. One pinned on its top and bottom
 -- keeps between them, and the client cuts what doesn't fit. growth is how
 -- many times taller the game draws it than the client does, for a line the
--- client doesn't wrap (WrappedLines).
+-- client wraps onto fewer lines than the game would (WrappedLines).
 local function DrawnUpDown(region, top, bottom, growth)
     local height = Measure(region, "GetStringHeight")
     if not height and growth == 1 then return top, bottom end
@@ -1235,6 +1236,29 @@ local function Short(text)
     return #text > 40 and text:sub(1, 37) .. "..." or text
 end
 
+-- What frame holds, for a failure that found nothing on it (#561): whether
+-- it is shown and visible, how many text lines and children it has, and the
+-- first of its text lines, each marked "(hidden)" when it isn't shown, so a
+-- run says whether the page was empty, hidden or holding something else.
+local function WhatShows(frame)
+    if type(frame) ~= "table" or not frame.GetRegions then return "[no frame]" end
+    local ok, said = pcall(function()
+        local texts, total, shown = {}, 0, 0
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if region:GetObjectType() == "FontString" then
+                local on = region:IsShown()
+                total = total + 1
+                if on then shown = shown + 1 end
+                if #texts < 12 then texts[#texts + 1] = Short(region:GetText() or "") .. (on and "" or " (hidden)") end
+            end
+        end
+        return ("[shown %s, visible %s, %d text lines (%d shown), %d children: %s]"):format(tostring(frame:IsShown()),
+            tostring(frame:IsVisible()), total, shown,
+            select("#", frame:GetChildren()), table.concat(texts, " | "))
+    end)
+    return ok and said or ("[can't be read: " .. tostring(said) .. "]")
+end
+
 -- Runs each check, collecting failures instead of stopping at the first.
 local function CheckAll(checks)
     local failures = {}
@@ -1318,9 +1342,10 @@ local function Settle(content)
 end
 
 -- In the game a text line with no height set grows with its wrapped text,
--- and pushes down whatever is anchored below it. The simulator doesn't wrap
--- a line pinned to two frames (WrappedLines), so nothing moves there. This
--- works out where each region would end in the game: pushed down by the
+-- and pushes down whatever is anchored below it. Where the client wraps a
+-- line onto fewer lines than the game would (WrappedLines, a guard since
+-- the client wraps lines pinned on both sides, #561), nothing moves there.
+-- This works out where each region would end in the game: pushed down by the
 -- extra lines of every text line above it, and lower still by its own extra
 -- lines, at the pessimistic 17 px a line (docs/ui-simulator.md). Prints a
 -- LAYOUT line for the lowest region, fails if it would leave frame, and
@@ -1790,7 +1815,7 @@ local function RowsInOrder(content, label, follows)
             and tonumber((region:GetText() or ""):match("^(%d+)%.$"))
         if n then rows[n] = region end
     end
-    check(#rows > 0, label .. ": no message rows")
+    if #rows == 0 then check(false, label .. ": no message rows " .. WhatShows(content)) end
     -- last: the top of the last row read, lastN its number.
     local problems, last, lastN = {}, nil, nil
     for n = 1, #rows do
@@ -2100,7 +2125,7 @@ test("the Raid Blessings header and boxes read right and stay inside the page, i
                         header = region
                     end
                 end
-                check(header ~= nil, name .. ": the header isn't shown")
+                if header == nil then check(false, name .. ": the header isn't shown " .. WhatShows(content)) end
                 check(header:GetText():find(wanted[state], 1, true) ~= nil,
                     name .. ": the header says '" .. tostring(header:GetText()) .. "', not " .. wanted[state])
                 local boxes = {}
@@ -2176,7 +2201,9 @@ function()
             Settle(content)
             local name = "Favours tab, passers-by switch, nameplates " .. nameplates
             local box = FavoursBox(content, PASSERS_LABEL)
-            check(box ~= nil and box:IsVisible(), name .. ": the switch isn't shown")
+            if not (box ~= nil and box:IsVisible()) then
+                check(false, name .. ": the switch isn't shown " .. WhatShows(content))
+            end
             local offset = Measure(scroll, "GetVerticalScroll") or 0
             local top, bottom = Edges(box, "GetTop", "GetBottom")
             local viewTop, viewBottom = Edges(scroll, "GetTop", "GetBottom")
@@ -2219,7 +2246,9 @@ function()
             check(content ~= nil, "couldn't open the " .. tab.label .. " tab")
             Settle(content)
             local name = tab.label .. " tab, the guild's note"
-            check(ShowsText(content, tab.shows), name .. ": the note isn't shown")
+            if not ShowsText(content, tab.shows) then
+                check(false, name .. ": the note isn't shown " .. WhatShows(content))
+            end
             RowsInOrder(content, name, "Preview random")
             CheckAll({
                 function() TabTextInside(content, name) end,
