@@ -1,10 +1,10 @@
--- Spec: #508, #519, #544
+-- Spec: #508, #519, #544, #574
 -- Each character's own buff settings (#508, the owner's decisions of 19 Nov
 -- 2026): weapon buffs, buff mode's key, self-buffs, the buff order and who
 -- gets each buff are each character's. A character on a shared profile uses
 -- that profile's. Profiles switch with the character. Weapon buffs are reset
--- once, for every character. A character with no record (keyed by realm and
--- name) is new, whatever its level: it copies the account's other settings
+-- once, for every character. A character with no record (keyed by its full
+-- name, #574; by realm and name before) is new, whatever its level: it copies the account's other settings
 -- once, and sees the walkthrough's step about them once.
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")
@@ -65,7 +65,7 @@ end
 local V150C = { weaponBuffs = false, weaponMain = "none", weaponOff = "none", selfBuffs = false,
     buffModeKey = "F", buffOrder = { "intellect" }, neverOffer = { motw = true } }
 -- A character's key and record, written out here.
-local function key(who) return "Forever Realm:" .. CHARS[who].name .. "-" .. CHARS[who].surname end
+local function key(who) return CHARS[who].name .. "-" .. CHARS[who].surname end
 local function rec(who) return ns.db.characters[key(who)] end
 local function weapons() return { ns.db.buffBack.weaponBuffs, ns.db.buffBack.weaponMain, ns.db.buffBack.weaponOff } end
 
@@ -210,7 +210,8 @@ describe("Each character's own buff settings (#508)", function()
             local tour = ns.Walkthrough.Frame()
             assert.is_true(tour:IsShown())
             assert.are.equal("What's new: Each character's own buffs", tour.title:GetText(), "the 1.5.2 What's new")
-            assert.are.equal(2, ns.Walkthrough.Count(), "this step and #548's")
+            assert.are.equal(3, ns.Walkthrough.Count(), "this step, #548's and #574's")
+            wow.run(tour.next, "OnClick")
             wow.run(tour.next, "OnClick")
             wow.run(tour.next, "OnClick")
             assert.is_false(tour:IsShown())
@@ -243,6 +244,7 @@ describe("Each character's own buff settings (#508)", function()
 
         it("skipping it changes nothing, and it isn't shown again", function()
             login("Ann", v150(), { walkthrough = true })
+            wow.run(ns.Walkthrough.Frame().next, "OnClick")
             wow.run(ns.Walkthrough.Frame().next, "OnClick")
             wow.run(ns.Walkthrough.Frame().next, "OnClick")
             login("Bo", logout(), { walkthrough = true })
@@ -309,7 +311,7 @@ describe("Each character's own buff settings (#508)", function()
             login("Bo", logout())
             login("Ann", logout())
             assert.are.same({ true, "manaOil", "none" }, weapons(), "not reset again")
-            assert.are.equal(9, ns.db.schemaVersion)
+            assert.are.equal(10, ns.db.schemaVersion)
             slash("profile use Old")
             assert.are.same({ false, "none", "none" }, weapons(), "a profile stored by 1.5.0 is reset as it is used")
             ns.db.buffBack.weaponMain = "rockbiter"
@@ -437,12 +439,12 @@ describe("Each character's own buff settings (#508)", function()
             end
             assert.are.same({ key("Bo") }, keys())
             -- The live one first, once, then the rest in sorted order.
-            ns.db.characters["Zzy:Y-Y"] = { settings = {} }
-            ns.db.characters["Zzz:Z-Z"] = { settings = {} }
+            ns.db.characters["Yy-Yy"] = { settings = {} }
+            ns.db.characters["Zz-Zz"] = { settings = {} }
             ns.Config.MAX_CHARACTERS = 2
             wow.advance(ns.Config.REPAIR_INTERVAL_SECONDS)
             ns.Config.Repair()
-            assert.are.same({ key("Bo"), "Zzy:Y-Y" }, keys())
+            assert.are.same({ key("Bo"), "Yy-Yy" }, keys())
             ns.Config.MAX_CHARACTERS = 200
         end)
 
@@ -657,9 +659,9 @@ describe("Each character's own buff settings (#508)", function()
             assert.are.same({}, wow.errors)
         end)
 
-        it("while the name or realm can't be read, another character's food is off too, and not offered (#544)",
+        it("while the name can't be read, another character's food is off too, and not offered (#544)",
             function()
-            for _, opts in ipairs({ { nameUnread = true }, { secretRealm = true } }) do
+            for _, opts in ipairs({ { nameUnread = true } }) do
                 login("Ann", v150())
                 ns.db.buffBack.foodBuffs = true
                 ns.db.buffBack.foodItem = 2680
@@ -672,7 +674,7 @@ describe("Each character's own buff settings (#508)", function()
             end
         end)
 
-        it("records nothing while the realm can't be read: a secret, none, empty, too long or no API", function()
+        it("never reads the realm: a secret, none, empty (Forever's own answer), too long or no API (#574)", function()
             for _, how in ipairs({ "secret", "none", "empty", "long", "missing" }) do
                 ns = wow.boot({ db = v150(), before = function(state)
                     state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true }
@@ -684,8 +686,8 @@ describe("Each character's own buff settings (#508)", function()
                     if how == "missing" then _G.GetRealmName = nil end
                 end })
                 assert.are.same(V150C, live(), how)
-                assert.are.same({}, ns.db.characters, how)
-                assert.is_false(ns.db.characterLive, how)
+                assert.is_table(rec("Ann"), how .. ": Ann is found by her full name")
+                assert.are.equal(key("Ann"), ns.db.characterLive, how)
                 assert.are.same({}, wow.errors, how)
             end
         end)
@@ -718,15 +720,16 @@ describe("Each character's own buff settings (#508)", function()
             assert.is_false(rawequal(rec("Bo").settings, ns.db.characterSeed.settings), "never the same table")
         end)
 
-        it("going back to Default while the name can't be read offers no weapon buffs", function()
+        it("going back to Default while the name can't be read, after it was read this session, gives its own (#574)",
+            function()
             login("Ann", v150())
             ns.db.buffBack.weaponBuffs = true
             ns.db.buffBack.weaponMain = "manaOil"
             slash("profile new Party") -- Default's stored copy holds Ann's weapon buffs
-            wow.state.units.player.nameLoading = true
+            wow.state.units.player.nameLoading = true -- the same character: it can't change mid-session
             slash("profile use Default")
-            assert.are.same({ false, "none", "none" }, weapons())
-            assert.is_false(ns.db.characterLive)
+            assert.are.same({ true, "manaOil", "none" }, weapons(), "Ann's own")
+            assert.are.equal(key("Ann"), ns.db.characterLive)
         end)
 
         it("a deleted profile's characters go back to their own, even if one is made again by that name",
@@ -942,7 +945,7 @@ describe("Each character's own buff settings (#508)", function()
                 end
                 local db = logout()
                 assert.are.same({}, wow.errors)
-                assert.are.equal(9, db.schemaVersion)
+                assert.are.equal(10, db.schemaVersion)
                 if start.kind == "lost" or seedLost then
                     assert.is_nil(db.characterSeed, "no 1.5.0 buff settings to copy")
                 else

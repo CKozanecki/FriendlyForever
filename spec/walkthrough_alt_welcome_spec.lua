@@ -1,4 +1,4 @@
--- Spec: #550
+-- Spec: #550, #574
 -- An alt that hasn't seen the walkthrough's step about each character's own
 -- settings (#508) gets it in a What's new run too (#550): the walkthrough's
 -- saved state is the account's, the step's is the character's. After an
@@ -21,7 +21,7 @@ local CHARS = {
     Fi = { name = "Fi", surname = "Lake" },
 }
 local NAMES = { "Ann", "Bo", "Cy", "Di", "Ed", "Fi" }
-local function key(who) return "Forever Realm:" .. CHARS[who].name .. "-" .. CHARS[who].surname end
+local function key(who) return CHARS[who].name .. "-" .. CHARS[who].surname end
 
 -- What the player sees, written out here rather than read from the addon.
 local CHARACTER = "Each character's own buffs"
@@ -168,7 +168,9 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
             assert.are.equal(1, count(titles, CHARACTER))
             assert.are.equal(V0 + 2 - (V0 - 1), #titles - 1, "every step since, and the character's")
             assert.are.equal(CHARACTER, titles[1], "the oldest first: it was added before every new one")
-            assert.are.equal("What's new: New " .. (V0 + 2), titles[#titles])
+            -- The newest step, then the steps for players updating (#574), which come last.
+            assert.are.equal("What's new: New " .. (V0 + 2), titles[#titles - #ns.Walkthrough.UPDATE_STEPS])
+            assert.are.equal("What's new: " .. ns.Walkthrough.UPDATE_STEPS[1].title, titles[#titles])
             assert.are.equal(1, said(WELCOME_LINE))
         end)
 
@@ -445,7 +447,13 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
                     local brought = not welcomedSeen[who] and accountSeen >= 5
                     if brought then expected[#expected + 1] = CHARACTER end
                     for v = accountSeen + 1, version do
-                        for _, title in ipairs(titled[v]) do expected[#expected + 1] = "What's new: " .. title end
+                        for _, title in ipairs(titled[v] or {}) do expected[#expected + 1] = "What's new: " .. title end
+                    end
+                    -- Then the steps for players updating (#574), the last of a run.
+                    for _, info in ipairs(ns.Walkthrough.UPDATE_STEPS) do
+                        if info.since > accountSeen and info.since <= version then
+                            expected[#expected + 1] = "What's new: " .. info.title
+                        end
                     end
                     local behind = accountSeen < version
                     if behind and accountSeen < 5 then reach.fromOld = reach.fromOld + 1 end

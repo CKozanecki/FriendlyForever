@@ -19,7 +19,7 @@
 -- before. At login a character goes back to Default unless it uses a shared
 -- profile.
 --
--- One record per character, db.characters["realm:First-Surname"] =
+-- One record per character, db.characters["First-Surname"] =
 -- { settings = its own settings, profile = the profile it chose (nil or
 -- Default: its own), welcomed = true once it has seen the walkthrough's step about
 -- them }. A character with no record is new: nothing recorded characters
@@ -44,6 +44,11 @@
 -- naming a profile that is gone, while a shared profile is active, gets a
 -- profile of its own the same way.
 --
+-- db.characterAdopt (#574, set once by Config's migration 10): the live
+-- settings on Default were every character's while realm reads failed; the
+-- first character whose name reads at login takes them as its own. Cleared
+-- by that login; true or nil.
+--
 -- db.characterLive is the key of the character whose own settings are the
 -- live ones (ns.db.buffBack), so they are kept as that character's when
 -- another takes over; false when the live ones are a shared profile's, or
@@ -60,19 +65,28 @@ ns.Profiles = Profiles
 Profiles.DEFAULT = "Default"
 Profiles.MAX = 20
 Profiles.MAX_NAME = 32
-Profiles.MAX_KEY = 120 -- a character's key: a realm, ":" and a full name
+Profiles.MAX_KEY = 120 -- a character's key: a full name (once a realm, ":" and a full name)
 
 local Copy = Util.DeepCopy
 
--- This character's key, "realm:First-Surname", or nil while either part
--- can't be read (a secret reads as nil, never compared or indexed).
+-- This session's key, once read (#574). The character can't change while
+-- the addon's Lua runs: logging out, or picking another character, loads it
+-- afresh. So a name that reads nil later in the session (a loading screen,
+-- being dead) is still this character, never a reason to drop its own
+-- settings.
+local sessionKey
+
+-- This character's key: its full name, "First-Surname", or nil while it
+-- can't be read and hasn't been this session (a secret reads as nil, never
+-- compared or indexed). Not the realm (#574): Forever's GetRealmName()
+-- answers "" (docs/forever-facts.md), and a full name is the player's
+-- identity there. 1.5.2 to 1.7.2 keyed records "realm:First-Surname":
+-- Profiles.ValidateCharacters moves them to the full name.
 local function MyKey()
+    if sessionKey then return sessionKey end -- the first read holds: a surname read nil later can't change it
     local me = Util.UnitFullName("player")
-    local realm = Util.ReadGameValues(GetRealmName)
-    if not me or type(realm) ~= "string" or realm == "" then return nil end
-    local key = realm .. ":" .. me
-    if #key > Profiles.MAX_KEY then return nil end
-    return key
+    sessionKey = me -- at most 97 bytes (Util.FullName): within MAX_KEY
+    return me
 end
 
 -- Settings about this screen, not about how you talk: an export leaves them
@@ -301,9 +315,48 @@ function Profiles.Validate(db)
     end
 end
 
--- Whether key could be a character's key: "realm:name", not too long.
+-- The full name an old key, "realm:First-Surname" (1.5.2 to 1.7.2), names,
+-- or nil when key isn't one (#574).
+local function OldKeyName(key)
+    local name = type(key) == "string" and key:match("^[^:]+:([^:]+)$")
+    if name and Util.FullName(name) == name then return name end
+    return nil
+end
+
+-- Whether key could be a character's key, not too long: a full name, or an
+-- old key left where it was because its full name has a record (#574).
 local function IsKey(key)
-    return type(key) == "string" and #key <= Profiles.MAX_KEY and key:find("^[^:]+:[^:]+$") ~= nil
+    if type(key) ~= "string" or #key > Profiles.MAX_KEY then return false end
+    return Util.FullName(key) == key or OldKeyName(key) ~= nil
+end
+
+-- Move each old key's record to its full name (#574), unless that already
+-- has one: then it stays where it is, never dropped. Names are unique across
+-- realms on Forever (the owner, docs/forever-facts.md), so two old keys with
+-- one name were the same character recorded twice. The character whose
+-- settings are live moves first; characterLive and the import's undo move with their records, and
+-- characterLive moves even when its record is gone, so the live settings are
+-- kept as that character's. Changes nothing once every key is a full name.
+local function MoveOldKeys(db)
+    if type(db.characters) ~= "table" then return end
+    local function Move(key)
+        local name = OldKeyName(key)
+        if not name then return end
+        if db.characters[key] ~= nil then
+            if db.characters[name] ~= nil then return end
+            db.characters[name], db.characters[key] = db.characters[key], nil
+        end
+        if db.characterLive == key then db.characterLive = name end
+        local undo = db.importUndo
+        if type(undo) == "table" and undo.who == key then undo.who = name end
+    end
+    local old = {}
+    for key in pairs(db.characters) do
+        if type(key) == "string" then old[#old + 1] = key end
+    end
+    table.sort(old)
+    Move(db.characterLive)
+    for _, key in ipairs(old) do Move(key) end
 end
 
 -- The character data, checked on load (#508). Over the cap, the character
@@ -312,6 +365,7 @@ end
 -- the live settings are kept as nobody's. A damaged seed is dropped: new
 -- characters then start unset.
 function Profiles.ValidateCharacters(db)
+    MoveOldKeys(db)
     local live = IsKey(db.characterLive) and db.characterLive or false
     db.characterLive = live
     local kept, n = {}, 0
@@ -332,6 +386,7 @@ function Profiles.ValidateCharacters(db)
         for _, key in ipairs(keys) do Keep(key, db.characters[key]) end
     end
     db.characters = kept
+    db.characterAdopt = db.characterAdopt == true or nil
     local seed = db.characterSeed
     if type(seed) == "table" and type(seed.settings) == "table" then
         db.characterSeed = { settings = ns.Config.ValidCharacter(seed.settings) }
@@ -415,21 +470,68 @@ local function LoadOwn(key)
     ns.BuffButton.Refresh() -- buff mode lends this character's key
 end
 
+-- The weapon and food buff fields, which a character whose key can't be read
+-- has off (Unreadable).
+local function HeldFields()
+    local out = {}
+    for _, fields in ipairs({ ns.Config.WEAPON_FIELDS, ns.FoodBuffs.FIELDS }) do
+        for _, field in ipairs(fields) do out[#out + 1] = field end
+    end
+    return out
+end
+
+-- While the key can't be read (#574): the weapon and food values Unreadable
+-- put in place, to tell the player's own changes from them once it can be,
+-- or nil when it can. A plain Lua value: a /reload starts afresh. And the
+-- values they replaced, put back for a login that adopts the live settings
+-- (characterAdopt).
+local unread, unreadBefore
+-- Whether a look for the key is scheduled.
+local retryScheduled = false
+Profiles.RETRY_SECONDS = 2
+
+local Retry -- below
+
+-- Whether this session's login took the settings every character shared as
+-- its own (#574, characterAdopt): the walkthrough's What's new step says so.
+local adopted = false
+function Profiles.Adopted() return adopted end
+
+-- One look for the key, RETRY_SECONDS from now, unless one is already due.
+local function Schedule()
+    if retryScheduled then return end
+    retryScheduled = true
+    C_Timer.After(Profiles.RETRY_SECONDS, ns.Diag.Wrap(function()
+        retryScheduled = false
+        Retry()
+    end))
+end
+
 -- While this character's key can't be read, its own settings can't be found:
 -- the live ones are kept as nobody's, and its weapon and food buffs are off
--- (#544), so no other character's are offered.
+-- (#544), so no other character's are offered. The key is looked for again
+-- every RETRY_SECONDS, when the game says the name changed, and at logout
+-- (#574): until then nothing is saved as this character's, so a name that
+-- loads late must not leave its own weapon and food buffs off all session.
 local function Unreadable()
+    -- Already off and looking (a second login event, a loading screen that
+    -- says login, before the name has read): what the first call kept, and
+    -- any change made since, stand, and its look is still due (#574).
+    -- Profiles.Use and New clear unread first, so a player's choice starts
+    -- afresh.
+    if unread then return end
     StashOwn()
     ns.db.characterLive = false
     local section = ns.Config.Section("buffBack")
-    for _, fields in ipairs({ ns.Config.WEAPON_FIELDS, ns.FoodBuffs.FIELDS }) do
-        for _, field in ipairs(fields) do
-            section[field] = Util.DeepCopy(ns.Config.DEFAULTS.buffBack[field])
-        end
+    unread, unreadBefore = {}, {}
+    for _, field in ipairs(HeldFields()) do
+        unreadBefore[field] = section[field]
+        section[field] = Util.DeepCopy(ns.Config.DEFAULTS.buffBack[field])
+        unread[field] = section[field] -- a boolean, a string or a number: compared as it is
     end
-    ns.Diag.Log("profiles", "your name or realm can't be read yet; weapon and food buffs are off until you log "
-        .. "in or /reload with it readable")
+    ns.Diag.Log("profiles", "your name can't be read yet; weapon and food buffs are off until it can be")
     ns.BuffButton.Refresh()
+    Schedule()
 end
 
 -- Keep the active profile's stored copy current, and the character's own
@@ -458,6 +560,7 @@ function Profiles.New(input)
     -- The active profile is stored too, the first time.
     local after = Count() + 1 + (ns.db.profiles[ns.db.activeProfile] and 0 or 1)
     if after > Profiles.MAX then return nil, "you have the most profiles allowed (" .. Profiles.MAX .. ")" end
+    unread = nil -- the player's own choice, made while the key couldn't be read, stands (#574)
     StashOwn()
     ns.db.profiles[ns.db.activeProfile] = Profiles.Snapshot(ns.db)
     ns.db.profiles[name] = Profiles.Snapshot(ns.db)
@@ -481,6 +584,7 @@ function Profiles.Use(input)
     end
     local target = ns.db.profiles[name]
     if not target and name ~= Profiles.DEFAULT then return nil, "there's no profile called " .. name end
+    unread = nil -- a choice stands; back on Default, Unreadable looks again (#574)
     Profiles.SaveActive()
     ns.db.characterLive = false -- the live settings are about to be the target's
     if target then Apply(target) end
@@ -557,12 +661,29 @@ end
 function Profiles.OnLogin()
     Check()
     local db = ns.db
+    -- Adopting the settings every character shared (#574) is only for a
+    -- login that starts on Default: decided here, before an unreadable name
+    -- switches a shared profile's character to Default for the session.
+    if db.characterAdopt and db.activeProfile ~= Profiles.DEFAULT then db.characterAdopt = nil end
     local key = MyKey()
+    ns.Diag.Log("profiles", "login: %s", key and "your name read" or "your name can't be read")
     if not key then
         -- Default, where nothing is anyone's: a shared profile's settings
         -- are saved first, never changed for the others on it.
         if db.activeProfile ~= Profiles.DEFAULT then return Profiles.Use(Profiles.DEFAULT) end
         return Unreadable()
+    end
+    local adopt = db.characterAdopt
+    db.characterAdopt = nil
+    -- A file saved by 1.7.x with characterLive false, on Default (checked
+    -- above): still both here, as nothing since loading changes them.
+    if adopt then
+        -- The live settings, every character's while realm reads failed,
+        -- become this one's (#574, Config's migration 10).
+        -- Kept as its own by the switch or LoadOwn below (StashOwn).
+        db.characterLive = key
+        adopted = true
+        ns.Diag.Log("profiles", "%s takes the settings every character shared as its own", key)
     end
     local record, new = Record(key)
     local want = record.profile
@@ -594,6 +715,41 @@ function Profiles.OnLogin()
     end
 end
 
+-- Once the key can be read after a login that couldn't read it (#574): the
+-- login is finished as Profiles.OnLogin does it, so this character's own
+-- settings, or its profile, come back. A weapon or food setting the player
+-- changed meanwhile is theirs, and is kept over what comes back. Called by
+-- the timer Unreadable starts, on UNIT_NAME_UPDATE for you and at logout
+-- (Core.lua); does nothing unless a look is due.
+Retry = function()
+    if not unread then return end
+    if not MyKey() then
+        Schedule()
+        return
+    end
+    local section = ns.Config.Section("buffBack")
+    local changed = {}
+    for _, field in ipairs(HeldFields()) do
+        if section[field] ~= unread[field] then changed[field] = section[field] end
+    end
+    if ns.db.characterAdopt then
+        -- The live settings become this character's: the ones turned off
+        -- come back first (#574).
+        for field, value in pairs(unreadBefore) do section[field] = value end
+    end
+    unread, unreadBefore = nil, nil
+    ns.Diag.Log("profiles", "your name can be read now")
+    Profiles.OnLogin()
+    section = ns.Config.Section("buffBack")
+    for field, value in pairs(changed) do section[field] = value end
+    -- Checked as the saved file is, then kept as the character's own when they are.
+    ns.Config.CheckedSection("buffBack")
+    StashOwn()
+    ns.Options.Refresh()
+    ns.BuffButton.Refresh()
+end
+Profiles.Retry = function() return Retry() end
+
 -- The shared profile in use, or nil on Default, where each character uses
 -- its own settings.
 function Profiles.SharedProfile()
@@ -614,8 +770,9 @@ function Profiles.SharedWithOthers()
     local recorded = {} -- full names with a record: their record is their choice now
     for other, record in pairs(ns.db.characters) do
         if other ~= key and record.profile == active then return true end
-        local name = other:match(":(.+)$") -- a string: Check() repairs any other key
-        if name then recorded[name] = true end
+        -- A string: Check() repairs any other key. An old key left where it
+        -- was has its full name's record beside it (#574).
+        recorded[other] = true
     end
     local me = Util.UnitFullName("player")
     for who, name in pairs(ns.db.charProfiles) do
