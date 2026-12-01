@@ -1,4 +1,4 @@
--- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561, #577, #581
+-- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561, #577, #574, #581
 -- The UI simulator's fill (uitests/pages.lua), loaded against the simulated
 -- client. The addon checks saved settings when it uses them and repairs what
 -- it can't trust, so a fill it would throw away leaves the simulator's
@@ -537,8 +537,9 @@ describe("the UI simulator's walkthrough steps", function()
                 assert.are.equal("What's new: " .. step.title, walkthrough.title:GetText())
             end
         end
-        assert.are.equal(5, whatsNew,
-            "the What's new steps shot: buff requests, the Buffs tab, Favours, each character's own buffs (#508) and weapon and food buffs (#548)")
+        assert.are.equal(6, whatsNew,
+            "the What's new steps shot: buff requests, the Buffs tab, Favours, each character's own buffs (#508), "
+                .. "weapon and food buffs (#548) and their saving again (#574)")
         assert.are.equal(select(3, ns.Options.Pages()).category:GetID(), wow.settings.opened,
             "the last step shot leaves the Weapon buffs page open (#508, #548)")
     end)

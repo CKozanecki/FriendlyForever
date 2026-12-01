@@ -131,6 +131,9 @@ function handlers.ADDON_LOADED(name)
             ns.RaidLead.OnRosterUpdate()
         end
     end)
+    -- Your name loading after login: look for your own settings again (#574).
+    -- The game may not say so: Profiles.lua looks on a timer too.
+    Register("UNIT_NAME_UPDATE", function() ns.Profiles.Retry() end, "player")
     Register("CHAT_MSG_SYSTEM", ns.Greeter.OnSystemMessage)
     -- Guild chat, only to show leaders the words of the lines copies report
     -- saying there (#496); it reads nothing unless you lead.
@@ -181,6 +184,9 @@ function handlers.ADDON_LOADED(name)
     Register("CVAR_UPDATE", function() ns.Options.Refresh() end)
     -- Edits made since the last switch go into the active profile.
     Register("PLAYER_LOGOUT", function()
+        -- A name that couldn't be read at login, readable now: this
+        -- character's own settings first, so they are saved as its own (#574).
+        ns.Profiles.Retry()
         ns.Profiles.SaveActive()
         ns.ChatQueue.SaveCap()
     end)
