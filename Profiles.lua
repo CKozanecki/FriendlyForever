@@ -331,9 +331,10 @@ local function IsKey(key)
 end
 
 -- Move each old key's record to its full name (#574), unless that already
--- has one: then it stays where it is, never dropped (the same name on two
--- realms was two characters). The character whose settings are live moves
--- first; characterLive and the import's undo move with their records, and
+-- has one: then it stays where it is, never dropped. Names are unique across
+-- realms on Forever (the owner, docs/forever-facts.md), so two old keys with
+-- one name were the same character recorded twice. The character whose
+-- settings are live moves first; characterLive and the import's undo move with their records, and
 -- characterLive moves even when its record is gone, so the live settings are
 -- kept as that character's. Changes nothing once every key is a full name.
 local function MoveOldKeys(db)

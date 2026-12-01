@@ -981,14 +981,13 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         Blizzard's Forever UI calls both as globals (its
 --                         `forever` branch, 1.60.1.71091); the index base and
 --                         whether they can be secret are unconfirmed: #533.
---   The realm (#508): GetRealmName() answers state.realm, "Forever Realm"
---                         by default, a plain string. The Classic Era API
---                         (warcraft.wiki.gg); Forever's names carry no realm.
---                         Live Forever answers "" (the owner's check, #574,
---                         docs/forever-facts.md): the characters' records no
---                         longer read it (spec/unreadable_login_spec.lua sets
---                         ""), and the guild key's use of it is #577,
---                         which moves this default to "".
+--   The realm (#508): GetRealmName() answers state.realm, "" by default,
+--                         as live Forever does (the owner's check, #574,
+--                         docs/forever-facts.md). The Classic Era API
+--                         (warcraft.wiki.gg); Forever's names carry no realm,
+--                         and neither the characters' records (#574) nor the
+--                         guild key (#577) read it. A spec that wants one sets
+--                         state.realm.
 --   Level-ups (#273): UNIT_LEVEL is assumed to fire for party1..4 with that
 --                         unit token when a member levels up (unit.level is
 --                         what UnitLevel answers). Not yet confirmed in game:
@@ -2391,7 +2390,7 @@ function M.reset()
     M.rosterRequests = 0
     M.settings = { categories = {}, subcategories = {} }
     M.state = {
-        realm = "Forever Realm", -- GetRealmName (#508)
+        realm = "", -- GetRealmName: live Forever's answer (#574)
         inGuild = true, guildRoster = {},
         -- #496: the guild's name, and each member's rank index (0: the guild
         -- master); a member not in guildRanks has M.DEFAULT_GUILD_RANK.
