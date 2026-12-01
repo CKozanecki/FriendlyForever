@@ -1,4 +1,4 @@
--- Spec: #491, #508
+-- Spec: #491, #508, #574
 -- Favours: one tab for thanking people who buff you and buffing them back.
 -- It replaces the Buff Thanks and Buff Back tabs, holds every control they
 -- had (passers-by and buff requests too) but buff mode's, which is

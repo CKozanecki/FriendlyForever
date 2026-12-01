@@ -514,6 +514,12 @@ end
 -- (#574): until then nothing is saved as this character's, so a name that
 -- loads late must not leave its own weapon and food buffs off all session.
 local function Unreadable()
+    -- Already off and looking (a second login event, a loading screen that
+    -- says login, before the name has read): what the first call kept, and
+    -- any change made since, stand, and its look is still due (#574).
+    -- Profiles.Use and New clear unread first, so a player's choice starts
+    -- afresh.
+    if unread then return end
     StashOwn()
     ns.db.characterLive = false
     local section = ns.Config.Section("buffBack")

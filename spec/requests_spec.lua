@@ -1,4 +1,4 @@
--- Spec: #40, #353, #350, #408, #491, #508
+-- Spec: #40, #353, #350, #408, #491, #508, #574
 -- Buff requests in chat: a whisper or /say asking for one of your buffs
 -- queues that player on the buff-back button, for that buff. It never casts,
 -- says nothing in chat, and is off by default. Chat text is untrusted:

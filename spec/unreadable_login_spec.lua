@@ -318,6 +318,19 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             assert.are.same({}, wow.errors)
         end)
 
+        it("a second login event before the name has read keeps what was changed meanwhile", function()
+            login("Ann", annSaved(), { nameUnread = true })
+            ns.db.buffBack.weaponOff = "weightstone"
+            wow.fire("PLAYER_ENTERING_WORLD", true, false) -- a loading screen that says login, name still loading
+            wow.fire("PLAYER_ENTERING_WORLD", false, true) -- and one that says reload
+            assert.are.equal("weightstone", ns.db.buffBack.weaponOff, "not reset again")
+            assert.are.equal(1, #wow.timers, "one look scheduled")
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.same({ true, "sharpening", "weightstone", true, FOOD }, held(), "her own, with her change")
+            assert.are.same({}, wow.errors)
+        end)
+
         it("a name that loads only by logout: what was set meanwhile is saved as the character's own", function()
             login("Ann", annSaved(), { nameUnread = true })
             ns.Profiles.RETRY_SECONDS = 1e9 -- no timed look comes before logout
@@ -493,6 +506,17 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             bootAs("Ann", logout())
             assert.are.same({ false, "none", "none", false, 0 }, held(), "Ann's from before")
             assert.are.equal("F", ns.db.buffBack.buffModeKey)
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a second login event before the name has read: the shared weapon and food buffs still become its own",
+            function()
+            bootAs("Ann", v171(), { nameUnread = true })
+            wow.fire("PLAYER_ENTERING_WORLD", true, false)
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.same(SHARED, held())
+            assert.are.same(SHARED, held(rec("Ann").settings))
             assert.are.same({}, wow.errors)
         end)
 

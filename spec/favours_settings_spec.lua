@@ -1,4 +1,4 @@
--- Spec: #491, #508
+-- Spec: #491, #508, #574
 -- Favours and saved settings: the tab moved nothing in the saved file, so
 -- settings saved by 1.4.4 load with every edited line, key, style, fallback
 -- and switch kept, once and for good (a second load changes nothing); partial

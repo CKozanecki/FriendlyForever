@@ -1,4 +1,4 @@
--- Spec: #47, #169, #330, #40, #408, #45, #491, #508, #537, #496, #544
+-- Spec: #47, #169, #330, #40, #408, #45, #491, #508, #537, #496, #544, #574
 -- The Start here page and the walkthrough: the page's controls change the
 -- same settings as their full pages, the walkthrough reaches buff mode's key
 -- and triggers, skipping or finishing it is remembered, it can be replayed,

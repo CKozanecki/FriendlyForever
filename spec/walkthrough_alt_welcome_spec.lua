@@ -1,4 +1,4 @@
--- Spec: #550
+-- Spec: #550, #574
 -- An alt that hasn't seen the walkthrough's step about each character's own
 -- settings (#508) gets it in a What's new run too (#550): the walkthrough's
 -- saved state is the account's, the step's is the character's. After an

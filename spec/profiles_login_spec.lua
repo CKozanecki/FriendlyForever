@@ -1,4 +1,4 @@
--- Spec: #519
+-- Spec: #519, #574
 -- A character with no profile record (#519): at its first login after 1.5.2,
 -- while a shared profile is active, it gets a profile of its own, named after
 -- it and copied from the live settings, and recorded as its choice (the
