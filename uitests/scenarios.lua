@@ -511,6 +511,26 @@ test("the options panel is on the screen once open", function()
     OnScreen(panel, "options panel")
 end)
 
+test("the Find a setting box's results stay on the screen, each line inside its row (#557)", function()
+    FriendlyForeverUIPages.Fill()
+    local content = FriendlyForeverUIPages.ShowFind()
+    assertNotNil(content)
+    local list
+    for _, child in ipairs({ content:GetChildren() }) do
+        if child.floating and child:IsShown() and child:GetNumChildren() > 2 then list = child end
+    end
+    assertNotNil(list)
+    OnScreen(list, "find results")
+    local shown = 0
+    for _, row in ipairs({ list:GetChildren() }) do
+        if row:IsShown() then
+            shown = shown + 1
+            TextInside(row, row:GetFontString(), "find result " .. shown, 1, true)
+        end
+    end
+    assertTrue(shown >= 2)
+end)
+
 -- Opens the options at the General page (#35). Its lines are on
 -- page.content, which scrolls (#52); each section added to it pushes the
 -- rest down towards the content's bottom (Options.GENERAL_HEIGHT).
