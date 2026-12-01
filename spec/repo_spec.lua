@@ -1,4 +1,4 @@
--- Spec: #49, #50, #65, #77, #80, #82, #89, #95, #103, #104, #106, #117, #118, #119, #122, #127, #130, #147, #153, #154, #170, #172, #173, #178, #182, #186, #197, #215, #218, #226, #229, #241, #242, #261, #318, #160, #309, #310, #164, #317, #347, #356, #360, #345, #308, #343, #367, #371, #375, #408, #415, #478, #491, #508, #492, #522, #527, #561
+-- Spec: #49, #50, #65, #77, #80, #82, #89, #95, #103, #104, #106, #117, #118, #119, #122, #127, #130, #147, #153, #154, #170, #172, #173, #178, #182, #186, #197, #215, #218, #226, #229, #241, #242, #261, #318, #160, #309, #310, #164, #317, #347, #356, #360, #345, #308, #343, #367, #371, #375, #408, #415, #478, #491, #508, #492, #522, #527, #561, #569
 -- Checks the GitHub workflows, the CurseForge packager config and the release
 -- scripts. Mistakes here only show up on GitHub or after a release ships, so
 -- they're caught here instead.
@@ -1979,7 +1979,8 @@ describe("UI simulator workflow", function()
     -- the error line holds the failed LAYOUT line, so both are kept.
     describe("the scenario job's log digest, run for real (#473)", function()
         -- shellFlags: "set -e" by default, as the runner runs a step with no shell: (#527).
-        local function digest(files, shellFlags)
+        -- sizes: the job's LAYOUT_SIZES by default.
+        local function digest(files, shellFlags, sizes)
             local step = wow.readFile(path):match("name: Digest %(client facts[^\n]*\n%s*run: |\n(.-)\n\n")
             assert.is_truthy(step, "no digest step")
             local dir = os.tmpname()
@@ -1991,17 +1992,27 @@ describe("UI simulator workflow", function()
                 f:close()
             end
             local f = assert(io.open(dir .. "/run.sh", "wb"))
-            f:write((shellFlags or "set -e") .. "\nRUNNER_TEMP='" .. dir .. "'\nLAYOUT_SIZES='1024x768 1920x1080'\n"
-                .. step .. "\n")
+            f:write((shellFlags or "set -e") .. "\nRUNNER_TEMP='" .. dir .. "'\nLAYOUT_SIZES='"
+                .. (sizes or "1024x768 1920x1080") .. "'\n" .. step .. "\n")
             f:close()
-            local p = io.popen("bash '" .. dir .. "/run.sh' 2>&1")
+            local p = io.popen("bash '" .. dir .. "/run.sh' 2>&1; echo \"exit $?\"")
             local out = p:read("*a")
             p:close()
             os.execute("rm -rf '" .. dir .. "'")
-            return out
+            local status = tonumber(out:match("exit (%d+)\n$"))
+            return out:gsub("exit %d+\n$", ""), status
         end
 
-        it("keeps the error line after a main-pass failure, the last size's layout lines, and counts the rest (black)", function()
+        -- The text of one section of the digest: from its heading's line to the next heading.
+        local function section(out, heading)
+            local from = out:find("| " .. heading, 1, true)
+            if not from then return nil end
+            local rest = out:sub(from)
+            local nextHeading = rest:find("\n| --- ", 1, true)
+            return nextHeading and rest:sub(1, nextHeading) or rest
+        end
+
+        it("keeps the error line after a main-pass failure, and counts the main pass's layout lines (black)", function()
             local out = digest({
                 ["run-tests.log"] = "LAYOUT main one\n  ✓ fine\n  ✗ scenarios.lua > the raid test\n    LAYOUT bad: spills 30 px\n"
                     .. "FACT sim a fact\n1 tests, 0 passed, 1 failed\n",
@@ -2010,11 +2021,111 @@ describe("UI simulator workflow", function()
                 ["lua-errors.json"] = "", ["frame-tree.txt"] = "" })
             assert.is_truthy(out:find("✗ scenarios.lua > the raid test\n|     LAYOUT bad", 1, true), out)
             assert.is_truthy(out:find("LAYOUT bad: spills 30 px", 1, true), "the main pass's error line was dropped:\n" .. out)
-            assert.is_truthy(out:find("--- layout at 1920x1080 (#148)\n| LAYOUT wide one", 1, true), out)
-            assert.is_truthy(out:find("--- layout at 1024x768 (#148): 2 lines", 1, true), out)
-            assert.is_falsy(out:find("LAYOUT narrow one", 1, true), "the narrow pass's lines are in the log")
+            assert.is_truthy(out:find("| --- layout (main pass): 2 lines\n", 1, true), out)
             assert.is_falsy(out:find("LAYOUT main one", 1, true), "the main pass's lines are in the log")
             assert.is_truthy(out:find("FACT sim a fact", 1, true), out)
+        end)
+
+        -- #569: a reviewer who can't download the artifact saw the 1024 x 768 pass only as a count.
+        it("prints every size's LAYOUT lines under its own heading, each scenario's after its START line (white)", function()
+            -- Each sized log as the simulator writes it: the lines as they run, then its console's repeat.
+            local function pass(size)
+                local run = "START 1 the button fits\nLAYOUT [" .. size .. "] button: 1..2\n✓ the button fits\n"
+                    .. "START 2 the new scenario (#999)\nLAYOUT [" .. size .. "] new row: 3..4\n"
+                    .. "LAYOUT [" .. size .. "] new row 2: 5..6\n✓ the new scenario (#999)\n2 tests, 2 passed, 0 failed\n"
+                return run .. run
+            end
+            local sizes = "1024x768 1280x720 1920x1080"
+            local files = { ["run-tests.log"] = "", ["lua-errors.json"] = "", ["frame-tree.txt"] = "" }
+            for size in sizes:gmatch("%S+") do files["layout-" .. size .. ".log"] = pass(size) end
+            local out, status = digest(files, nil, sizes)
+            assert.are.equal(0, status, out)
+            for size in sizes:gmatch("%S+") do
+                assert.are.equal("| --- layout at " .. size .. " (#148): 3 lines\n"
+                    .. "| START 1 the button fits\n| LAYOUT [" .. size .. "] button: 1..2\n"
+                    .. "| START 2 the new scenario (#999)\n| LAYOUT [" .. size .. "] new row: 3..4\n"
+                    .. "| LAYOUT [" .. size .. "] new row 2: 5..6\n",
+                    section(out, "--- layout at " .. size .. " "), out)
+                assert.are.equal("| --- scenario results at " .. size .. "\n| ✓ the button fits\n"
+                    .. "| ✓ the new scenario (#999)\n| 2 tests, 2 passed, 0 failed\n",
+                    section(out, "--- scenario results at " .. size), out)
+            end
+            -- The sizes in their order, and the client facts still last.
+            local narrow = out:find("--- layout at 1024x768 ", 1, true)
+            local middle = out:find("--- layout at 1280x720 ", 1, true)
+            local wide = out:find("--- layout at 1920x1080 ", 1, true)
+            assert.is_true(narrow < middle and middle < wide, out)
+            assert.is_truthy(out:find("| --- client facts\n| none printed\n$"), out)
+        end)
+
+        it("reads the layout lines of every size in LAYOUT_SIZES, not only the last one (white)", function()
+            local step = wow.readFile(path):match("name: Digest %(client facts[^\n]*\n%s*run: |\n(.-)\n\n")
+            assert.is_truthy(step, "no digest step")
+            local code = step:gsub("\n%s*#[^\n]*", "")
+            assert.is_falsy(code:find("LAYOUT_SIZES##", 1, true), "the digest picks out the last size")
+            assert.is_falsy(code:find("$last", 1, true), "the digest picks out the last size")
+            local loop = code:match("for size in %$LAYOUT_SIZES; do\n(.-)\n%s*done\n")
+            assert.is_truthy(loop, "the digest doesn't loop over LAYOUT_SIZES")
+            assert.is_falsy(loop:find("\n%s*if %[ \"%$size\""), "the loop treats a size apart")
+            assert.is_truthy(loop:find("\"$report/layout-$size.log\" | awk '!seen[$0]++' > \"$lines\"", 1, true), loop)
+        end)
+
+        it("says none printed for a size with no LAYOUT lines, or no log at all (black)", function()
+            for _, shellFlags in ipairs({ "set -e", "set -eo pipefail" }) do
+                local out, status = digest({ ["run-tests.log"] = "", ["lua-errors.json"] = "", ["frame-tree.txt"] = "",
+                    ["layout-1024x768.log"] = "START 1 only a start\n✓ only a start\n" }, shellFlags)
+                assert.are.equal(0, status, out)
+                assert.is_truthy(out:find("| --- layout at 1024x768 (#148): 0 lines\n| none printed\n"
+                    .. "| --- scenario results at 1024x768\n", 1, true), out)
+                assert.is_truthy(out:find("| --- layout at 1920x1080 (#148): 0 lines\n", 1, true), out)
+                assert.is_truthy(section(out, "--- layout at 1920x1080 "):find("| none printed\n", 1, true), out)
+                assert.is_truthy(out:find("| --- client facts\n", 1, true), out)
+            end
+        end)
+
+        -- The output stays under the log's limits: a pass far longer than a real one is cut, at a line's end.
+        it("cuts a size's lines at 1,000,000 bytes with a note, whole lines only, the other size whole (black)", function()
+            local long = {}
+            for i = 1, 6000 do long[#long + 1] = ("LAYOUT [1024x768] row %05d: %s"):format(i, ("x"):rep(200)) end
+            for _, shellFlags in ipairs({ "set -e", "set -eo pipefail" }) do
+                local out, status = digest({ ["run-tests.log"] = "", ["lua-errors.json"] = "", ["frame-tree.txt"] = "",
+                    ["layout-1024x768.log"] = "START 1 a long one\n" .. table.concat(long, "\n") .. "\n✓ a long one\n",
+                    ["layout-1920x1080.log"] = "START 1 a short one\nLAYOUT [1920x1080] last: 1..2\n" }, shellFlags)
+                assert.are.equal(0, status, out)
+                local narrow = section(out, "--- layout at 1024x768 ")
+                assert.is_truthy(narrow:find("^| %-%-%- layout at 1024x768 %(#148%): 6000 lines\n| START 1 a long one\n"), out:sub(1, 300))
+                local note = "| --- cut at 1,000,000 bytes: the rest of the 1024x768 lines are in the ui-sim-report artifact\n"
+                assert.is_truthy(out:find(note, 1, true), "no note of the cut")
+                -- Every line before the note is whole, and together they're at most 1,000,000 bytes as read.
+                local before = out:sub(1, out:find(note, 1, true) - 1)
+                local printed, bytes = 0, 0
+                for line in before:sub((before:find("| START 1 a long one\n", 1, true))):gmatch("([^\n]*)\n") do
+                    assert.is_truthy(line == "| START 1 a long one" or line:find("^| LAYOUT %[1024x768%] row %d+: x+$"), line)
+                    if line:find("LAYOUT", 1, true) then
+                        assert.are.equal(200, #line:match("x+$"), "a cut line: " .. line)
+                        printed = printed + 1
+                    end
+                    bytes = bytes + #line - 2 + 1
+                end
+                assert.is_true(bytes <= 1000000, bytes .. " bytes printed")
+                assert.is_true(printed > 4000 and printed < 6000, printed .. " lines printed")
+                assert.is_truthy(out:find("| --- scenario results at 1024x768\n| ✓ a long one\n", 1, true), "the results after the cut are lost")
+                assert.is_truthy(out:find("| START 1 a short one\n| LAYOUT [1920x1080] last: 1..2\n", 1, true), out:sub(-600))
+                assert.is_falsy(out:find("rest of the 1920x1080", 1, true), "the short size was cut")
+            end
+        end)
+
+        it("marks every line of a hostile sized log in the job log, START lines too (black)", function()
+            local out, status = digest({ ["run-tests.log"] = "", ["lua-errors.json"] = "", ["frame-tree.txt"] = "",
+                ["layout-1024x768.log"] = "START 1 ::error::start\nLAYOUT ::warning::row\rx ##[set-env name=A;]b\n"
+                    .. "LAYOUT x\r::error::carriage\n" }, "set -e")
+            assert.are.equal(0, status, out)
+            for line in out:gmatch("([^\n]*)\n") do
+                assert.is_truthy(line:find("^| "), "a line isn't marked: " .. line)
+                assert.is_falsy(line:find("##[", 1, true), "an old ##[ command reached the log: " .. line)
+            end
+            assert.is_truthy(out:find("| START 1 ::error::start\n| LAYOUT ::warning::row\n| x ##(set-env", 1, true), out)
+            assert.is_truthy(out:find("| LAYOUT x\n| ::error::carriage\n", 1, true), out)
         end)
 
         -- #527: under the runner's bash -e, without pipefail, `grep | head || echo none` never said none.
