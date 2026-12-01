@@ -328,14 +328,18 @@ end
 -- Move each old key's record to its full name (#574), unless that already
 -- has one: then it stays where it is, never dropped (the same name on two
 -- realms was two characters). The character whose settings are live moves
--- first; characterLive and the import's undo move with their records.
--- Changes nothing once every key is a full name.
+-- first; characterLive and the import's undo move with their records, and
+-- characterLive moves even when its record is gone, so the live settings are
+-- kept as that character's. Changes nothing once every key is a full name.
 local function MoveOldKeys(db)
     if type(db.characters) ~= "table" then return end
     local function Move(key)
         local name = OldKeyName(key)
-        if not name or db.characters[key] == nil or db.characters[name] ~= nil then return end
-        db.characters[name], db.characters[key] = db.characters[key], nil
+        if not name then return end
+        if db.characters[key] ~= nil then
+            if db.characters[name] ~= nil then return end
+            db.characters[name], db.characters[key] = db.characters[key], nil
+        end
         if db.characterLive == key then db.characterLive = name end
         local undo = db.importUndo
         if type(undo) == "table" and undo.who == key then undo.who = name end
@@ -724,10 +728,9 @@ function Profiles.SharedWithOthers()
     local recorded = {} -- full names with a record: their record is their choice now
     for other, record in pairs(ns.db.characters) do
         if other ~= key and record.profile == active then return true end
-        -- A string: Check() repairs any other key. A full name, or an old
-        -- key's (#574).
-        local name = OldKeyName(other) or other
-        if name then recorded[name] = true end
+        -- A string: Check() repairs any other key. An old key left where it
+        -- was has its full name's record beside it (#574).
+        recorded[other] = true
     end
     local me = Util.UnitFullName("player")
     for who, name in pairs(ns.db.charProfiles) do

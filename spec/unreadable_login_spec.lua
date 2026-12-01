@@ -186,13 +186,15 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             local saved = annSaved()
             local ann = saved.characters[key("Ann")]
             saved.characters = { ["Aaa:Ann-Vale"] = { settings = { weaponBuffs = true, weaponMain = "manaOil" },
-                profile = "Party" }, ["Zzz:Ann-Vale"] = ann, ["R1:x"] = { settings = {} },
+                profile = "Party" }, ["Zzz:Ann-Vale"] = ann, ["R1:x"] = { settings = {} }, ["R2:x"] = { settings = {} },
                 [string.rep("R", 130) .. ":Ann-Vale"] = { settings = {} } }
             saved.characterLive = "Zzz:Ann-Vale"
             login("Ann", saved)
             assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), "the live one is hers")
             assert.are.equal("manaOil", ns.db.characters["Aaa:Ann-Vale"].settings.weaponMain, "the other, kept")
             assert.is_nil(ns.db.characters["R1:x"], "a key no character can have is dropped")
+            assert.is_nil(ns.db.characters["R2:x"])
+            assert.is_nil(ns.db.characters["x"])
             assert.is_nil(ns.db.characters[string.rep("R", 130) .. ":Ann-Vale"], "and one too long")
             _G.SlashCmdList.FRIENDLYFOREVER("profile new Party")
             assert.is_true(ns.Profiles.SharedWithOthers(), "the other Ann-Vale chose Party: shared")
@@ -216,6 +218,23 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
                 ns.db.charProfiles["Cy-Dunn"] = "Party" -- remembered by 1.5.x, no record: still counts
                 assert.is_true(ns.Profiles.SharedWithOthers(), bo)
             end
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("the live settings stay the character's when its old record is gone", function()
+            local saved = annSaved()
+            saved.characters = {}
+            saved.characterLive = "R1:Ann-Vale" -- Ann's live settings, her record lost
+            login("Ann", saved)
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), "kept as hers, not a new start")
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(rec("Ann").settings))
+            assert.is_nil(ns.db.characters["R1:Ann-Vale"])
+            -- Her record already under her full name, the live key still old.
+            saved = annSaved()
+            saved.characterLive = "R1:Ann-Vale"
+            saved.characters[key("Ann")].settings.weaponMain = "manaOil" -- stale: the live ones are newer
+            login("Ann", saved)
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), "the live ones, kept as hers")
             assert.are.same({}, wow.errors)
         end)
 
