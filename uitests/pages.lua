@@ -895,6 +895,12 @@ function Pages.ShowMoveButton(state)
     local back = type(FriendlyForeverDB) == "table" and FriendlyForeverDB.buffBack
     local unlocked = type(back) == "table" and back.unlocked == true
     if (state == "unlocked") ~= unlocked then SlashCmdList.FRIENDLYFOREVER("move") end
+    -- Fails loudly if the move was refused: the shot would show the wrong state.
+    local now = type(FriendlyForeverDB) == "table" and type(FriendlyForeverDB.buffBack) == "table"
+        and FriendlyForeverDB.buffBack.unlocked == true
+    if now ~= (state == "unlocked") then
+        error("the buff button isn't " .. tostring(state) .. " after /friendly move")
+    end
     local content = Pages.OpenTab("favours")
     if not content then return nil end
     Pages.ScrollToRow(Pages.MIDDLE_ROW)

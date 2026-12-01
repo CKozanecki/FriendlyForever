@@ -139,6 +139,17 @@ describe("Moving the buff button from the options (#581)", function()
             assert.are.same({ point = "TOP", x = ns.Config.MAX_OFFSET, y = 0 }, ns.db.buffBack.position)
         end)
 
+        it("a section lost mid-session is healed by the Move click, which still works", function()
+            for _, lost in ipairs({ "gone", 5, false }) do
+                boot()
+                ns.db.buffBack = lost
+                click(w.moveButton)
+                assert.is_true(ns.db.buffBack.unlocked, tostring(lost))
+                assert.are.equal("Lock the buff button", w.moveButton:GetText())
+                assert.are.same({}, wow.errors)
+            end
+        end)
+
         it("never stops a reset", function()
             for _, bad in ipairs({ "nope", 5, { point = "NOWHERE" }, { point = "TOP", x = 0 / 0 } }) do
                 boot()

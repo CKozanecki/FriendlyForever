@@ -210,12 +210,19 @@ describe("the UI simulator's options tabs", function()
         end
         Pages.ScrollToRow = function() end
         local text = ns.Options.widgets.moveButton
+        assert.is_truthy(Pages.ShowMoveButton("locked"), "a fresh, locked button stays locked")
+        assert.is_false(ns.db.buffBack.unlocked)
+        assert.are.equal("Move the buff button", text:GetText())
         assert.is_truthy(Pages.ShowMoveButton("unlocked"))
         assert.is_true(ns.db.buffBack.unlocked)
         assert.are.equal("Lock the buff button", text:GetText())
         assert.is_truthy(Pages.ShowMoveButton("locked"))
         assert.is_false(ns.db.buffBack.unlocked)
         assert.are.equal("Move the buff button", text:GetText())
+        -- A refused move stops the fixture instead of shooting the wrong state.
+        wow.enterCombat()
+        assert.has_error(function() Pages.ShowMoveButton("unlocked") end)
+        wow.leaveCombat()
         local workflow = wow.readFile(".github/workflows/ui-sim.yml")
         assert.is_truthy(workflow:find("FriendlyForeverUIPages.ShowMoveButton(", 1, true))
         assert.is_truthy(workflow:find(
