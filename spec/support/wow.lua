@@ -190,6 +190,8 @@ function methods:UnlockHighlight() self.highlightLocked = false end
 function methods:SetChecked(on) self.checked = on and true or false end
 function methods:GetChecked() return self.checked end
 function methods:SetEnabled(on) self.enabled = on and true or false end
+function methods:Enable() self.enabled = true end
+function methods:Disable() self.enabled = false end
 -- A click from code, as the game's Button:Click(button, down) (#285): runs
 -- PreClick, OnClick and PostClick, in that order, each with
 -- (mouseButton or "LeftButton", down == true), unless the button is disabled.
@@ -703,6 +705,15 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 -- right before launch (#208), and the [@player] cast added since (#198),
 -- which is unconfirmed: #213. The simulation stays as it is, as a record of
 -- what it models.
+--   Pressing a disabled button (#562, unconfirmed for key bindings: #563):
+--                         wow.press and wow.pressHalf do nothing on a button
+--                         that is disabled (SetEnabled(false) or Disable()):
+--                         no PreClick, OnClick or PostClick and no secure
+--                         action, as Button:Click does. The mouse case is
+--                         standard UI behaviour; that a key binding
+--                         (CLICK <name>:LeftButton) also does nothing is
+--                         the pessimistic guess. Enable() or
+--                         SetEnabled(true) makes it work again.
 --   GetPoint past the last anchor (#491, unconfirmed: #504): a region's
 --                         GetPoint(n) for an n past GetNumPoints() (none
 --                         yet, say) raises an error, the pessimistic side:
@@ -2063,7 +2074,10 @@ end
 
 -- One half of a press: the scripts run if the button is registered for it,
 -- and the secure action runs on the half the key-down setting chooses.
+-- A disabled button does nothing, for the mouse and a key binding alike
+-- (#562; see ASSUMPTIONS): no script and no secure action.
 local function pressHalf(button, mouseButton, isDown, mods)
+    if not button.enabled then return end
     if not registeredFor(button, mouseButton, isDown) then return end
     if button.scripts.PreClick then button.scripts.PreClick(button, mouseButton, isDown) end
     local actsOnDown = M.state.cvars.ActionButtonUseKeyDown ~= "0"
