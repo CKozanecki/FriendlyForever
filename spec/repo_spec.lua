@@ -2058,6 +2058,18 @@ describe("UI simulator workflow", function()
             assert.is_truthy(out:find("| --- client facts\n| none printed\n$"), out)
         end)
 
+        -- A sized pass prints each line once, so a line two scenarios share is each one's, and shows under both.
+        it("shows a line two scenarios share under each START, and drops a repeat within one scenario (white)", function()
+            local out, status = digest({ ["run-tests.log"] = "", ["lua-errors.json"] = "", ["frame-tree.txt"] = "",
+                ["layout-1024x768.log"] = "START 1 the old one\nLAYOUT [1024x768] panel: 1..2\nLAYOUT [1024x768] panel: 1..2\n"
+                    .. "✓ the old one\nSTART 2 the new one (#999)\nLAYOUT [1024x768] panel: 1..2\n"
+                    .. "LAYOUT [1024x768] START 3 isn't a scenario\nLAYOUT [1024x768] panel: 1..2\n✓ the new one (#999)\n" })
+            assert.are.equal(0, status, out)
+            assert.are.equal("| --- layout at 1024x768 (#148): 3 lines\n| START 1 the old one\n| LAYOUT [1024x768] panel: 1..2\n"
+                .. "| START 2 the new one (#999)\n| LAYOUT [1024x768] panel: 1..2\n| LAYOUT [1024x768] START 3 isn't a scenario\n",
+                section(out, "--- layout at 1024x768 "), out)
+        end)
+
         it("reads the layout lines of every size in LAYOUT_SIZES, not only the last one (white)", function()
             local step = wow.readFile(path):match("name: Digest %(client facts[^\n]*\n%s*run: |\n(.-)\n\n")
             assert.is_truthy(step, "no digest step")
@@ -2067,7 +2079,7 @@ describe("UI simulator workflow", function()
             local loop = code:match("for size in %$LAYOUT_SIZES; do\n(.-)\n%s*done\n")
             assert.is_truthy(loop, "the digest doesn't loop over LAYOUT_SIZES")
             assert.is_falsy(loop:find("\n%s*if %[ \"%$size\""), "the loop treats a size apart")
-            assert.is_truthy(loop:find("\"$report/layout-$size.log\" | awk '!seen[$0]++' > \"$lines\"", 1, true), loop)
+            assert.is_truthy(loop:find("\"$report/layout-$size.log\"", 1, true), loop)
         end)
 
         it("says none printed for a size with no LAYOUT lines, or no log at all (black)", function()
