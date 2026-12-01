@@ -69,8 +69,9 @@ describe("Moving the buff button from the options (#581)", function()
 
         it("shows Lock when it opens while the button is unlocked", function()
             slash("move")
-            ns.Options.Refresh()
-            assert.are.equal("Lock the buff button", w.moveButton:GetText())
+            assert.are.equal("Lock the buff button", w.moveButton:GetText(), "with the options open already")
+            slash("move")
+            assert.are.equal("Move the buff button", w.moveButton:GetText())
         end)
     end)
 

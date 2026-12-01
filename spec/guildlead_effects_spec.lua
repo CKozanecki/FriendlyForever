@@ -1,4 +1,4 @@
--- Spec: #496
+-- Spec: #496, #577
 -- Guild leader controls, part 2: the caps and vetoes take effect. A
 -- leader's caps lower every copy's guild hellos and welcomes (a player's
 -- own lower setting stays), guild hellos can be turned off, a vetoed line
@@ -48,6 +48,7 @@ local function Guild(n, opts)
         local c = wow.newClient({ name = p.name, surname = p.surname, db = db, guildSync = opts.sync,
             before = function(state)
                 state.guildRoster = roster
+                state.realm = "" -- as live Forever answers (#577)
                 state.guildRanks["Gina-Moss"] = 0
             end })
         c.ns.db.guildLogin.messages = Lines("Hi")
@@ -526,7 +527,7 @@ describe("Guild leader controls: the caps and vetoes take effect (#496)", functi
         end)
 
         describe("only while another leader's copy has checked in lately", function()
-            local KEY = "Forever Realm:Friends Forever"
+            local KEY = "Friends Forever"
             -- A member's copy whose saved guild memory says who checked in when.
             local function Copy(mates, ranks)
                 local now = 1793000000

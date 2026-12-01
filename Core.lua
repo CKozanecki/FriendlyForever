@@ -294,6 +294,7 @@ local function StatusLines()
     add(string.format("guild: %s, %d members known, %d roster updates",
         inGuild == true and "yes" or inGuild == false and "no" or "can't tell",
         ns.Greeter.MemberCount(), c("rosterUpdates")))
+    add(ns.GuildLead.StatusLine())
     local shown = ns.Nameplates.FriendlyShown()
     add("friendly player nameplates: " .. (shown == nil and "not available"
         or shown and ns.Colours.Text("good", "on") .. " (casters can be named)"
@@ -603,6 +604,7 @@ local function MoveCommand()
     if not ok then return ns.Print("can't move the buff button: " .. why) end
     ns.Print(unlock and "buff button unlocked: drag it, then /friendly move again to lock it."
         or "buff button locked where it is.")
+    ns.Options.Refresh() -- the options' Move button reads Lock while it's unlocked (#581)
 end
 
 local function ImportCommand(args)

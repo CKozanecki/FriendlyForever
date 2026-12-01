@@ -1,4 +1,4 @@
--- Spec: #496
+-- Spec: #496, #577
 -- Guild leader controls, part 3: the Guild page. Every guildmate with the
 -- addon sees who leads, the guild's limits, who has the addon and the
 -- vetoed lines; a leader's copy also lists the lines said recently, each
@@ -26,6 +26,7 @@ local function Guild(people, opts)
     for i, p in ipairs(people) do
         local c = wow.newClient({ name = p.name, surname = p.surname, guildSync = true, before = function(state)
             state.guildRoster = roster
+            state.realm = "" -- as live Forever answers (#577)
             state.guildRanks[Full(GM)] = 0
             state.guildRanks[Full(OFFICER)] = 1
             for name, rank in pairs(opts.ranks or {}) do state.guildRanks[name] = rank end
@@ -60,7 +61,7 @@ end
 -- A section's items on a copy, sorted, as its saved file keeps them.
 local function Kept(c, section)
     wow.use(c)
-    local key = wow.state.realm .. ":" .. wow.state.guildName
+    local key = wow.state.guildName
     local g = _G.FriendlyForeverDB.guilds and _G.FriendlyForeverDB.guilds[key]
     local out = {}
     for i, item in ipairs(g and g[section] and g[section].items or {}) do out[i] = item end
@@ -174,7 +175,7 @@ describe("Guild leader controls: the Guild page (#496)", function()
             f = Page(clients[1])
             assert.is_false(f.ask:IsShown())
             assert.are.same({}, Kept(clients[1], "ranks"))
-            assert.is_true(_G.FriendlyForeverDB.guilds[wow.state.realm .. ":" .. wow.state.guildName].asked)
+            assert.is_true(_G.FriendlyForeverDB.guilds[wow.state.guildName].asked)
             Settle(net)
             assert.are.same({}, Kept(clients[2], "ranks"))
         end)
