@@ -46,7 +46,7 @@ local GuildLead = {}
 ns.GuildLead = GuildLead
 
 GuildLead.MAX_GUILDS = 10   -- guilds whose memory is kept: the one used longest ago goes first
-GuildLead.MAX_KEY = 120     -- a guild's key: a realm, ":" and the guild's name
+GuildLead.MAX_KEY = 120     -- a guild's key: the guild's name (#577)
 GuildLead.MAX_MATES = 500   -- guildmates with the addon kept per guild: the one seen longest ago goes first
 GuildLead.MAX_VETOES = 40
 GuildLead.CAP_MAX = 20      -- the highest cap a leader may set (Config.LIMITS.maxGreeters.max)
@@ -114,16 +114,19 @@ end
 -- The guild, its leaders and the clock
 ------------------------------------------------------------------------
 
--- This guild's key, "realm:Guild Name", or nil out of a guild, or while
--- the game won't say which (a secret, or not loaded yet).
+-- This guild's key: its name, as GetGuildInfo("player") gives it first, or
+-- nil out of a guild, or while the game won't say which (a secret, or not
+-- loaded yet). Never the realm: Forever answers GetRealmName() with "" (the
+-- owner, 1 Dec 2026), so a key with it found no guild at all (#577). A name
+-- with ":" is refused, since the keys before #577 were "realm:Guild Name"
+-- (MoveRealmKeys), and so is one too long to keep.
 local function GuildKey()
     if Util.ReadGameValues(IsInGuild) ~= true then return nil end
     local name = Util.ReadGameValues(GetGuildInfo, "player")
-    local realm = Util.ReadGameValues(GetRealmName)
-    if type(name) ~= "string" or name == "" or type(realm) ~= "string" or realm == "" then return nil end
-    local key = realm .. ":" .. name
-    if #key > GuildLead.MAX_KEY then return nil end
-    return key
+    if type(name) ~= "string" or name == "" or #name > GuildLead.MAX_KEY or name:find(":", 1, true) then
+        return nil
+    end
+    return name
 end
 GuildLead.Key = GuildKey
 
@@ -212,12 +215,39 @@ local function CheckedGuild(g)
     return out
 end
 
+-- The keys before #577 were "realm:Guild Name": each guild kept under one
+-- moves to its name alone, the key GuildKey reads now, with everything in
+-- it. A guild already kept under its name stays as it is, and the old key
+-- with it, so nothing is dropped (a damaged entry there, which Validate
+-- drops, holds nothing); of two old keys with the same name (two realms),
+-- the first by realm moves. A key that moved has no ":", so running it
+-- again changes nothing.
+local function MoveRealmKeys(guilds)
+    local old = {}
+    for key in pairs(guilds) do
+        local realm, name
+        if type(key) == "string" then realm, name = key:match("^([^:]+):([^:]+)$") end
+        if realm then old[#old + 1] = { key = key, realm = realm, name = name } end
+    end
+    table.sort(old, function(a, b)
+        if a.realm ~= b.realm then return a.realm < b.realm end
+        return a.key < b.key
+    end)
+    for _, entry in ipairs(old) do
+        if type(guilds[entry.name]) ~= "table" then
+            guilds[entry.name] = guilds[entry.key]
+            guilds[entry.key] = nil
+        end
+    end
+end
+
 -- Check the saved memory (Config.ValidateSettings): every guild's sections
 -- and guildmates, at most MAX_GUILDS guilds, the ones used most recently.
 -- Anything damaged starts afresh, at version 0, and catches up again.
 function GuildLead.Validate(db)
     local list = {}
     if type(db.guilds) == "table" then
+        MoveRealmKeys(db.guilds)
         for key, g in pairs(db.guilds) do
             if type(key) == "string" and key ~= "" and #key <= GuildLead.MAX_KEY and type(g) == "table" then
                 list[#list + 1] = { key = key, g = CheckedGuild(g) }
@@ -231,6 +261,17 @@ function GuildLead.Validate(db)
     local out = {}
     for i = 1, math.min(#list, GuildLead.MAX_GUILDS) do out[list[i].key] = list[i].g end
     db.guilds = out
+end
+
+-- One line for /friendly status: which guild the guild leader controls
+-- found, read as they read it, so a guild they can't find shows (#577).
+function GuildLead.StatusLine()
+    local key = GuildKey()
+    if key then return "guild leader controls: on, for " .. ns.Diag.Safe(key) end
+    if Util.ReadGameValues(IsInGuild) == true then
+        return "guild leader controls: off, the game won't give your guild's name yet"
+    end
+    return "guild leader controls: off, not in a guild (or the game won't say)"
 end
 
 -- The memory of the guild you're in now, made when it's new, or nil out of

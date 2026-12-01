@@ -966,6 +966,10 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         server's clock in epoch seconds, here time() plus
 --                         state.serverSkew. All unconfirmed on Forever: the
 --                         quality issue #523.
+--   The guild's key (#577): the guild leader controls key a guild by
+--                         GetGuildInfo("player")'s name alone, never the
+--                         realm, which live Forever answers as "" (the owner,
+--                         1 Dec 2026). The guild specs set state.realm = "".
 --   Guild rank names (#496 part 3): GuildControlGetNumRanks() is how many
 --                         ranks the guild has, the guild master's included
 --                         (state.guildNumRanks, 5 by default; nil makes it
@@ -977,11 +981,13 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         Blizzard's Forever UI calls both as globals (its
 --                         `forever` branch, 1.60.1.71091); the index base and
 --                         whether they can be secret are unconfirmed: #533.
---   The realm (#508): GetRealmName() answers state.realm, "Forever Realm"
---                         by default, a plain string. The Classic Era API
+--   The realm (#508): GetRealmName() answers state.realm, "" by default,
+--                         as live Forever does (the owner's check, #574,
+--                         docs/forever-facts.md). The Classic Era API
 --                         (warcraft.wiki.gg); Forever's names carry no realm,
---                         and the addon uses it only in the key of the
---                         characters it has seen, so any string will do.
+--                         and neither the characters' records (#574) nor the
+--                         guild key (#577) read it. A spec that wants one sets
+--                         state.realm.
 --   Level-ups (#273): UNIT_LEVEL is assumed to fire for party1..4 with that
 --                         unit token when a member levels up (unit.level is
 --                         what UnitLevel answers). Not yet confirmed in game:
@@ -2384,7 +2390,7 @@ function M.reset()
     M.rosterRequests = 0
     M.settings = { categories = {}, subcategories = {} }
     M.state = {
-        realm = "Forever Realm", -- GetRealmName (#508)
+        realm = "", -- GetRealmName: live Forever's answer (#574)
         inGuild = true, guildRoster = {},
         -- #496: the guild's name, and each member's rank index (0: the guild
         -- master); a member not in guildRanks has M.DEFAULT_GUILD_RANK.

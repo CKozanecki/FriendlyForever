@@ -16,8 +16,10 @@
 -- in (since). After an update that raised Config.WALKTHROUGH_VERSION, a
 -- player who finished or skipped an older version sees only the steps newer
 -- than it, titled "What's new"; a new player, or the replay from Start here,
--- sees every step. Finishing or skipping saves the current version, and
--- never turns the addon on or off.
+-- sees every step of Walkthrough.STEPS. Steps only for players updating
+-- (Walkthrough.UPDATE_STEPS, #574) come in What's new runs alone, after the
+-- others. Finishing or skipping saves the current version, and never turns
+-- the addon on or off.
 --
 -- A character that hasn't seen the step about its own settings (#508,
 -- Profiles.NeedsWelcome) gets it in a What's new run too, in its place in
@@ -355,12 +357,46 @@ Walkthrough.STEPS = {
     },
 }
 
--- The steps added after a version, in order. A version that is no number
--- gives every step.
+-- Steps for players updating only (#574): in What's new runs, after the
+-- steps of Walkthrough.STEPS added since, and never in the walkthrough
+-- itself. Each records its version (since), as those do.
+Walkthrough.UPDATE_STEPS = {
+    {
+        -- Weapon and food buffs save again (#574, the owner's request): only
+        -- for players updating, never in a new install's walkthrough or the
+        -- replay from Start here. What's new is the
+        -- account's, so it shows on the first character logged in after the
+        -- update: the one that kept the settings every character shared
+        -- (Profiles.Adopted). Only shows and offers a button.
+        since = 7,
+        title = "Weapon and food buffs save again",
+        button = {
+            text = "Open the Weapon and food buffs page",
+            onClick = function() ns.Options.OpenPage((select(3, ns.Options.Pages()))) end,
+        },
+        text = function()
+            local kept = ns.Profiles.Adopted() and ("This character kept the buff settings from your last session. "
+                .. "Your other characters went back to their own.\n\n") or ""
+            return "Your weapon and food buff settings now save properly. Before, they could reset when you "
+                .. "logged in or after a loading screen.\n\n" .. kept
+                .. "Check them on the Weapon and food buffs page.\n\n"
+                .. "Skipping this changes nothing."
+        end,
+    },
+}
+
+-- The steps added after a version, in order: a What's new run's, update-only
+-- steps last. A version that is no number gives every step of the
+-- walkthrough (Walkthrough.STEPS).
 function Walkthrough.StepsSince(seen)
     local out = {}
     for _, info in ipairs(Walkthrough.STEPS) do
         if type(seen) ~= "number" or info.since > seen then out[#out + 1] = info end
+    end
+    if type(seen) == "number" then
+        for _, info in ipairs(Walkthrough.UPDATE_STEPS) do
+            if info.since > seen then out[#out + 1] = info end
+        end
     end
     return out
 end
@@ -532,6 +568,9 @@ function Walkthrough.Start(new)
         steps = {}
         for _, info in ipairs(Walkthrough.STEPS) do
             if info.since > from or (welcome and info.character) then steps[#steps + 1] = info end
+        end
+        for _, info in ipairs(Walkthrough.UPDATE_STEPS) do
+            if info.since > from then steps[#steps + 1] = info end
         end
     else
         steps = Walkthrough.STEPS
