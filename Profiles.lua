@@ -64,14 +64,23 @@ Profiles.MAX_KEY = 120 -- a character's key: a realm, ":" and a full name
 
 local Copy = Util.DeepCopy
 
+-- This session's key, once read (#574). The character can't change while
+-- the addon's Lua runs: logging out, or picking another character, loads it
+-- afresh. So a name or realm that reads nil later in the session (a loading
+-- screen, being dead) is still this character, never a reason to drop its
+-- own settings.
+local sessionKey
+
 -- This character's key, "realm:First-Surname", or nil while either part
--- can't be read (a secret reads as nil, never compared or indexed).
+-- can't be read and hasn't been this session (a secret reads as nil, never
+-- compared or indexed).
 local function MyKey()
     local me = Util.UnitFullName("player")
     local realm = Util.ReadGameValues(GetRealmName)
-    if not me or type(realm) ~= "string" or realm == "" then return nil end
+    if not me or type(realm) ~= "string" or realm == "" then return sessionKey end
     local key = realm .. ":" .. me
     if #key > Profiles.MAX_KEY then return nil end
+    sessionKey = key
     return key
 end
 
@@ -593,6 +602,7 @@ function Profiles.OnLogin()
     Check()
     local db = ns.db
     local key = MyKey()
+    ns.Diag.Log("profiles", "login: %s", key and "your name and realm read" or "your name or realm can't be read")
     if not key then
         -- Default, where nothing is anyone's: a shared profile's settings
         -- are saved first, never changed for the others on it.

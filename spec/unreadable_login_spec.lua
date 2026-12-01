@@ -101,6 +101,18 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             assert.are.same({}, wow.errors)
         end)
 
+        it("the debug log says whether the login could read the name and realm", function()
+            local saved = annSaved()
+            saved.debug = true
+            login("Ann", saved, { nameUnread = true })
+            local log = table.concat(ns.db.diagLog, "\n")
+            assert.truthy(log:find("login: your name or realm can't be read", 1, true))
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            log = table.concat(ns.db.diagLog, "\n")
+            assert.truthy(log:find("login: your name and realm read", 1, true))
+        end)
+
         it("come back when the realm stops being a secret too", function()
             login("Ann", annSaved(), { secretRealm = true })
             assert.are.same(OFF, held())
@@ -193,6 +205,76 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             assert.are.equal("Party", ns.Profiles.Active())
             assert.are.same({ true, "sharpening", "none", true, FOOD }, held())
             assert.are.equal(9, ns.db.guildLogin.delay)
+            assert.are.same({}, wow.errors)
+        end)
+    end)
+
+    describe("white: death, release and loading screens (#574, mid-session)", function()
+        -- The name or realm reading nil while you're dead or a ghost, or on a
+        -- loading screen; pessimistically, every loading screen's
+        -- PLAYER_ENTERING_WORLD says login or reload too.
+        local function unreadableNow()
+            wow.state.units.player.nameLoading = true
+            wow.state.secretRealm = true
+        end
+        local function loadingScreen(login, reload)
+            unreadableNow()
+            wow.fire("PLAYER_ENTERING_WORLD", login, reload)
+            wow.fire("ZONE_CHANGED_NEW_AREA")
+        end
+
+        for _, late in ipairs({ false, true }) do
+            it("dying, releasing and coming back changes nothing" .. (late and ", after a late name" or ""), function()
+                login("Ann", annSaved(), { nameUnread = late })
+                if late then
+                    nameLoads()
+                    wow.advance(ns.Profiles.RETRY_SECONDS)
+                end
+                local want = { true, "sharpening", "none", true, FOOD }
+                assert.are.same(want, held())
+                wow.die()
+                unreadableNow()
+                assert.are.same(want, held(), "dead")
+                loadingScreen(false, false) -- released: the spirit healer's loading screen
+                assert.are.same(want, held(), "a ghost")
+                loadingScreen(true, false)
+                assert.are.same(want, held(), "a loading screen that says login")
+                loadingScreen(false, true)
+                assert.are.same(want, held(), "a loading screen that says reload")
+                wow.advance(ns.Profiles.RETRY_SECONDS * 3)
+                wow.resurrect(true)
+                assert.are.same(want, held(), "back to life")
+                nameLoads()
+                wow.fire("UNIT_NAME_UPDATE", "player")
+                assert.are.same(want, held())
+                login("Ann", logout())
+                assert.are.same(want, held(), "and saved at logout")
+                assert.are.same({}, wow.errors)
+            end)
+        end
+
+        it("a setting changed while a ghost, its name unreadable, is kept and saved", function()
+            login("Ann", annSaved())
+            wow.die()
+            loadingScreen(true, true)
+            setOnPage(true, "weightstone", OTHER_FOOD)
+            wow.resurrect(false)
+            local saved = logout() -- the name still unreadable at logout
+            assert.are.same({ true, "weightstone", "none", true, OTHER_FOOD },
+                held(saved.characters[key("Ann")].settings))
+            login("Ann", saved)
+            assert.are.same({ true, "weightstone", "none", true, OTHER_FOOD }, held())
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a shared profile's character stays on it through a loading screen that says login", function()
+            login("Ann", nil)
+            nameLoads()
+            _G.SlashCmdList.FRIENDLYFOREVER("profile new Party")
+            setOnPage(true, "sharpening", FOOD)
+            loadingScreen(true, false)
+            assert.are.equal("Party", ns.Profiles.Active())
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held())
             assert.are.same({}, wow.errors)
         end)
     end)

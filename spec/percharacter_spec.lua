@@ -1,4 +1,4 @@
--- Spec: #508, #519, #544
+-- Spec: #508, #519, #544, #574
 -- Each character's own buff settings (#508, the owner's decisions of 19 Nov
 -- 2026): weapon buffs, buff mode's key, self-buffs, the buff order and who
 -- gets each buff are each character's. A character on a shared profile uses
@@ -718,15 +718,16 @@ describe("Each character's own buff settings (#508)", function()
             assert.is_false(rawequal(rec("Bo").settings, ns.db.characterSeed.settings), "never the same table")
         end)
 
-        it("going back to Default while the name can't be read offers no weapon buffs", function()
+        it("going back to Default while the name can't be read, after it was read this session, gives its own (#574)",
+            function()
             login("Ann", v150())
             ns.db.buffBack.weaponBuffs = true
             ns.db.buffBack.weaponMain = "manaOil"
             slash("profile new Party") -- Default's stored copy holds Ann's weapon buffs
-            wow.state.units.player.nameLoading = true
+            wow.state.units.player.nameLoading = true -- the same character: it can't change mid-session
             slash("profile use Default")
-            assert.are.same({ false, "none", "none" }, weapons())
-            assert.is_false(ns.db.characterLive)
+            assert.are.same({ true, "manaOil", "none" }, weapons(), "Ann's own")
+            assert.are.equal(key("Ann"), ns.db.characterLive)
         end)
 
         it("a deleted profile's characters go back to their own, even if one is made again by that name",
