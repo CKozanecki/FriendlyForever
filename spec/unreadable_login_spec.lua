@@ -1,0 +1,336 @@
+-- Spec: #574
+-- Weapon and food buff settings are lost after logging out (1.7.1, #574).
+-- While a character's name or realm can't be read at login, its own settings
+-- can't be found, and its weapon and food buffs are off (#544). A name that
+-- loads after login must not leave them off for the session, or lose the
+-- ones the player sets meanwhile: the addon looks for the name again, on a
+-- timer, when the game says the name changed, and at logout, and then puts
+-- the character's own settings (or its profile) back, keeping any weapon or
+-- food setting the player changed in between.
+local wow = require("spec.support.wow")
+local random = require("spec.support.random")
+
+local ns
+
+local CHARS = {
+    Ann = { name = "Ann", surname = "Vale" },
+    Bo = { name = "Bo", surname = "Reed" },
+}
+local FOOD = 2680 -- Spiced Wolf Meat, one of FoodBuffs.FOODS
+local OTHER_FOOD = 2681 -- Roasted Boar Meat
+
+-- Log in as one of CHARS with the saved settings db. opts.nameUnread: the
+-- client gives "Unknown" for the name until it loads; opts.secretRealm: the
+-- realm is a secret until it isn't.
+local function login(who, db, opts)
+    local c = CHARS[who]
+    opts = opts or {}
+    ns = wow.boot({ db = db, before = function(state)
+        state.units.player = { name = c.name, surname = c.surname, id = c.name .. "-" .. c.surname,
+            isPlayer = true, level = 60 }
+        if opts.nameUnread then state.units.player.nameLoading = true end
+        if opts.secretRealm then state.secretRealm = true end
+    end })
+    return ns
+end
+
+local function logout()
+    wow.fire("PLAYER_LOGOUT")
+    return _G.FriendlyForeverDB
+end
+
+-- The name and realm load, as the game gives them; no event.
+local function nameLoads()
+    wow.state.units.player.nameLoading = nil
+    wow.state.secretRealm = nil
+end
+
+local function key(who) return "Forever Realm:" .. CHARS[who].name .. "-" .. CHARS[who].surname end
+local function rec(who) return ns.db.characters[key(who)] end
+
+-- The weapon and food settings, live or in a table of them.
+local function held(t)
+    t = t or ns.db.buffBack
+    return { t.weaponBuffs, t.weaponMain, t.weaponOff, t.foodBuffs, t.foodItem }
+end
+local OFF = { false, "none", "none", false, 0 }
+
+-- Set them on the Weapon and food buffs page, as a player does.
+local function setOnPage(on, main, food)
+    local _, _, page = ns.Options.Pages()
+    wow.run(page, "OnShow")
+    local w = ns.Options.widgets.weapon
+    w.enabled:SetChecked(on)
+    wow.run(w.enabled, "OnClick", "LeftButton")
+    for _, row in ipairs(w.main.rows) do
+        if row.value == main then wow.run(row, "OnClick", "LeftButton") end
+    end
+    w.foodEnabled:SetChecked(on)
+    wow.run(w.foodEnabled, "OnClick", "LeftButton")
+    wow.state.items[food] = 1 -- the list shows the foods you carry
+    w.food.SetChoices(ns.Options.FoodChoices())
+    for _, row in ipairs(w.food.rows) do
+        if row.value == food then wow.run(row, "OnClick", "LeftButton") end
+    end
+end
+
+-- Ann's settings as last saved: weapon and food buffs on, set on the page.
+local function annSaved()
+    login("Ann", nil)
+    nameLoads()
+    setOnPage(true, "sharpening", FOOD)
+    assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), "set on the page")
+    return logout()
+end
+
+describe("Weapon and food buffs survive a login whose name loads late (#574)", function()
+    after_each(function() _G.FriendlyForeverDB = nil end)
+
+    describe("white", function()
+        it("come back once the name loads, without a /reload, and are saved at logout", function()
+            login("Ann", annSaved(), { nameUnread = true })
+            assert.are.same(OFF, held(), "off while the name can't be read (#544)")
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), "Ann's own, back")
+            assert.are.equal(key("Ann"), ns.db.characterLive)
+            login("Ann", logout(), { nameUnread = true })
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), "still there the next day")
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("come back when the realm stops being a secret too", function()
+            login("Ann", annSaved(), { secretRealm = true })
+            assert.are.same(OFF, held())
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held())
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("come back at once when the game says the name loaded", function()
+            login("Ann", annSaved(), { nameUnread = true })
+            nameLoads()
+            wow.fire("UNIT_NAME_UPDATE", "player")
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held())
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("keep looking while the name can't be read, one look at a time", function()
+            login("Ann", annSaved(), { nameUnread = true })
+            for _ = 1, 5 do
+                wow.advance(ns.Profiles.RETRY_SECONDS)
+                assert.are.same(OFF, held())
+                assert.are.equal(1, #wow.timers, "one look scheduled, never a pile of them")
+            end
+            wow.fire("UNIT_NAME_UPDATE", "player") -- the name hasn't loaded: nothing changes, no second look
+            assert.are.equal(1, #wow.timers)
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held())
+            assert.are.equal(0, #wow.timers, "no more looks once it is found")
+            local runs = 0
+            local onLogin = ns.Profiles.OnLogin
+            ns.Profiles.OnLogin = function(...) runs = runs + 1 return onLogin(...) end
+            wow.fire("UNIT_NAME_UPDATE", "player")
+            logout()
+            assert.are.equal(0, runs, "found once: the login isn't run again")
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a weapon or food setting changed before the name loads is kept, as the character's own", function()
+            login("Ann", annSaved(), { nameUnread = true })
+            _G.SlashCmdList.FRIENDLYFOREVER("buffmode on")
+            local _, _, page = ns.Options.Pages()
+            wow.run(page, "OnShow") -- the page open as the name loads
+            local w = ns.Options.widgets.weapon
+            assert.is_false(w.foodEnabled:GetChecked())
+            wow.state.items[FOOD] = 1
+            wow.state.items[OTHER_FOOD] = 1
+            w.food.SetChoices(ns.Options.FoodChoices())
+            for _, row in ipairs(w.food.rows) do
+                if row.value == OTHER_FOOD then wow.run(row, "OnClick", "LeftButton") end
+            end
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.same({ true, "sharpening", "none", true, OTHER_FOOD }, held(),
+                "Ann's own, with the food she picked meanwhile")
+            assert.is_true(w.foodEnabled:GetChecked(), "the open page shows them")
+            assert.are.equal(ns.FoodBuffs.Name(OTHER_FOOD), w.food:GetText())
+            local button = ns.BuffButton.Frame()
+            assert.are.equal("/use item:" .. OTHER_FOOD,
+                button:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText), "and the button offers it")
+            assert.are.same({ true, "sharpening", "none", true, OTHER_FOOD }, held(rec("Ann").settings))
+            login("Ann", logout())
+            assert.are.same({ true, "sharpening", "none", true, OTHER_FOOD }, held())
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a name that loads only by logout: what was set meanwhile is saved as the character's own", function()
+            login("Ann", annSaved(), { nameUnread = true })
+            ns.Profiles.RETRY_SECONDS = 1e9 -- no timed look comes before logout
+            setOnPage(true, "weightstone", FOOD)
+            nameLoads()
+            local saved = logout()
+            assert.are.same({ true, "weightstone", "none", true, FOOD }, held(saved.characters[key("Ann")].settings))
+            login("Ann", saved)
+            assert.are.same({ true, "weightstone", "none", true, FOOD }, held())
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a character on a shared profile goes back to it once the name loads", function()
+            login("Ann", nil)
+            nameLoads()
+            _G.SlashCmdList.FRIENDLYFOREVER("profile new Party")
+            setOnPage(true, "sharpening", FOOD)
+            ns.db.guildLogin.delay = 9
+            login("Ann", logout(), { nameUnread = true })
+            assert.are.equal("Default", ns.Profiles.Active(), "Default while the name can't be read")
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.equal("Party", ns.Profiles.Active())
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held())
+            assert.are.equal(9, ns.db.guildLogin.delay)
+            assert.are.same({}, wow.errors)
+        end)
+    end)
+
+    describe("black", function()
+        it("a name that never loads changes no character's saved settings", function()
+            local saved = annSaved()
+            login("Ann", saved, { nameUnread = true })
+            wow.advance(ns.Profiles.RETRY_SECONDS * 3)
+            saved = logout()
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(saved.characters[key("Ann")].settings))
+            login("Ann", saved)
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), "back at the next readable login")
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("another character whose name loads late gets its own, never the last character's", function()
+            local saved = annSaved()
+            login("Bo", saved, { nameUnread = true })
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.same(OFF, held(), "Bo is new: his start unset")
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(rec("Ann").settings), "Ann's are hers")
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a profile the player picks before the name loads stands", function()
+            login("Ann", nil)
+            nameLoads()
+            _G.SlashCmdList.FRIENDLYFOREVER("profile new Party")
+            _G.SlashCmdList.FRIENDLYFOREVER("profile use Default")
+            login("Ann", logout(), { nameUnread = true })
+            _G.SlashCmdList.FRIENDLYFOREVER("profile use Party")
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            wow.fire("UNIT_NAME_UPDATE", "player")
+            assert.are.equal("Party", ns.Profiles.Active())
+            _G.SlashCmdList.FRIENDLYFOREVER("profile new Raid")
+            assert.are.equal("Raid", ns.Profiles.Active(), "a new profile stands too")
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.equal("Raid", ns.Profiles.Active())
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a new profile made before the name loads stands, with the settings it was made with", function()
+            login("Ann", annSaved(), { nameUnread = true })
+            _G.SlashCmdList.FRIENDLYFOREVER("profile new Raid")
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            wow.fire("UNIT_NAME_UPDATE", "player")
+            assert.are.equal("Raid", ns.Profiles.Active())
+            assert.are.same(OFF, held(), "the settings Raid was made with")
+            assert.are.equal(0, #wow.timers, "no look left once the player chose")
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a damaged weapon or food value set meanwhile gets its default, never kept as it is", function()
+            login("Ann", annSaved(), { nameUnread = true })
+            ns.db.buffBack.foodItem = "junk"
+            ns.db.buffBack.weaponMain = {}
+            nameLoads()
+            ns.Config.Repair() -- the file was just checked: the next whole-file check waits a second
+            ns.db.buffBack.foodItem = "junk"
+            ns.db.buffBack.weaponMain = {}
+            wow.fire("UNIT_NAME_UPDATE", "player")
+            assert.are.same({ true, "none", "none", true, 0 }, held())
+            assert.are.same({ true, "none", "none", true, 0 }, held(rec("Ann").settings))
+            assert.are.same({}, wow.errors)
+        end)
+    end)
+
+    describe("red", function()
+        -- Random days of logins, names that load late or never, settings set
+        -- on the page, profile switches and reloads. The model keeps what each
+        -- character last set, and what the shared profile holds, by itself.
+        local KINDS = { "none", "sharpening", "weightstone" }
+        for _, seed in ipairs({ 1, 7, 52, 574, 2026, 31337 }) do
+            it("seed " .. seed .. ": a character's weapon and food buffs are what it last set, nothing errors", function()
+                random.seed(seed)
+                local own = { Ann = OFF, Bo = OFF } -- what each character last set, on its own settings
+                local shared = { Ann = false, Bo = false } -- on the Party profile
+                local party = nil -- Party's, once made
+                -- Both characters seen once on Default, readable, before the days begin.
+                login("Ann", nil)
+                nameLoads()
+                login("Bo", logout())
+                local db, who, readable = logout(), nil, false
+                local function expected()
+                    if shared[who] then return party end
+                    return own[who]
+                end
+                local function check(why)
+                    if readable then assert.are.same(expected(), held(), why) else assert.are.same(OFF, held(), why) end
+                end
+                for step = 1, 40 do
+                    local why = "seed " .. seed .. " step " .. step
+                    local roll = random.random(10)
+                    if not who or roll <= 3 then
+                        if who then db = logout() end
+                        who = random.random(2) == 1 and "Ann" or "Bo"
+                        local late = random.random(2) == 1
+                        login(who, db, { nameUnread = late })
+                        readable = not late
+                        check(why .. " login")
+                    elseif roll <= 5 and not readable then
+                        nameLoads()
+                        if random.random(2) == 1 then wow.fire("UNIT_NAME_UPDATE", "player")
+                        else wow.advance(ns.Profiles.RETRY_SECONDS) end
+                        readable = true
+                        check(why .. " name loads")
+                    elseif roll <= 8 and readable then
+                        local on = random.random(2) == 1
+                        local main = KINDS[random.random(#KINDS)]
+                        local food = random.random(2) == 1 and FOOD or OTHER_FOOD
+                        setOnPage(on, main, food)
+                        local now = { on, main, "none", on, food }
+                        if shared[who] then party = now else own[who] = now end
+                        check(why .. " set")
+                    elseif roll == 9 and readable then
+                        if shared[who] then
+                            _G.SlashCmdList.FRIENDLYFOREVER("profile use Default")
+                            shared[who] = false
+                        elseif party then
+                            _G.SlashCmdList.FRIENDLYFOREVER("profile use Party")
+                            shared[who] = true
+                        else
+                            _G.SlashCmdList.FRIENDLYFOREVER("profile new Party")
+                            party = own[who]
+                            shared[who] = true
+                        end
+                        check(why .. " profile")
+                    else
+                        wow.advance(ns.Profiles.RETRY_SECONDS)
+                        check(why .. " time passes")
+                    end
+                    assert.are.same({}, wow.errors, why)
+                end
+            end)
+        end
+    end)
+end)

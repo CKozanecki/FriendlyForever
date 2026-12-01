@@ -415,21 +415,54 @@ local function LoadOwn(key)
     ns.BuffButton.Refresh() -- buff mode lends this character's key
 end
 
+-- The weapon and food buff fields, which a character whose key can't be read
+-- has off (Unreadable).
+local function HeldFields()
+    local out = {}
+    for _, fields in ipairs({ ns.Config.WEAPON_FIELDS, ns.FoodBuffs.FIELDS }) do
+        for _, field in ipairs(fields) do out[#out + 1] = field end
+    end
+    return out
+end
+
+-- While the key can't be read (#574): the weapon and food values Unreadable
+-- put in place, to tell the player's own changes from them once it can be,
+-- or nil when it can. A plain Lua value: a /reload starts afresh.
+local unread
+-- Whether a look for the key is scheduled.
+local retryScheduled = false
+Profiles.RETRY_SECONDS = 2
+
+local Retry -- below
+
+-- One look for the key, RETRY_SECONDS from now, unless one is already due.
+local function Schedule()
+    if retryScheduled then return end
+    retryScheduled = true
+    C_Timer.After(Profiles.RETRY_SECONDS, ns.Diag.Wrap(function()
+        retryScheduled = false
+        Retry()
+    end))
+end
+
 -- While this character's key can't be read, its own settings can't be found:
 -- the live ones are kept as nobody's, and its weapon and food buffs are off
--- (#544), so no other character's are offered.
+-- (#544), so no other character's are offered. The key is looked for again
+-- every RETRY_SECONDS, when the game says the name changed, and at logout
+-- (#574): until then nothing is saved as this character's, so a name that
+-- loads late must not leave its own weapon and food buffs off all session.
 local function Unreadable()
     StashOwn()
     ns.db.characterLive = false
     local section = ns.Config.Section("buffBack")
-    for _, fields in ipairs({ ns.Config.WEAPON_FIELDS, ns.FoodBuffs.FIELDS }) do
-        for _, field in ipairs(fields) do
-            section[field] = Util.DeepCopy(ns.Config.DEFAULTS.buffBack[field])
-        end
+    unread = {}
+    for _, field in ipairs(HeldFields()) do
+        section[field] = Util.DeepCopy(ns.Config.DEFAULTS.buffBack[field])
+        unread[field] = section[field] -- a boolean, a string or a number: compared as it is
     end
-    ns.Diag.Log("profiles", "your name or realm can't be read yet; weapon and food buffs are off until you log "
-        .. "in or /reload with it readable")
+    ns.Diag.Log("profiles", "your name or realm can't be read yet; weapon and food buffs are off until it can be")
     ns.BuffButton.Refresh()
+    Schedule()
 end
 
 -- Keep the active profile's stored copy current, and the character's own
@@ -458,6 +491,7 @@ function Profiles.New(input)
     -- The active profile is stored too, the first time.
     local after = Count() + 1 + (ns.db.profiles[ns.db.activeProfile] and 0 or 1)
     if after > Profiles.MAX then return nil, "you have the most profiles allowed (" .. Profiles.MAX .. ")" end
+    unread = nil -- the player's own choice, made while the key couldn't be read, stands (#574)
     StashOwn()
     ns.db.profiles[ns.db.activeProfile] = Profiles.Snapshot(ns.db)
     ns.db.profiles[name] = Profiles.Snapshot(ns.db)
@@ -481,6 +515,7 @@ function Profiles.Use(input)
     end
     local target = ns.db.profiles[name]
     if not target and name ~= Profiles.DEFAULT then return nil, "there's no profile called " .. name end
+    unread = nil -- a choice stands; back on Default, Unreadable looks again (#574)
     Profiles.SaveActive()
     ns.db.characterLive = false -- the live settings are about to be the target's
     if target then Apply(target) end
@@ -593,6 +628,36 @@ function Profiles.OnLogin()
         LoadOwn(key)
     end
 end
+
+-- Once the key can be read after a login that couldn't read it (#574): the
+-- login is finished as Profiles.OnLogin does it, so this character's own
+-- settings, or its profile, come back. A weapon or food setting the player
+-- changed meanwhile is theirs, and is kept over what comes back. Called by
+-- the timer Unreadable starts, on UNIT_NAME_UPDATE for you and at logout
+-- (Core.lua); does nothing unless a look is due.
+Retry = function()
+    if not unread then return end
+    if not MyKey() then
+        Schedule()
+        return
+    end
+    local section = ns.Config.Section("buffBack")
+    local changed = {}
+    for _, field in ipairs(HeldFields()) do
+        if section[field] ~= unread[field] then changed[field] = section[field] end
+    end
+    unread = nil
+    ns.Diag.Log("profiles", "your name and realm can be read now")
+    Profiles.OnLogin()
+    section = ns.Config.Section("buffBack")
+    for field, value in pairs(changed) do section[field] = value end
+    -- Checked as the saved file is, then kept as the character's own when they are.
+    ns.Config.CheckedSection("buffBack")
+    StashOwn()
+    ns.Options.Refresh()
+    ns.BuffButton.Refresh()
+end
+Profiles.Retry = function() return Retry() end
 
 -- The shared profile in use, or nil on Default, where each character uses
 -- its own settings.
