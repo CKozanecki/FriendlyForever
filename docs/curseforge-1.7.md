@@ -10,7 +10,7 @@ Friendly Forever makes you the friendliest adventurer in WoW Forever: it greets,
 
 - **Start here:** the first options page shows what the addon does, your main settings and keys, and a link to every other page.
 - **A short walkthrough:** on a new install, a step-by-step tour of buff order, buff mode's key and triggers, and your thanks and welcome lines. Finish or skip it to switch the addon on, and replay it any time from Start here. After an update, What's new shows only the new steps.
-- **Find any setting:** `/friendly find <word>` (for example `/friendly find snooze`) says which page each matching setting is on.
+- **Find any setting:** the **Find a setting** box at the top of the main options page lists the settings matching what you type, each with its page; click one to open it. `/friendly find <word>` (for example `/friendly find snooze`) says the same in chat.
 
 ## Greetings and thanks
 
