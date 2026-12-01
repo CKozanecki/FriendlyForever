@@ -733,6 +733,8 @@ function BuffsTab.Fill()
     if pending then
         w.choice.text:ClearAllPoints()
         w.choice.text:SetPoint("TOPLEFT", w.placeHelp, "BOTTOMLEFT", 0, -10)
+        -- ClearAllPoints took its right edge too: put it back, or it never wraps (#567).
+        w.choice.text:SetPoint("RIGHT", area, "RIGHT", -24, 0)
         last = w.choice.newNote
     end
     local rules
