@@ -2147,9 +2147,42 @@ test("the Buffs tab's choice, as it's offered, keeps every line inside the conte
         end
         report(("LAYOUT %s: %d choice lines shown"):format(name, lines))
         check(lines == 3, ("%s: %d of the choice's 3 text lines are shown"):format(name, lines))
+        -- Down the column, each shown part starts at or below the one above's
+        -- bottom: the notes can't be drawn over what hangs below them.
+        local function Find(match)
+            for _, region in ipairs({ content:GetRegions() }) do
+                local text = region.GetText and region:GetText() or ""
+                if region:IsShown() and text:find(match, 1, true) then return region end
+            end
+            for _, child in ipairs({ content:GetChildren() }) do
+                local text = child.GetText and child:GetText() or ""
+                if child:IsShown() and text:find(match, 1, true) then return child end
+            end
+        end
+        local column = {
+            { "Party: buff mode", "place help" }, { "buff rules haven't moved", "choice text" },
+            { "Keep my settings", "Keep button" }, { "copies your rules to Party", "Keep note" },
+            { "Use the new defaults", "New-defaults button" }, { "recommended if you never", "New-defaults note" },
+            { "Who gets it:", "who-gets heading" },
+        }
         CheckAll({
             function() TabTextInside(content, name) end,
             function() PushedDownInside(content, name) end,
+            function()
+                local previous, previousBottom
+                for _, part in ipairs(column) do
+                    local found = Find(part[1])
+                    check(found ~= nil, name .. ": the " .. part[2] .. " isn't shown")
+                    local top, bottom = Edges(found, "GetTop", "GetBottom")
+                    check(top and bottom, name .. ": the " .. part[2] .. "'s edges can't be read here")
+                    local line = ("LAYOUT %s, %s: %.0f..%.0f up%s"):format(name, part[2], bottom, top,
+                        previous and (", below the " .. previous .. " (bottom " .. ("%.0f"):format(previousBottom) .. ")")
+                            or "")
+                    report(line)
+                    check(not previousBottom or top <= previousBottom + 1, line .. ": overlaps the line above")
+                    previous, previousBottom = part[2], bottom
+                end
+            end,
         })
     end)
     for k in pairs(saved) do saved[k] = nil end
