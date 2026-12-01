@@ -1131,7 +1131,7 @@ function Pages.FillGuild(view)
     -- The guild's settings and who has the addon, as the saved file keeps them.
     local db = FriendlyForeverDB
     db.guilds = type(db.guilds) == "table" and db.guilds or {}
-    local key = GetRealmName() .. ":" .. Pages.GUILD_NAME
+    local key = Pages.GUILD_NAME -- the guild's name alone (#577)
     local saved = db.guilds[key]
     -- The sections' versions are fixed whole numbers: the addon drops a
     -- section whose version isn't one (#536's testing review: versions

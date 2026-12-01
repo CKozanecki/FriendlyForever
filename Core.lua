@@ -294,6 +294,7 @@ local function StatusLines()
     add(string.format("guild: %s, %d members known, %d roster updates",
         inGuild == true and "yes" or inGuild == false and "no" or "can't tell",
         ns.Greeter.MemberCount(), c("rosterUpdates")))
+    add(ns.GuildLead.StatusLine())
     local shown = ns.Nameplates.FriendlyShown()
     add("friendly player nameplates: " .. (shown == nil and "not available"
         or shown and ns.Colours.Text("good", "on") .. " (casters can be named)"

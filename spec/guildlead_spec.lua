@@ -1,4 +1,4 @@
--- Spec: #496
+-- Spec: #496, #577
 -- Guild leader controls, part 1: the shared memory (each guild's leader
 -- ranks, caps and vetoes, versioned in the saved settings), the guild
 -- check-ins, and the rule that only a sender the roster shows as a leader
@@ -7,7 +7,7 @@ local wow = require("spec.support.wow")
 local random = require("spec.support.random")
 
 local PREFIX = "FriendlyFvr"
-local KEY = "Forever Realm:Friends Forever"
+local KEY = "Friends Forever"
 local ME = "Me"
 local GM, OFFICER, MEMBER, RECRUIT, STRANGER = "Gina-Moss", "Otto-Bell", "Mia-Tern", "Rex-Dunn", "Sly-Fox"
 local RANKS = { [GM] = 0, [OFFICER] = 1, [MEMBER] = 4, [RECRUIT] = 4 }
@@ -47,6 +47,7 @@ local function Solo(opts)
     opts = opts or {}
     local ns = wow.boot({ guildSync = true, db = opts.db, before = function(state)
         state.guildRoster = ROSTER
+        state.realm = "" -- as live Forever answers (#577)
         ranksOf(state)
         if opts.before then opts.before(state) end
     end })
@@ -66,6 +67,7 @@ local function Client(full, db)
     local c = wow.newClient({ name = p.name, surname = p.surname, guildSync = true, db = db,
         before = function(state)
             state.guildRoster = ROSTER
+            state.realm = "" -- as live Forever answers (#577)
             ranksOf(state)
         end })
     c.ns.GuildLead.random = function() return 0 end
@@ -327,12 +329,12 @@ describe("Guild leader controls: the shared memory (#496)", function()
             assert.is_false(ns.GuildLead.IsLeader(OFFICER))
         end)
 
+        -- The realm is never read, so it isn't here (#577: spec/guildkey_spec.lua).
         it("no guild, or one the game won't name: nothing is kept, sent or taken, and nothing breaks", function()
             for _, setup in ipairs({
                 function(s) s.inGuild = false end,
                 function(s) s.guildName = nil end,
                 function(s) s.guildNameSecret = true end,
-                function(s) s.secretRealm = true end,
             }) do
                 local ns = Solo({ before = setup })
                 receive(part("caps", GM, 1800000000, "g1"), GM)
@@ -385,11 +387,11 @@ describe("Guild leader controls: the shared memory (#496)", function()
                         [RECRUIT] = { version = "x", seen = 5 }, [GM] = { version = "?", seen = 0 / 0 } },
                     used = 20,
                 },
-                ["Forever Realm:Old"] = { used = "yesterday", caps = good },
-                ["Forever Realm:Junk"] = "not a table",
+                ["Old"] = { used = "yesterday", caps = good },
+                ["Junk"] = "not a table",
                 [5] = { caps = good },
             }
-            for i = 1, 12 do guilds["Forever Realm:G" .. i] = { used = i } end
+            for i = 1, 12 do guilds["G" .. i] = { used = i } end
             local ns = Solo({ db = { enabled = true, guilds = guilds } })
             local g = _G.FriendlyForeverDB.guilds[KEY]
             assert.are.same({ version = 0, items = {} }, g.ranks)
@@ -801,7 +803,7 @@ describe("Guild leader controls: the shared memory (#496)", function()
         it("in a guild the game won't confirm, or with a name too long for a key, nothing applies", function()
             for _, setup in ipairs({
                 function(s) s.inGuild = wow.secret(true) end,
-                function(s) s.guildName = string.rep("x", 120) end,
+                function(s) s.guildName = string.rep("x", 121) end,
                 function(s) s.guildName = "" end,
             }) do
                 local ns = Solo({ before = setup })
@@ -851,7 +853,7 @@ describe("Guild leader controls: the shared memory (#496)", function()
                 mates = { [MEMBER] = { version = "1.6.0", seen = 1.5 }, [RECRUIT] = { version = "1.6.0", seen = -1 },
                     ["Not A Name!"] = { version = "1.6.0", seen = 9 }, ["Ann Vale"] = { version = "1.6.0", seen = 9 },
                     [GM] = "x", [OFFICER] = { version = "1.6.0", seen = 4 } } } }
-            for _, bad in ipairs({ -1, 2.5, 1e13 }) do guilds["Forever Realm:V" .. bad] = { caps = { version = bad, items = {} } } end
+            for _, bad in ipairs({ -1, 2.5, 1e13 }) do guilds["V" .. bad] = { caps = { version = bad, items = {} } } end
             guilds[""] = { used = 99 }
             guilds[string.rep("k", 121)] = { used = 99 }
             Solo({ db = { enabled = true, guilds = guilds } })
@@ -860,7 +862,7 @@ describe("Guild leader controls: the shared memory (#496)", function()
             assert.are.same({ version = 0, items = {} }, g.vetoes)
             assert.are.same({ [OFFICER] = { version = "1.6.0", seen = 4 } }, g.mates)
             for _, bad in ipairs({ -1, 2.5, 1e13 }) do
-                assert.are.equal(0, _G.FriendlyForeverDB.guilds["Forever Realm:V" .. bad].caps.version)
+                assert.are.equal(0, _G.FriendlyForeverDB.guilds["V" .. bad].caps.version)
             end
             assert.is_nil(_G.FriendlyForeverDB.guilds[""])
             assert.is_nil(_G.FriendlyForeverDB.guilds[string.rep("k", 121)])
@@ -874,7 +876,7 @@ describe("Guild leader controls: the shared memory (#496)", function()
                 mates[name] = { version = "1.6.0", seen = 1000 + i }
             end
             local guilds = { [KEY] = { used = 50, mates = mates } }
-            for i = 1, 9 do guilds["Forever Realm:G" .. i] = { used = i } end
+            for i = 1, 9 do guilds["G" .. i] = { used = i } end
             local ns = Solo({ db = { enabled = true, guilds = guilds } })
             local kept = _G.FriendlyForeverDB.guilds[KEY].mates
             local n = 0
@@ -886,8 +888,8 @@ describe("Guild leader controls: the shared memory (#496)", function()
             wow.state.guildName = "New Guild"
             wow.fire("GUILD_ROSTER_UPDATE")
             assert.is_not_nil(ns.GuildLead.Memory())
-            assert.is_nil(_G.FriendlyForeverDB.guilds["Forever Realm:G1"])
-            assert.is_not_nil(_G.FriendlyForeverDB.guilds["Forever Realm:G2"])
+            assert.is_nil(_G.FriendlyForeverDB.guilds["G1"])
+            assert.is_not_nil(_G.FriendlyForeverDB.guilds["G2"])
             assert.is_not_nil(_G.FriendlyForeverDB.guilds[KEY])
             -- A new check-in past MAX_MATES makes room the same way.
             wow.state.guildName = "Friends Forever"
@@ -1068,7 +1070,7 @@ describe("Guild leader controls: the shared memory (#496)", function()
 
         it("a send waiting when the guild changes, or the leader is demoted, goes nowhere", function()
             local ns = Solo({ before = function(s) s.guildRanks[ME] = 0 end, db = { enabled = true,
-                guilds = { ["Forever Realm:Night Watch"] = { caps = { version = 5, items = { "g9" } } } } } })
+                guilds = { ["Night Watch"] = { caps = { version = 5, items = { "g9" } } } } } })
             wow.advance(100)
             ns.GuildLead.Set("caps", { "g2" })
             wow.advance(5)
