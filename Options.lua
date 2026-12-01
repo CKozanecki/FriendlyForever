@@ -1146,6 +1146,13 @@ function Options.OpenSetting(entry)
     end
     if not panel:IsShown() then Options.Open() end
     if target.tab then Options.SelectType(target.tab) end
+    if target.message then
+        local info = Config.TYPE_INFO[currentType]
+        local onMessageTab = info and not info.favours
+        if not onMessageTab and not (target.favours and currentType == Options.FAVOURS_TAB) then
+            Options.SelectType(Config.TYPES[1])
+        end
+    end
 end
 
 -- Empties the box and its results.
@@ -1204,7 +1211,7 @@ function Options.CreateFind(content, title)
     widgets.find = f
     local label = Label(content, Options.FIND_LABEL, "GameFontNormal")
     label:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -12)
-    -- One letter past the limit is typed, so the box can say it's too long.
+    -- A few letters past the limit are typed, so the box can say it's too long.
     f.box = TextBox(content, 200, ns.OptionsIndex.MAX_QUERY + 20)
     f.box:SetPoint("LEFT", label, "RIGHT", 10, 0)
     f.box:SetScript("OnTextChanged", function() Options.ShowFind() end)

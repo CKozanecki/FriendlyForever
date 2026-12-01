@@ -34,13 +34,13 @@ local GUILD = "the Guild page" -- #496
 
 -- Where a click on a result goes (#557), by the page text above. page: one of
 -- Options' pages ("start", "general", "ledger", "weapon", "guild"); tab: a tab
--- of the main page (a message type, "favours" or "buffs"); neither: the main
--- page as it is. Opens it and nothing more: no scrolling to the setting. A
+-- of the main page (a message type, "favours" or "buffs"); message: a message tab (favours: or the Favours tab too);
+-- none of these: the main page as it is. Opens it and nothing more: no scrolling to the setting. A
 -- spec checks every entry's page has one.
 OptionsIndex.TARGETS = {
     [MAIN] = {},
-    [EVERY_TAB] = {},
-    [LINES] = {},
+    [EVERY_TAB] = { message = true }, -- stays on a message tab, else opens the first
+    [LINES] = { message = true, favours = true }, -- the same, or the Favours tab
     ["the Guild Login tab"] = { tab = "guildLogin" },
     [FAVOURS] = { tab = "favours" },
     [BUFFS] = { tab = "buffs" },
