@@ -49,6 +49,10 @@ end
 -- The lines that called the client's own blocked-action chat line, which
 -- fires no event (pages.lua's hook, #160).
 local blockedMessage = type(FriendlyForeverUIPages) == "table" and FriendlyForeverUIPages.blockedMessage or {}
+-- The errors the client's script time limits raised, by kind (pages.lua,
+-- #561). Empty in spec/'s stand-in.
+local scriptLimits = type(FriendlyForeverUIPages) == "table" and FriendlyForeverUIPages.scriptLimits
+    or { order = {}, count = {} }
 
 -- Fails the test with message, unlike assertTrue, which drops its message.
 local function check(ok, message)
@@ -226,6 +230,13 @@ test("reports what the simulator does by itself (docs/ui-simulator.md)", functio
         local lines, height = text:GetNumLines(), text:GetStringHeight()
         holder:Hide()
         return ("%s lines, %.1f high, %.1f a line"):format(tostring(lines), height, height / math.max(lines or 1, 1))
+    end)
+    -- The time bucket insecure addon code runs under (#561, since f244c42).
+    fact("the script time bucket", function()
+        local function cvar(name) return tostring(GetCVar and GetCVar(name)) end
+        return ("on %s, restricted %s ms a second, burst %s ms"):format(
+            cvar("luaScriptBucketThrottleEnabled"), cvar("luaScriptBucketThrottleMaxMsPerSecondRestricted"),
+            cvar("luaScriptBucketThrottleMaxMsBurstRestricted"))
     end)
     fact("C_VoiceChat.GetAvailableOutputDevices exists", function()
         return C_VoiceChat ~= nil and C_VoiceChat.GetAvailableOutputDevices ~= nil
@@ -1293,6 +1304,10 @@ local function Settle(content)
         -- which were laid out the same way just before.
         Edges(region, "GetTop", "GetBottom")
     end
+    -- Text heights first, so the places below follow them (pages.lua's
+    -- Remeasure, #561). Not in spec/'s stand-in, whose heights are set.
+    local Pages = FriendlyForeverUIPages
+    if type(Pages) == "table" and Pages.Remeasure then Pages.Remeasure(content) end
     for _ = 1, 2 do
         for _, region in ipairs({ content:GetRegions() }) do Again(region) end
         for _, child in ipairs({ content:GetChildren() }) do Again(child) end
@@ -2617,6 +2632,12 @@ test("reports the actions the client blocked while the scenarios ran", function(
     end
     for i, line in ipairs(blockedMessage) do
         report(("FACT sim the blocked-action chat line, caller %d: %s"):format(i, line))
+    end
+    -- The client's script time limits (#561): any here stopped a handler
+    -- part way, so a page it built may be missing rows.
+    if #scriptLimits.order == 0 then report("FACT sim script time limits hit: none") end
+    for _, kind in ipairs(scriptLimits.order) do
+        report(("FACT sim script time limit hit: %s (%d time(s))"):format(kind, scriptLimits.count[kind]))
     end
     assertTrue(true)
 end)

@@ -70,6 +70,32 @@ if type(_G.DisplayInterfaceActionBlockedMessage) == "function" then
     end
 end
 
+-- Every Lua error the client's script time limits raise while this file is
+-- loaded, counted by kind (#561). Since wow-ui-sim f244c42 an addon's
+-- handler that runs past its wall-clock limit stops with "script ran too
+-- long", and insecure addon code past its time bucket with "insecure
+-- scripts exceeded execution limit for addon <name>"; either can leave a
+-- page half built. The client's own error handler still gets every error:
+-- this only counts the two kinds on the way, and the scenarios' last test
+-- lists them.
+Pages.scriptLimits = { order = {}, count = {} }
+if type(geterrorhandler) == "function" and type(seterrorhandler) == "function" then
+    pcall(function()
+        local original = geterrorhandler()
+        seterrorhandler(function(err, ...)
+            local text = tostring(err)
+            local kind = text:find("script ran too long", 1, true) and "script ran too long"
+                or text:match("insecure scripts exceeded execution limit for addon [%w_]+")
+            if kind then
+                local limits = Pages.scriptLimits
+                if not limits.count[kind] then limits.order[#limits.order + 1] = kind end
+                limits.count[kind] = (limits.count[kind] or 0) + 1
+            end
+            if type(original) == "function" then return original(err, ...) end
+        end)
+    end)
+end
+
 -- The frames' names (Options.GENERAL_PAGE, Options.LEDGER_PAGE,
 -- Options.WEAPON_PAGE, Options.START_PAGE, Window.NAME and Walkthrough.NAME).
 Pages.GENERAL = "FriendlyForeverGeneralPage"
@@ -188,6 +214,28 @@ function Pages.Fill()
     end
 end
 
+-- Measures again each text line of frame whose height comes from its text,
+-- then sizes a scrolling page's content to its rows, as the addon does each
+-- time its scroll frame shows (#482). At wow-ui-sim f244c42 a line pinned on
+-- both sides wraps at the span between its anchors, but its height is
+-- measured only when its text is set: a line given its text before its
+-- anchors (Options.lua's Note and the like) keeps one line's height while
+-- it draws two or more, so what hangs below it and the content's height
+-- read short. The game's height follows the wrapped text (#561,
+-- docs/ui-simulator.md). Setting the same text again measures it at its
+-- anchors; a line given a height keeps it. Nothing when the client can't.
+function Pages.Remeasure(frame)
+    if type(frame) ~= "table" or not frame.GetRegions then return end
+    for _, region in ipairs({ frame:GetRegions() }) do
+        local text = region:GetObjectType() == "FontString" and region:GetText()
+        if type(text) == "string" and text ~= "" then pcall(region.SetText, region, text) end
+    end
+    local scroll = frame.GetParent and frame:GetParent()
+    local onShow = scroll and scroll.GetObjectType and scroll:GetObjectType() == "ScrollFrame"
+        and scroll:GetScript("OnShow")
+    if onShow then onShow(scroll) end
+end
+
 -- Opens one of the options pages ("general", "ledger", "weapon" or "start") as
 -- clicking it in the AddOns options would. Returns the page.
 local PAGE_FRAMES = { general = Pages.GENERAL, ledger = Pages.LEDGER, weapon = Pages.WEAPON, start = Pages.START,
@@ -201,6 +249,7 @@ function Pages.Open(which)
     if page:IsShown() then page:Hide() end
     Settings.OpenToCategory(page.category:GetID())
     if not page:IsShown() then page:Show() end
+    Pages.Remeasure(page.content)
     return page
 end
 
@@ -274,6 +323,7 @@ function Pages.OpenTab(name)
     end
     -- The selected tab's button is disabled, and a click on it does nothing.
     if button:IsEnabled() then button:Click() end
+    Pages.Remeasure(button:GetParent())
     return button:GetParent(), tab
 end
 
@@ -652,6 +702,8 @@ local function Settle(content)
         for _, p in ipairs(points) do region:SetPoint(unpack(p, 1, 5)) end
         if region.GetTop then region:GetTop() end
     end
+    -- Heights first, so the places below follow them (Pages.Remeasure).
+    Pages.Remeasure(content)
     for _ = 1, 2 do
         for _, region in ipairs({ content:GetRegions() }) do Again(region) end
         for _, child in ipairs({ content:GetChildren() }) do Again(child) end
