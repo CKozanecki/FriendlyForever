@@ -739,8 +739,8 @@ jobs:
           shown() { tr '\r' '\n' | sed -e "s/^/${1:-| }/" -e 's/##\[/##(/g'; }
           report="$RUNNER_TEMP/report"
           {
-            # The simulator logs each A_Print line twice (as it runs, and in its
-            # console at the end), so repeats are dropped.
+            # run-tests logs each A_Print line twice (as it runs, and in its console at the
+            # end), so its repeats are dropped; the sized passes print each line once (below).
             # A session reads the whole job log with `gh api .../actions/jobs/<id>/logs` (#569),
             # but not the ui-sim-report artifact or the summary, whose hosts its proxy refuses. So
             # the log holds the main pass's count and results (a failed check prints its line,
@@ -755,8 +755,8 @@ jobs:
             # A sized pass's LAYOUT lines (#569), each scenario's after the START line that names
             # it, so a reader finds a pull request's new scenario by its name. A line is dropped
             # only when it repeats within its own scenario, so a line two scenarios share shows
-            # under both: a sized pass doesn't print its lines twice (3,977 lines in all for
-            # 3,276 LAYOUT lines on #570's run, against 7,642 for run-tests). Whole lines, up to 1,000,000 bytes a size (a
+            # under both: a sized pass doesn't print its lines twice (about 3,980 lines in
+            # all for 3,276 LAYOUT lines on #570's runs, against about 7,640 for run-tests). Whole lines, up to 1,000,000 bytes a size (a
             # pass was about 560,000 on #568's run), then a note. Through a file, so the cut
             # can't end a pipeline early under the runner's bash -e, which has no pipefail (#527).
             lines="$RUNNER_TEMP/layout-digest.txt"
