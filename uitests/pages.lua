@@ -246,6 +246,25 @@ function Pages.Remeasure(frame)
     if onShow then onShow(scroll) end
 end
 
+-- Shows the main panel afresh, so it fills its rows again from the saved
+-- settings (it fills them as it shows, not while it stays open): the way a
+-- player does, by opening another page under Friendly Forever (Start here)
+-- and then /friendly. Hiding the panel itself doesn't do it: with the
+-- Settings window still open at its category, /friendly then changes
+-- nothing, since Blizzard's SettingsPanelMixin:SelectCategory skips the
+-- current category and ShowUIPanel an open window, so the panel stays
+-- hidden. wow-ui-sim follows that since f244c42; dbcfbd7 showed it again
+-- (#561).
+function Pages.ShowAfresh()
+    local start = _G[Pages.START]
+    if type(start) == "table" and start.category then Settings.OpenToCategory(start.category:GetID()) end
+    -- The window hid the panel as it moved to Start here; spec/'s stand-in
+    -- client may not have, since its window adopts a page only when opened.
+    local panel = _G[Pages.PANEL]
+    if type(panel) == "table" and panel.IsShown and panel:IsShown() then panel:Hide() end
+    SlashCmdList.FRIENDLYFOREVER("")
+end
+
 -- Opens one of the options pages ("general", "ledger", "weapon" or "start") as
 -- clicking it in the AddOns options would. Returns the page.
 local PAGE_FRAMES = { general = Pages.GENERAL, ledger = Pages.LEDGER, weapon = Pages.WEAPON, start = Pages.START,
@@ -433,11 +452,10 @@ function Pages.ShowRaidBlessings(state)
         A_Admin.FireEvent("SPELLS_CHANGED")
     end
     -- The panel fills its rows when it is shown, not when it is already open: it is
-    -- hidden first, so each state is read afresh (the run on #479 showed the
+    -- shown afresh, so each state is read afresh (the run on #479 showed the
     -- header of the state before).
     local function OpenFresh()
-        local panel = _G[Pages.PANEL]
-        if type(panel) == "table" and panel.IsShown and panel:IsShown() then panel:Hide() end
+        Pages.ShowAfresh()
         return Pages.OpenBuffs("raid")
     end
     local content
@@ -1165,8 +1183,7 @@ end
 -- their lines: the note under its settings (decision 6).
 function Pages.ShowGuildTab()
     Pages.FillGuild("member")
-    local panel = _G[Pages.PANEL]
-    if type(panel) == "table" and panel.IsShown and panel:IsShown() then panel:Hide() end
+    Pages.ShowAfresh()
     return Pages.OpenTab("guild-login")
 end
 

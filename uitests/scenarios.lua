@@ -2258,8 +2258,7 @@ function()
         for _, tab in ipairs({ { name = "guild-login", label = "Guild Login", shows = "vetoed by your guild" },
             { name = "guild-join", label = "Guild Join", shows = "welcome a new member" } }) do
             -- Shown afresh, so the tab fills from the guild just set up.
-            local panel = _G[Pages.PANEL]
-            if type(panel) == "table" and panel:IsShown() then panel:Hide() end
+            Pages.ShowAfresh()
             local content = Pages.OpenTab(tab.name)
             check(content ~= nil, "couldn't open the " .. tab.label .. " tab")
             Settle(content)
@@ -2275,8 +2274,7 @@ function()
         end
     end)
     undo()
-    local panel = _G[FriendlyForeverUIPages.PANEL]
-    if type(panel) == "table" and panel:IsShown() then panel:Hide() end
+    FriendlyForeverUIPages.ShowAfresh()
     OpenTab(FriendlyForeverUIPages.TABS[1].label)
     if not ok then error(err, 0) end
 end)
