@@ -4,6 +4,8 @@ Game and API facts the addon's code depends on, so each session doesn't have to 
 
 WoW Forever isn't Classic Era (AGENTS.md's "Issues and specs"). Check new facts against Forever sources (Wowhead's `/forever/` pages, patch notes), put the sources on the issue, and add the fact here in the same PR. When an unconfirmed fact is settled in game, mark its line confirmed here. Where this file and CONTRIBUTING.md differ, CONTRIBUTING.md wins and this file is fixed.
 
+A scheduled Patch notes watcher runs twice a week, checks Forever's patch notes and hotfixes for API changes, and files an issue for each one, logging every run on a tracking issue. Findings land there first; once settled, they are added here with their sources (#576). Developer sessions check the same notes for the APIs they touch (CONTRIBUTING.md's "Specs and traceability").
+
 Many sessions couldn't reach wowhead.com or warcraft.wiki.gg and used web search instead; the issues say which.
 
 ## The client
