@@ -911,7 +911,7 @@ describe("the UI simulator's Guild page (#496)", function()
 
     it("puts the game's guild reads and the saved guild back (white)", function()
         local real = _G.GetGuildRosterInfo
-        local key = wow.state.realm .. ":" .. Pages.GUILD_NAME
+        local key = Pages.GUILD_NAME
         local undo = Pages.FillGuild("leader")
         assert.are_not.equal(real, _G.GetGuildRosterInfo)
         assert.is_truthy(_G.FriendlyForeverDB.guilds[key])
@@ -958,7 +958,7 @@ describe("the UI simulator's Guild page (#496)", function()
         local real = _G.GetGuildRosterInfo
         Pages.PutBackGuild()
         assert.are_not.equal(real, _G.GetGuildRosterInfo)
-        assert.is_nil(_G.FriendlyForeverDB.guilds[wow.state.realm .. ":" .. Pages.GUILD_NAME])
+        assert.is_nil(_G.FriendlyForeverDB.guilds[Pages.GUILD_NAME])
         assert.has_no.errors(function() Pages.PutBackGuild() end)
     end)
 
@@ -982,7 +982,7 @@ describe("the UI simulator's Guild page (#496)", function()
             assert.is_true(veto >= 1)
             assert.is_true(undo >= 1)
             -- The guildmate's check-in arrived: its version is the one it sent.
-            local key = wow.state.realm .. ":" .. Pages.GUILD_NAME
+            local key = Pages.GUILD_NAME
             local mate = _G.FriendlyForeverDB.guilds[key].mates[Pages.guildCheckIn]
             assert.are.equal(Pages.GUILD_CHECK_IN_VERSION, mate.version)
         end)
@@ -995,7 +995,7 @@ describe("the UI simulator's Guild page (#496)", function()
     -- lines (leader), then the tab (member).
     it("takes every fill the scenarios make in one session, with no time between (black)", function()
         local before = wow.now
-        local key = wow.state.realm .. ":" .. Pages.GUILD_NAME
+        local key = Pages.GUILD_NAME
         local senders = {}
         for step, fill in ipairs({
             function() return Pages.FillGuild("leader") end,
