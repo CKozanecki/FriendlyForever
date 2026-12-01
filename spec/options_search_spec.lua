@@ -1,4 +1,4 @@
--- Spec: #48, #47, #208, #274, #179, #408, #45, #491, #496, #544, #555
+-- Spec: #557, #48, #47, #208, #274, #179, #408, #45, #491, #496, #544, #555
 -- Finding a setting: /friendly find <word> and the table it reads
 -- (OptionsIndex.lua). The game's Settings search no longer lists them: what
 -- we'd add to it tainted the panel (#555, spec/settings_taint_spec.lua).

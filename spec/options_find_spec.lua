@@ -184,14 +184,89 @@ describe("Find a setting (#557)", function()
             assert.are.same({}, Shown(ns))
         end)
 
-        it("does nothing when the count line is clicked", function()
-            Type(ns, "buff")
+        it("does nothing when the count, no-match or too-long line is clicked, and keeps the search", function()
             local f = ns.Options.widgets.find
-            local before = wow.settings.opened
-            local more = f.rows[ns.OptionsIndex.MAX_RESULTS + 1]
-            more.scripts.OnClick(more)
-            assert.are.equal(before, wow.settings.opened)
+            for _, text in ipairs({ "buff", "zzzzzz", string.rep("a", ns.OptionsIndex.MAX_QUERY + 1) }) do
+                Type(ns, text)
+                local before = wow.settings.opened
+                local last = Shown(ns)
+                local row = f.rows[#last]
+                assert.is_nil(row.entry)
+                row:Click()
+                assert.are.equal(before, wow.settings.opened)
+                assert.are.equal(text, f.box:GetText())
+                assert.are.equal(#last, #Shown(ns))
+            end
             assert.are.same({}, wow.errors)
+        end)
+
+        -- Where each page text's results open, written out here, not read from TARGETS.
+        it("opens the right page or tab for every page text in the table", function()
+            local general, ledger, weapon, guild = ns.Options.Pages()
+            local PAGES = {
+                ["the General page"] = general, ["the Favour Ledger page"] = ledger,
+                ["the Start here page"] = ns.Options.StartPage(), ["the Weapon and food buffs page"] = weapon,
+                ["the Guild page"] = guild }
+            local TABS = {
+                ["the Guild Login tab"] = "guildLogin", ["the Favours tab"] = "favours",
+                ["the Buffs tab"] = "buffs", ["the Buffs tab's Party place"] = "buffs",
+                ["the Buffs tab's Raid place"] = "buffs", ["the Buffs tab's PvP place"] = "buffs",
+                ["the Buffs tab's Strangers place"] = "buffs",
+                ["the Buffs tab's Party, Raid and PvP places"] = "buffs" }
+            local seen, count = {}, 0
+            for _, entry in ipairs(ns.OptionsIndex.SETTINGS) do
+                if not seen[entry.page] then
+                    seen[entry.page] = true
+                    count = count + 1
+                    ns.Options.SelectType("levelUp")
+                    wow.settings.opened = nil
+                    Type(ns, entry.name:sub(1, ns.OptionsIndex.MAX_QUERY))
+                    local row
+                    for _, r in ipairs(ns.Options.widgets.find.rows) do
+                        if r:IsShown() and r.entry == entry then row = r break end
+                    end
+                    assert.is_truthy(row, entry.name)
+                    row:Click()
+                    if PAGES[entry.page] then
+                        assert.is_truthy(PAGES[entry.page], entry.page)
+                        assert.are.equal(PAGES[entry.page].category:GetID(), wow.settings.opened, entry.page)
+                    elseif TABS[entry.page] then
+                        assert.are.equal(TABS[entry.page], ns.Options.CurrentType(), entry.page)
+                    else
+                        -- on every tab, or every message tab: stays on the message tab it's on
+                        assert.are.equal("levelUp", ns.Options.CurrentType(), entry.page)
+                    end
+                end
+            end
+            assert.are.equal(16, count)
+        end)
+
+        it("opens a message tab, not the Favours tab, for a setting on every message tab", function()
+            ns.Options.SelectType("favours")
+            Type(ns, "delay after event")
+            Click(ns, 1)
+            local info = ns.Config.TYPE_INFO[ns.Options.CurrentType()]
+            assert.is_truthy(info)
+            assert.is_falsy(info.favours)
+        end)
+
+        it("shows the same lines as /friendly find at the count limit", function()
+            -- a word matching exactly MAX_RESULTS settings: no "and 0 more" line
+            local words = {}
+            for _, entry in ipairs(ns.OptionsIndex.SETTINGS) do
+                for word in (entry.name .. " " .. entry.keywords .. " " .. entry.page):lower():gmatch("%a+") do
+                    words[word] = true
+                end
+            end
+            local exact = 0
+            for word in pairs(words) do
+                Type(ns, word)
+                local shown, command = Shown(ns), CommandLines(word)
+                assert.are.equal(#command, #shown, word)
+                for i, line in ipairs(shown) do assert.are.equal(command[i], "  " .. line, word) end
+                if #ns.OptionsIndex.Find(word) == ns.OptionsIndex.MAX_RESULTS then exact = exact + 1 end
+            end
+            assert.is_true(exact > 0, "no word matches exactly MAX_RESULTS settings: the boundary isn't tested")
         end)
     end)
 
@@ -216,14 +291,20 @@ describe("Find a setting (#557)", function()
         end)
 
         it("over the limit says so without searching", function()
-            local calls = 0
+            -- Reading any entry's field counts: ipairs reads the table directly in Lua 5.1,
+            -- so each entry is a table that counts its reads.
+            local reads = 0
+            local counting = setmetatable({}, { __index = function() reads = reads + 1 return "" end })
             local real = ns.OptionsIndex.SETTINGS
-            ns.OptionsIndex.SETTINGS = setmetatable({}, { __index = function(_, k) calls = calls + 1 return real[k] end,
-                __len = function() calls = calls + 1 return #real end })
+            ns.OptionsIndex.SETTINGS = { counting }
+            Type(ns, "a")
+            assert.is_true(reads > 0, "the stub counts a search")
+            reads = 0
             Type(ns, string.rep("a", ns.OptionsIndex.MAX_QUERY + 1))
-            assert.are.equal(0, calls)
+            local shown = Shown(ns)
             ns.OptionsIndex.SETTINGS = real
-            assert.are.same({ string.format(ns.Options.FIND_LONG, ns.OptionsIndex.MAX_QUERY) }, Shown(ns))
+            assert.are.equal(0, reads)
+            assert.are.same({ string.format(ns.Options.FIND_LONG, ns.OptionsIndex.MAX_QUERY) }, shown)
             -- at the limit it searches
             Type(ns, string.rep("a", ns.OptionsIndex.MAX_QUERY))
             assert.are.same({ ns.Options.FIND_NONE }, Shown(ns))
@@ -256,6 +337,7 @@ describe("Find a setting (#557)", function()
             it("never errors, changes a setting or taints the panel, seed " .. seed, function()
                 random.seed(seed)
                 local before = Snapshot(ns.db)
+                local clicks = 0
                 for _ = 1, 300 do
                     local roll = random.random(6)
                     local f = ns.Options.widgets.find
@@ -264,14 +346,20 @@ describe("Find a setting (#557)", function()
                     elseif roll == 3 then
                         f.clear.scripts.OnClick(f.clear)
                     elseif roll == 4 then
+                        -- type a word and click one of its results at once
+                        Type(ns, WORDS[random.random(#WORDS)])
                         local row = f.rows[random.random(#f.rows)]
-                        if row:IsShown() and row.enabled ~= false then row.scripts.OnClick(row) end
+                        if row:IsShown() and row.entry then
+                            clicks = clicks + 1
+                            row:Click()
+                        end
                     elseif roll == 5 then
                         wow.searchSettings(WORDS[random.random(#WORDS)])
                     else
                         ns.Options.Open()
                     end
                 end
+                assert.is_true(clicks >= 3, "the storm clicked " .. clicks .. " results")
                 assert.are.equal(before, Snapshot(ns.db))
                 assert.are.same({}, wow.errors)
                 assert.are.same({}, wow.settings.taint)
