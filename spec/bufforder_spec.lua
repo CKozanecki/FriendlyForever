@@ -1,4 +1,4 @@
--- Spec: #31, #71, #76, #136, #42, #46, #208, #41, #209, #70, #44, #40, #408, #419, #452, #491, #509
+-- Spec: #31, #71, #76, #136, #42, #46, #208, #41, #209, #70, #44, #40, #408, #419, #452, #491, #509, #581
 -- Buff order and the never-offer list: which of your buffs the button offers
 -- first, and which it never offers.
 local wow = require("spec.support.wow")
@@ -213,7 +213,7 @@ describe("Buff order and never offer", function()
             assert.is_false(w.autoHeader:IsVisible(), "buff mode isn't on Favours")
             assert.is_true(w.openBuffs:IsVisible(), "Favours links to the Buffs tab")
             assert.are.equal(w.askedHeader, select(2, w.buffRequests:GetPoint()), "buff requests (#40) in their part")
-            assert.are.equal(w.steppers.renewPercent.label, select(2, w.buffsLink:GetPoint()),
+            assert.are.equal(w.moveHelp, select(2, w.buffsLink:GetPoint()),
                 "the link to the Buffs tab")
             assert.are.equal(w.buffsLink, select(2, w.openBuffs:GetPoint()))
             assert.are.equal(w.linesHelp, select(2, w.msgHeader:GetPoint()), "then the lines")
