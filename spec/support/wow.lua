@@ -966,6 +966,10 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         server's clock in epoch seconds, here time() plus
 --                         state.serverSkew. All unconfirmed on Forever: the
 --                         quality issue #523.
+--   The guild's key (#577): the guild leader controls key a guild by
+--                         GetGuildInfo("player")'s name alone, never the
+--                         realm, which live Forever answers as "" (the owner,
+--                         1 Dec 2026). The guild specs set state.realm = "".
 --   Guild rank names (#496 part 3): GuildControlGetNumRanks() is how many
 --                         ranks the guild has, the guild master's included
 --                         (state.guildNumRanks, 5 by default; nil makes it
