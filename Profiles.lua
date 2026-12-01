@@ -19,7 +19,7 @@
 -- before. At login a character goes back to Default unless it uses a shared
 -- profile.
 --
--- One record per character, db.characters["realm:First-Surname"] =
+-- One record per character, db.characters["First-Surname"] =
 -- { settings = its own settings, profile = the profile it chose (nil or
 -- Default: its own), welcomed = true once it has seen the walkthrough's step about
 -- them }. A character with no record is new: nothing recorded characters
@@ -60,28 +60,28 @@ ns.Profiles = Profiles
 Profiles.DEFAULT = "Default"
 Profiles.MAX = 20
 Profiles.MAX_NAME = 32
-Profiles.MAX_KEY = 120 -- a character's key: a realm, ":" and a full name
+Profiles.MAX_KEY = 120 -- a character's key: a full name (once a realm, ":" and a full name)
 
 local Copy = Util.DeepCopy
 
 -- This session's key, once read (#574). The character can't change while
 -- the addon's Lua runs: logging out, or picking another character, loads it
--- afresh. So a name or realm that reads nil later in the session (a loading
--- screen, being dead) is still this character, never a reason to drop its
--- own settings.
+-- afresh. So a name that reads nil later in the session (a loading screen,
+-- being dead) is still this character, never a reason to drop its own
+-- settings.
 local sessionKey
 
--- This character's key, "realm:First-Surname", or nil while either part
+-- This character's key: its full name, "First-Surname", or nil while it
 -- can't be read and hasn't been this session (a secret reads as nil, never
--- compared or indexed).
+-- compared or indexed). Not the realm (#574): Forever's GetRealmName()
+-- answers "" (docs/forever-facts.md), and a full name is the player's
+-- identity there. 1.5.2 to 1.7.2 keyed records "realm:First-Surname":
+-- Profiles.ValidateCharacters moves them to the full name.
 local function MyKey()
     local me = Util.UnitFullName("player")
-    local realm = Util.ReadGameValues(GetRealmName)
-    if not me or type(realm) ~= "string" or realm == "" then return sessionKey end
-    local key = realm .. ":" .. me
-    if #key > Profiles.MAX_KEY then return nil end
-    sessionKey = key
-    return key
+    if not me then return sessionKey end
+    sessionKey = me -- at most 97 bytes (Util.FullName): within MAX_KEY
+    return me
 end
 
 -- Settings about this screen, not about how you talk: an export leaves them
@@ -310,9 +310,43 @@ function Profiles.Validate(db)
     end
 end
 
--- Whether key could be a character's key: "realm:name", not too long.
+-- The full name an old key, "realm:First-Surname" (1.5.2 to 1.7.2), names,
+-- or nil when key isn't one (#574).
+local function OldKeyName(key)
+    local name = type(key) == "string" and key:match("^[^:]+:([^:]+)$")
+    if name and Util.FullName(name) == name then return name end
+    return nil
+end
+
+-- Whether key could be a character's key, not too long: a full name, or an
+-- old key left where it was because its full name has a record (#574).
 local function IsKey(key)
-    return type(key) == "string" and #key <= Profiles.MAX_KEY and key:find("^[^:]+:[^:]+$") ~= nil
+    if type(key) ~= "string" or #key > Profiles.MAX_KEY then return false end
+    return Util.FullName(key) == key or OldKeyName(key) ~= nil
+end
+
+-- Move each old key's record to its full name (#574), unless that already
+-- has one: then it stays where it is, never dropped (the same name on two
+-- realms was two characters). The character whose settings are live moves
+-- first; characterLive and the import's undo move with their records.
+-- Changes nothing once every key is a full name.
+local function MoveOldKeys(db)
+    if type(db.characters) ~= "table" then return end
+    local function Move(key)
+        local name = OldKeyName(key)
+        if not name or db.characters[key] == nil or db.characters[name] ~= nil then return end
+        db.characters[name], db.characters[key] = db.characters[key], nil
+        if db.characterLive == key then db.characterLive = name end
+        local undo = db.importUndo
+        if type(undo) == "table" and undo.who == key then undo.who = name end
+    end
+    local old = {}
+    for key in pairs(db.characters) do
+        if type(key) == "string" then old[#old + 1] = key end
+    end
+    table.sort(old)
+    Move(db.characterLive)
+    for _, key in ipairs(old) do Move(key) end
 end
 
 -- The character data, checked on load (#508). Over the cap, the character
@@ -321,6 +355,7 @@ end
 -- the live settings are kept as nobody's. A damaged seed is dropped: new
 -- characters then start unset.
 function Profiles.ValidateCharacters(db)
+    MoveOldKeys(db)
     local live = IsKey(db.characterLive) and db.characterLive or false
     db.characterLive = live
     local kept, n = {}, 0
@@ -469,7 +504,7 @@ local function Unreadable()
         section[field] = Util.DeepCopy(ns.Config.DEFAULTS.buffBack[field])
         unread[field] = section[field] -- a boolean, a string or a number: compared as it is
     end
-    ns.Diag.Log("profiles", "your name or realm can't be read yet; weapon and food buffs are off until it can be")
+    ns.Diag.Log("profiles", "your name can't be read yet; weapon and food buffs are off until it can be")
     ns.BuffButton.Refresh()
     Schedule()
 end
@@ -602,7 +637,7 @@ function Profiles.OnLogin()
     Check()
     local db = ns.db
     local key = MyKey()
-    ns.Diag.Log("profiles", "login: %s", key and "your name and realm read" or "your name or realm can't be read")
+    ns.Diag.Log("profiles", "login: %s", key and "your name read" or "your name can't be read")
     if not key then
         -- Default, where nothing is anyone's: a shared profile's settings
         -- are saved first, never changed for the others on it.
@@ -657,7 +692,7 @@ Retry = function()
         if section[field] ~= unread[field] then changed[field] = section[field] end
     end
     unread = nil
-    ns.Diag.Log("profiles", "your name and realm can be read now")
+    ns.Diag.Log("profiles", "your name can be read now")
     Profiles.OnLogin()
     section = ns.Config.Section("buffBack")
     for field, value in pairs(changed) do section[field] = value end
@@ -689,7 +724,9 @@ function Profiles.SharedWithOthers()
     local recorded = {} -- full names with a record: their record is their choice now
     for other, record in pairs(ns.db.characters) do
         if other ~= key and record.profile == active then return true end
-        local name = other:match(":(.+)$") -- a string: Check() repairs any other key
+        -- A string: Check() repairs any other key. A full name, or an old
+        -- key's (#574).
+        local name = OldKeyName(other) or other
         if name then recorded[name] = true end
     end
     local me = Util.UnitFullName("player")

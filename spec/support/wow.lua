@@ -979,9 +979,12 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         whether they can be secret are unconfirmed: #533.
 --   The realm (#508): GetRealmName() answers state.realm, "Forever Realm"
 --                         by default, a plain string. The Classic Era API
---                         (warcraft.wiki.gg); Forever's names carry no realm,
---                         and the addon uses it only in the key of the
---                         characters it has seen, so any string will do.
+--                         (warcraft.wiki.gg); Forever's names carry no realm.
+--                         Live Forever answers "" (the owner's check, #574,
+--                         docs/forever-facts.md): the characters' records no
+--                         longer read it (spec/unreadable_login_spec.lua sets
+--                         ""), and the guild key's use of it is #577,
+--                         which moves this default to "".
 --   Level-ups (#273): UNIT_LEVEL is assumed to fire for party1..4 with that
 --                         unit token when a member levels up (unit.level is
 --                         what UnitLevel answers). Not yet confirmed in game:

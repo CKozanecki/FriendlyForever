@@ -3,8 +3,8 @@
 -- 2026): weapon buffs, buff mode's key, self-buffs, the buff order and who
 -- gets each buff are each character's. A character on a shared profile uses
 -- that profile's. Profiles switch with the character. Weapon buffs are reset
--- once, for every character. A character with no record (keyed by realm and
--- name) is new, whatever its level: it copies the account's other settings
+-- once, for every character. A character with no record (keyed by its full
+-- name, #574; by realm and name before) is new, whatever its level: it copies the account's other settings
 -- once, and sees the walkthrough's step about them once.
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")
@@ -65,7 +65,7 @@ end
 local V150C = { weaponBuffs = false, weaponMain = "none", weaponOff = "none", selfBuffs = false,
     buffModeKey = "F", buffOrder = { "intellect" }, neverOffer = { motw = true } }
 -- A character's key and record, written out here.
-local function key(who) return "Forever Realm:" .. CHARS[who].name .. "-" .. CHARS[who].surname end
+local function key(who) return CHARS[who].name .. "-" .. CHARS[who].surname end
 local function rec(who) return ns.db.characters[key(who)] end
 local function weapons() return { ns.db.buffBack.weaponBuffs, ns.db.buffBack.weaponMain, ns.db.buffBack.weaponOff } end
 
@@ -437,12 +437,12 @@ describe("Each character's own buff settings (#508)", function()
             end
             assert.are.same({ key("Bo") }, keys())
             -- The live one first, once, then the rest in sorted order.
-            ns.db.characters["Zzy:Y-Y"] = { settings = {} }
-            ns.db.characters["Zzz:Z-Z"] = { settings = {} }
+            ns.db.characters["Yy-Yy"] = { settings = {} }
+            ns.db.characters["Zz-Zz"] = { settings = {} }
             ns.Config.MAX_CHARACTERS = 2
             wow.advance(ns.Config.REPAIR_INTERVAL_SECONDS)
             ns.Config.Repair()
-            assert.are.same({ key("Bo"), "Zzy:Y-Y" }, keys())
+            assert.are.same({ key("Bo"), "Yy-Yy" }, keys())
             ns.Config.MAX_CHARACTERS = 200
         end)
 
@@ -657,9 +657,9 @@ describe("Each character's own buff settings (#508)", function()
             assert.are.same({}, wow.errors)
         end)
 
-        it("while the name or realm can't be read, another character's food is off too, and not offered (#544)",
+        it("while the name can't be read, another character's food is off too, and not offered (#544)",
             function()
-            for _, opts in ipairs({ { nameUnread = true }, { secretRealm = true } }) do
+            for _, opts in ipairs({ { nameUnread = true } }) do
                 login("Ann", v150())
                 ns.db.buffBack.foodBuffs = true
                 ns.db.buffBack.foodItem = 2680
@@ -672,7 +672,7 @@ describe("Each character's own buff settings (#508)", function()
             end
         end)
 
-        it("records nothing while the realm can't be read: a secret, none, empty, too long or no API", function()
+        it("never reads the realm: a secret, none, empty (Forever's own answer), too long or no API (#574)", function()
             for _, how in ipairs({ "secret", "none", "empty", "long", "missing" }) do
                 ns = wow.boot({ db = v150(), before = function(state)
                     state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true }
@@ -684,8 +684,8 @@ describe("Each character's own buff settings (#508)", function()
                     if how == "missing" then _G.GetRealmName = nil end
                 end })
                 assert.are.same(V150C, live(), how)
-                assert.are.same({}, ns.db.characters, how)
-                assert.is_false(ns.db.characterLive, how)
+                assert.is_table(rec("Ann"), how .. ": Ann is found by her full name")
+                assert.are.equal(key("Ann"), ns.db.characterLive, how)
                 assert.are.same({}, wow.errors, how)
             end
         end)

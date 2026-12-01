@@ -21,7 +21,7 @@ local CHARS = {
     Fi = { name = "Fi", surname = "Lake" },
 }
 local NAMES = { "Ann", "Bo", "Cy", "Di", "Ed", "Fi" }
-local function key(who) return "Forever Realm:" .. CHARS[who].name .. "-" .. CHARS[who].surname end
+local function key(who) return CHARS[who].name .. "-" .. CHARS[who].surname end
 
 -- What the player sees, written out here rather than read from the addon.
 local CHARACTER = "Each character's own buffs"

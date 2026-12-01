@@ -1,6 +1,10 @@
 -- Spec: #574
 -- Weapon and food buff settings are lost after logging out (1.7.1, #574).
--- While a character's name or realm can't be read at login, its own settings
+-- The cause: Forever's GetRealmName() answers "" (the owner's in-game check,
+-- 1 Dec 2026), and the character's key needed it, so its own settings were
+-- never found and its weapon and food buffs went off. The key is now the full
+-- name alone, and records kept under "realm:First-Surname" move to it.
+-- While a character's name can't be read at login, its own settings
 -- can't be found, and its weapon and food buffs are off (#544). A name that
 -- loads after login must not leave them off for the session, or lose the
 -- ones the player sets meanwhile: the addon looks for the name again, on a
@@ -45,7 +49,7 @@ local function nameLoads()
     wow.state.secretRealm = nil
 end
 
-local function key(who) return "Forever Realm:" .. CHARS[who].name .. "-" .. CHARS[who].surname end
+local function key(who) return CHARS[who].name .. "-" .. CHARS[who].surname end
 local function rec(who) return ns.db.characters[key(who)] end
 
 -- The weapon and food settings, live or in a table of them.
@@ -101,24 +105,139 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             assert.are.same({}, wow.errors)
         end)
 
-        it("the debug log says whether the login could read the name and realm", function()
+        it("the debug log says whether the login could read the name", function()
             local saved = annSaved()
             saved.debug = true
             login("Ann", saved, { nameUnread = true })
             local log = table.concat(ns.db.diagLog, "\n")
-            assert.truthy(log:find("login: your name or realm can't be read", 1, true))
+            assert.truthy(log:find("login: your name can't be read", 1, true))
             nameLoads()
             wow.advance(ns.Profiles.RETRY_SECONDS)
             log = table.concat(ns.db.diagLog, "\n")
-            assert.truthy(log:find("login: your name and realm read", 1, true))
+            assert.truthy(log:find("login: your name read", 1, true))
         end)
 
-        it("come back when the realm stops being a secret too", function()
-            login("Ann", annSaved(), { secretRealm = true })
-            assert.are.same(OFF, held())
-            nameLoads()
-            wow.advance(ns.Profiles.RETRY_SECONDS)
+        it("the owner's case: settings saved under a realm come back while the realm reads empty, and stay",
+            function()
+            -- 1.7.1's file: Ann's record under "realm:First-Surname", her
+            -- weapon and food buffs on; the realm now reads "".
+            local saved = annSaved()
+            saved.characters = { ["Old Realm:Ann-Vale"] = saved.characters[key("Ann")] }
+            saved.characterLive = "Old Realm:Ann-Vale"
+            ns = wow.boot({ db = saved, before = function(state)
+                state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true, level = 60 }
+                state.realm = ""
+            end })
+            local want = { true, "sharpening", "none", true, FOOD }
+            assert.are.same(want, held(), "found by her full name")
+            assert.is_nil(ns.db.characters["Old Realm:Ann-Vale"], "moved, not copied")
+            assert.are.equal(key("Ann"), ns.db.characterLive)
+            setOnPage(true, "weightstone", OTHER_FOOD)
+            saved = logout()
+            ns = wow.boot({ db = saved, before = function(state)
+                state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true, level = 60 }
+                state.realm = ""
+            end })
+            assert.are.same({ true, "weightstone", "none", true, OTHER_FOOD }, held(), "the next day too")
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a secret, empty or missing realm never hides the character", function()
+            for _, how in ipairs({ "secret", "empty", "none" }) do
+                local saved = annSaved()
+                ns = wow.boot({ db = saved, before = function(state)
+                    state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true }
+                    if how == "secret" then state.secretRealm = true end
+                    if how == "empty" then state.realm = "" end
+                    if how == "none" then state.realm = nil end
+                end })
+                assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), how)
+            end
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("every old key moves to its full name, with who is live and whose import can be undone", function()
+            local saved = annSaved()
+            local ann = saved.characters[key("Ann")]
+            saved.characters = { ["R1:Ann-Vale"] = ann, ["R1:Bo-Reed"] = { settings = { weaponBuffs = true,
+                weaponMain = "manaOil" }, profile = "Party" } }
+            saved.characterLive = "R1:Bo-Reed" -- the live settings are Bo's, as he logged out last
+            saved.buffBack.weaponBuffs, saved.buffBack.weaponMain = true, "manaOil"
+            saved.profiles = { Party = { schemaVersion = 9 }, Default = { schemaVersion = 9 } }
+            saved.importUndo = { profile = "Default", settings = { schemaVersion = 9 }, ignoreAdded = {},
+                who = "R1:Ann-Vale" }
+            login("Ann", saved)
+            assert.are.same({ "Ann-Vale", "Bo-Reed" }, (function()
+                local out = {}
+                for k in pairs(ns.db.characters) do out[#out + 1] = k end
+                table.sort(out)
+                return out
+            end)())
             assert.are.same({ true, "sharpening", "none", true, FOOD }, held())
+            assert.are.equal("Party", rec("Bo").profile)
+            assert.is_true(rec("Bo").settings.weaponBuffs)
+            assert.are.equal("manaOil", rec("Bo").settings.weaponMain, "Bo's, kept as his when Ann took over")
+            assert.is_true(ns.Profiles.CanUndoImport(), "Ann's import, still hers")
+            assert.is_true(ns.Profiles.SharedWithOthers() == false)
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("the same name under two realms: the live one moves, the other stays where it was", function()
+            local saved = annSaved()
+            local ann = saved.characters[key("Ann")]
+            saved.characters = { ["Aaa:Ann-Vale"] = { settings = { weaponBuffs = true, weaponMain = "manaOil" },
+                profile = "Party" }, ["Zzz:Ann-Vale"] = ann, ["R1:x"] = { settings = {} },
+                [string.rep("R", 130) .. ":Ann-Vale"] = { settings = {} } }
+            saved.characterLive = "Zzz:Ann-Vale"
+            login("Ann", saved)
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), "the live one is hers")
+            assert.are.equal("manaOil", ns.db.characters["Aaa:Ann-Vale"].settings.weaponMain, "the other, kept")
+            assert.is_nil(ns.db.characters["R1:x"], "a key no character can have is dropped")
+            assert.is_nil(ns.db.characters[string.rep("R", 130) .. ":Ann-Vale"], "and one too long")
+            _G.SlashCmdList.FRIENDLYFOREVER("profile new Party")
+            assert.is_true(ns.Profiles.SharedWithOthers(), "the other Ann-Vale chose Party: shared")
+            -- Loading again changes nothing.
+            ns.Config.Repair()
+            assert.are.equal("manaOil", ns.db.characters["Aaa:Ann-Vale"].settings.weaponMain)
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(rec("Ann").settings))
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a profile is shared only by another character's own choice, read under old and new keys alike", function()
+            for _, bo in ipairs({ "Bo-Reed", "Zzz:Bo-Reed" }) do
+                local saved = annSaved()
+                -- Bo's record says Default; 1.5.x remembered him on Party, which his record overrides.
+                saved.characters[bo] = { settings = {} }
+                if bo ~= "Bo-Reed" then saved.characters["Bo-Reed"] = { settings = {} } end -- so the old key stays
+                saved.charProfiles = { ["Bo-Reed"] = "Party" }
+                login("Ann", saved)
+                _G.SlashCmdList.FRIENDLYFOREVER("profile new Party")
+                assert.is_false(ns.Profiles.SharedWithOthers(), bo)
+                ns.db.charProfiles["Cy-Dunn"] = "Party" -- remembered by 1.5.x, no record: still counts
+                assert.is_true(ns.Profiles.SharedWithOthers(), bo)
+            end
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("with no live one, the first by realm moves; a record already under the full name is never replaced",
+            function()
+            local saved = annSaved()
+            local ann = saved.characters[key("Ann")]
+            saved.characters = { ["Zzz:Ann-Vale"] = { settings = { weaponMain = "manaOil" } },
+                ["Aaa:Ann-Vale"] = { settings = { weaponMain = "rockbiter" } }, ["Ann-Vale"] = ann }
+            saved.characterLive = false
+            login("Ann", saved)
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), "her full name's record")
+            assert.are.equal("rockbiter", ns.db.characters["Aaa:Ann-Vale"].settings.weaponMain)
+            assert.are.equal("manaOil", ns.db.characters["Zzz:Ann-Vale"].settings.weaponMain)
+            local db2 = annSaved()
+            db2.characters = { ["Zzz:Ann-Vale"] = { settings = { weaponBuffs = true, weaponMain = "manaOil" } },
+                ["Aaa:Ann-Vale"] = { settings = { weaponBuffs = true, weaponMain = "rockbiter" } } }
+            db2.characterLive = false
+            login("Ann", db2)
+            assert.are.same({ true, "rockbiter" }, { ns.db.buffBack.weaponBuffs, ns.db.buffBack.weaponMain },
+                "the first by realm")
+            assert.are.equal("manaOil", ns.db.characters["Zzz:Ann-Vale"].settings.weaponMain)
             assert.are.same({}, wow.errors)
         end)
 

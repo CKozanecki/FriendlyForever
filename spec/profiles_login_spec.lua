@@ -12,7 +12,7 @@ local random = require("spec.support.random")
 local ns
 
 local ME = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true, level = 60 }
-local MY_KEY = "Forever Realm:Ann-Vale" -- written out here, not read from the addon
+local MY_KEY = "Ann-Vale" -- written out here, not read from the addon
 local INTELLECT = 10157
 
 -- The Favours switches the owner's report named, and Buff Thanks: each
@@ -76,7 +76,7 @@ describe("A character with no profile record (#519)", function()
         for _, case in ipairs({
             { "1.5.1's file (schema 8)", 8, nil },
             { "1.5.2's file, another character recorded (schema 9)", 9,
-                { characters = { ["Forever Realm:Bo-Reed"] = { profile = "Main" } }, characterLive = false } },
+                { characters = { ["Bo-Reed"] = { profile = "Main" } }, characterLive = false } },
         }) do
             it("gets its own profile, a copy of the live settings, and keeps buff back on: " .. case[1], function()
                 local db = mainActive(case[2], case[3])
@@ -145,7 +145,7 @@ describe("A character with no profile record (#519)", function()
         it("ends an import's undo, which was for the profile that was active", function()
             local db = mainActive(9)
             db.importUndo = { profile = "Main", settings = { schemaVersion = 9 }, ignoreAdded = {},
-                who = "Forever Realm:Bo-Reed" }
+                who = "Bo-Reed" }
             login(db)
             assert.is_nil(ns.db.importUndo)
         end)
@@ -182,7 +182,7 @@ describe("A character with no profile record (#519)", function()
         end)
 
         it("calls a profile shared only when another character's record or 1.5.x choice names it", function()
-            local bo = "Forever Realm:Bo-Reed"
+            local bo = "Bo-Reed"
             for _, case in ipairs({
                 { "no other", {}, {}, false },
                 { "another's record", { [bo] = { profile = "Main" } }, {}, true },
@@ -213,7 +213,7 @@ describe("A character with no profile record (#519)", function()
         end)
 
         it("at the cap of profiles it keeps the active one, and chat says why", function()
-            local bo = "Forever Realm:Bo-Reed"
+            local bo = "Bo-Reed"
             local db = mainActive(9, { characterLive = bo, -- damaged: Bo's own settings aren't live
                 characters = { [bo] = { settings = { buffModeKey = "B" } } } })
             db.buffBack.buffModeKey = "M"
@@ -271,7 +271,7 @@ describe("A character with no profile record (#519)", function()
             login(mainActive(9, { debug = true }))
             local found = false
             for _, line in ipairs(ns.db.diagLog) do
-                if line:find("Forever Realm:Ann-Vale gets its own profile Ann, a copy of Main's live settings", 1, true)
+                if line:find("Ann-Vale gets its own profile Ann, a copy of Main's live settings", 1, true)
                 then
                     found = true
                 end
@@ -319,7 +319,7 @@ describe("A character with no profile record (#519)", function()
         end)
 
         it("a damaged record of whose settings are live never keeps them as that character's", function()
-            local bo = "Forever Realm:Bo-Reed"
+            local bo = "Bo-Reed"
             local db = mainActive(9, { characterLive = bo,
                 characters = { [bo] = { settings = { buffModeKey = "B" } } } })
             db.buffBack.buffModeKey = "M"
@@ -333,7 +333,7 @@ describe("A character with no profile record (#519)", function()
         -- The architecture review of #524: a key that isn't a string, put in
         -- mid-session (another addon, a bad /run), is repaired before it is read.
         it("a character list damaged mid-session is repaired before it is read, never raising an error", function()
-            login(mainActive(9, { characters = { ["Forever Realm:Bo-Reed"] = { profile = "Ann" } } }))
+            login(mainActive(9, { characters = { ["Bo-Reed"] = { profile = "Ann" } } }))
             for _, junk in ipairs({ 7, true, 1.5 }) do
                 ns.db.characters[junk] = { profile = "Ann" }
                 local ok, shared = pcall(ns.Profiles.SharedWithOthers)
