@@ -1252,8 +1252,19 @@ local function WhatShows(frame)
                 if #texts < 12 then texts[#texts + 1] = Short(region:GetText() or "") .. (on and "" or " (hidden)") end
             end
         end
-        return ("[shown %s, visible %s, %d text lines (%d shown), %d children: %s]"):format(tostring(frame:IsShown()),
-            tostring(frame:IsVisible()), total, shown,
+        -- The ancestors that aren't shown, by name, and the Settings window.
+        local hidden, up = {}, frame.GetParent and frame:GetParent()
+        while type(up) == "table" and #hidden < 6 do
+            if up.IsShown and not up:IsShown() then
+                hidden[#hidden + 1] = tostring(up.GetName and up:GetName() or up.GetObjectType and up:GetObjectType())
+            end
+            up = up.GetParent and up:GetParent()
+        end
+        local settings = _G.SettingsPanel
+        return ("[shown %s, visible %s, hidden above: %s, SettingsPanel shown %s, %d text lines (%d shown), "
+            .. "%d children: %s]"):format(tostring(frame:IsShown()), tostring(frame:IsVisible()),
+            #hidden > 0 and table.concat(hidden, " < ") or "none",
+            tostring(type(settings) == "table" and settings.IsShown and settings:IsShown()), total, shown,
             select("#", frame:GetChildren()), table.concat(texts, " | "))
     end)
     return ok and said or ("[can't be read: " .. tostring(said) .. "]")
