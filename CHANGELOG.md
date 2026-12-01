@@ -4,6 +4,7 @@
 
 - **No more blocked Discord call in the game's options:** searching the game's Settings could make BugSack report that Friendly Forever "tried to call the protected function IsUserOAuthed()", Blizzard's own Discord button. Friendly Forever no longer puts anything into the game's Settings search, so its search runs clean. The **Find a setting** page is gone; `/friendly find <word>` still finds any setting and the page it's on. (#555)
 - **Find a setting box:** the top of the main Friendly Forever options page has a box that lists the settings matching what you type, each with its page, the same results as `/friendly find`. Clicking one opens its page or tab. It stays on our own page and adds nothing to the game's Settings panel. (#557)
+- **Buffs tab:** the keep-or-reset choice's notes now sit under their buttons and wrap inside the panel, so no line runs past the right edge. (#567)
 
 ## 1.7.1
 
