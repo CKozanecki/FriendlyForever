@@ -1207,6 +1207,31 @@ describe("the UI simulator's text measured again (#561)", function()
         assert.is_nil(got[ledger], "the Favour Ledger, hidden, is measured")
     end)
 
+    it("measures the main panel's scrolling content while the panel shows, and nothing of it hidden (white, black)",
+        function()
+        local measured = {}
+        Pages.Remeasure = function(frame) measured[#measured + 1] = frame end
+        local content, visible = {}, true
+        local scroll = { GetScrollChild = function() return content end }
+        local other = {}
+        local real = _G[Pages.PANEL]
+        _G[Pages.PANEL] = { IsVisible = function() return visible end,
+            GetChildren = function() return scroll, other end }
+        local ok, err = pcall(function()
+            Pages.RemeasureShown()
+            local got = {}
+            for _, frame in ipairs(measured) do got[frame] = (got[frame] or 0) + 1 end
+            assert.are.equal(1, got[content], "the panel's scrolling content")
+            assert.is_nil(got[other], "a child with no scrolling content")
+            assert.is_nil(got[scroll], "the scroll frame itself")
+            measured, visible = {}, false
+            Pages.RemeasureShown()
+            for _, frame in ipairs(measured) do assert.are_not.equal(content, frame, "measured while hidden") end
+        end)
+        _G[Pages.PANEL] = real
+        assert.is_true(ok, tostring(err))
+    end)
+
     it("measures a step's pages again and takes the step again from the one before (white)", function()
         local calls = {}
         Pages.RemeasureShown = function() calls[#calls + 1] = "measure" end
