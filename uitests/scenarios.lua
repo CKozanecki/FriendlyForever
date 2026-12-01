@@ -53,6 +53,8 @@ local blockedMessage = type(FriendlyForeverUIPages) == "table" and FriendlyForev
 -- #561). Empty in spec/'s stand-in.
 local scriptLimits = type(FriendlyForeverUIPages) == "table" and FriendlyForeverUIPages.scriptLimits
     or { order = {}, count = {} }
+local luaErrors = type(FriendlyForeverUIPages) == "table" and FriendlyForeverUIPages.errors
+    or { order = {}, count = {} }
 
 -- Fails the test with message, unlike assertTrue, which drops its message.
 local function check(ok, message)
@@ -1261,10 +1263,15 @@ local function WhatShows(frame)
             up = up.GetParent and up:GetParent()
         end
         local settings = _G.SettingsPanel
-        return ("[shown %s, visible %s, hidden above: %s, SettingsPanel shown %s, %d text lines (%d shown), "
+        local category = "?"
+        pcall(function()
+            local current = settings:GetCurrentCategory()
+            category = current and current:GetName() or "none"
+        end)
+        return ("[shown %s, visible %s, hidden above: %s, SettingsPanel shown %s at %s, %d text lines (%d shown), "
             .. "%d children: %s]"):format(tostring(frame:IsShown()), tostring(frame:IsVisible()),
             #hidden > 0 and table.concat(hidden, " < ") or "none",
-            tostring(type(settings) == "table" and settings.IsShown and settings:IsShown()), total, shown,
+            tostring(type(settings) == "table" and settings.IsShown and settings:IsShown()), category, total, shown,
             select("#", frame:GetChildren()), table.concat(texts, " | "))
     end)
     return ok and said or ("[can't be read: " .. tostring(said) .. "]")
@@ -2678,6 +2685,12 @@ test("reports the actions the client blocked while the scenarios ran", function(
     if #scriptLimits.order == 0 then report("FACT sim script time limits hit: none") end
     for _, kind in ipairs(scriptLimits.order) do
         report(("FACT sim script time limit hit: %s (%d time(s))"):format(kind, scriptLimits.count[kind]))
+    end
+    -- Every Lua error the client's error handler got during the run, by its
+    -- first line (#561): the client's own and Blizzard's included.
+    if #luaErrors.order == 0 then report("FACT sim Lua errors: none") end
+    for _, first in ipairs(luaErrors.order) do
+        report(("FACT sim Lua error: %s (%d time(s))"):format(first, luaErrors.count[first]))
     end
     assertTrue(true)
 end)

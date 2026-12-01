@@ -79,6 +79,11 @@ end
 -- this only counts the two kinds on the way, and the scenarios' last test
 -- lists them.
 Pages.scriptLimits = { order = {}, count = {} }
+Pages.errors = { order = {}, count = {} }
+local function Short(text)
+    text = tostring(text):match("^[^\n]*") or ""
+    return #text > 200 and text:sub(1, 197) .. "..." or text
+end
 if type(geterrorhandler) == "function" and type(seterrorhandler) == "function" then
     pcall(function()
         local original = geterrorhandler()
@@ -91,6 +96,11 @@ if type(geterrorhandler) == "function" and type(seterrorhandler) == "function" t
                 if not limits.count[kind] then limits.order[#limits.order + 1] = kind end
                 limits.count[kind] = (limits.count[kind] or 0) + 1
             end
+            -- And every error, by its first line, so a run says what
+            -- stopped a Blizzard panel part way (#561).
+            local errors, first = Pages.errors, Short(text)
+            if not errors.count[first] then errors.order[#errors.order + 1] = first end
+            errors.count[first] = (errors.count[first] or 0) + 1
             if type(original) == "function" then return original(err, ...) end
         end)
     end)
