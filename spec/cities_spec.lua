@@ -1,4 +1,4 @@
--- Spec: #34, #101, #36, #140, #269, #408, #491
+-- Spec: #34, #101, #36, #140, #269, #408, #491, #581
 -- Quiet mode in capital cities: no thank-yous and no buff-back button there,
 -- unless buff mode is on; the ledger and the favours still count.
 local wow = require("spec.support.wow")
@@ -380,7 +380,9 @@ describe("Quiet mode in capital cities", function()
             assert.is_true(below(w.nameplateWarning, w.passersByHelp), "the nameplate warning under passers-by (#491)")
             assert.is_true(below(w.showInCities, w.buttonHeader), "the capital-city button option under its header")
             assert.is_true(below(w.steppers.renewPercent.label, w.showInCities), "then the renew setting (#269)")
-            assert.is_true(below(w.buffsLink, w.steppers.renewPercent.label), "then the link to the Buffs tab (#408)")
+            assert.is_true(below(w.moveButton, w.steppers.renewPercent.label), "then the move controls (#581)")
+            assert.is_true(below(w.moveHelp, w.moveButton), "their note under them")
+            assert.is_true(below(w.buffsLink, w.moveHelp), "then the link to the Buffs tab (#408)")
             assert.is_true(below(w.openBuffs, w.buffsLink), "its button under it")
         end)
 

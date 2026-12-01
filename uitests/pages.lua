@@ -884,6 +884,23 @@ function Pages.ShowTabMiddle(name)
     return Pages.ScrollToRow(Pages.MIDDLE_ROW)
 end
 
+-- The buff button's move controls (#581), for the screenshot job: the Favours
+-- tab scrolled to the buff button's rows, with the button locked ("locked")
+-- or unlocked as /friendly move leaves it ("unlocked"), so the first button
+-- reads "Move the buff button" or "Lock the buff button". The move is the
+-- real one, made by the slash command a player could type.
+Pages.MOVE_STATES = { "locked", "unlocked" }
+function Pages.ShowMoveButton(state)
+    Pages.SkipWalkthrough()
+    local back = type(FriendlyForeverDB) == "table" and FriendlyForeverDB.buffBack
+    local unlocked = type(back) == "table" and back.unlocked == true
+    if (state == "unlocked") ~= unlocked then SlashCmdList.FRIENDLYFOREVER("move") end
+    local content = Pages.OpenTab("favours")
+    if not content then return nil end
+    Pages.ScrollToRow(Pages.MIDDLE_ROW)
+    return content
+end
+
 -- The Favours tab's lines' sub-tabs (#491), by their buttons' text, each
 -- shot scrolled to the sub-tab buttons with the first lines below them.
 Pages.FAVOURS_LINES = {

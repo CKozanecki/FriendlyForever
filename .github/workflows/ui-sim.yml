@@ -999,6 +999,11 @@ jobs:
           # The passers-by note under its switch, friendly nameplates off (#521).
           { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowPassersByNameplates()\n'; } \
             > "$states/tab-favours-nameplates.lua"
+          # The buff button's move controls, locked and unlocked (#581).
+          for move in locked unlocked; do
+            { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowMoveButton("%s")\n' "$move"; } \
+              > "$states/tab-favours-move-$move.lua"
+          done
           # The Buffs tab (#408): each place, a who-gets list and names open,
           # and the choice before it's made.
           for shot in $BUFFS_SHOTS; do
@@ -1038,8 +1043,8 @@ jobs:
       - name: Take screenshots (no network, addon read-only)
         # A backstop: the shots below stop themselves inside this. Every shot
         # that hits its own 180 s limit takes about 200 s with its checks and
-        # clean-up, so a pass of 63 shots can take about 210 minutes in the
-        # worst case, and both passes together about 420. No shot starts
+        # clean-up, so a pass of 65 shots can take about 217 minutes in the
+        # worst case, and both passes together about 433. No shot starts
         # after SHOT_CUTOFF (4200 s, 70 minutes) of the step, in either pass,
         # so the last one ends by about 4400 s with the probe: inside this
         # step's 75 minutes (4500 s). (Each usually takes about 8 s, so a
@@ -1142,6 +1147,9 @@ jobs:
             shoot options-favours-hover --exec-lua "@/shot-lua/tab-favours-hover.lua"
             # The passers-by note, friendly nameplates off (#521).
             shoot options-favours-nameplates --exec-lua "@/shot-lua/tab-favours-nameplates.lua"
+            # The buff button's move controls, locked and unlocked (#581).
+            shoot options-favours-move-locked --exec-lua "@/shot-lua/tab-favours-move-locked.lua"
+            shoot options-favours-move-unlocked --exec-lua "@/shot-lua/tab-favours-move-unlocked.lua"
             # The Find a setting box with its list over the tabs (#557).
             shoot options-find --exec-lua "@/shot-lua/tab-find.lua"
             # The Buffs tab (#408): options-buffs-party, options-buffs-party-list...
