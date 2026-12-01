@@ -920,7 +920,7 @@ jobs:
       # The walkthrough's steps shot (#47): uitests/pages.lua's
       # Pages.WALKTHROUGH_STEPS names (spec/uitests_pages_spec.lua checks
       # they match).
-      WALKTHROUGH_STEPS: welcome buff-mode-key buff-mode-triggers whats-new-requests whats-new-buffs whats-new-favours whats-new-characters whats-new-weapon-food
+      WALKTHROUGH_STEPS: welcome buff-mode-key buff-mode-triggers whats-new-requests whats-new-buffs whats-new-favours whats-new-characters whats-new-weapon-food whats-new-saved
       # The Buffs tab's shots (#408): uitests/pages.lua's Pages.BUFFS_SHOTS
       # (spec/uitests_pages_spec.lua checks they match).
       BUFFS_SHOTS: top buff-mode strangers party raid pvp party-list raid-names party-choice raid-blessings raid-blessings-in raid-blessings-unreadable

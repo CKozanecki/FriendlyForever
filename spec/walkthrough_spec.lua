@@ -627,6 +627,12 @@ describe("The walkthrough", function()
                     inOrder = info.since
                 end
             end
+            -- And the steps for players updating only (#574).
+            for _, info in ipairs(ns.Walkthrough.UPDATE_STEPS) do
+                assert.is_true(type(info.since) == "number" and info.since == math.floor(info.since)
+                    and info.since >= 1, info.title)
+                latest = math.max(latest, info.since)
+            end
             assert.are.equal(ns.Config.WALKTHROUGH_VERSION, latest,
                 "a release that adds a step raises Config.WALKTHROUGH_VERSION to match")
         end)
@@ -1115,7 +1121,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             boot(legacy())
             assert.is_true(tour:IsShown())
             assert.is_true(ns.Walkthrough.WhatsNew())
-            assert.are.equal(4, ns.Walkthrough.Count())
+            assert.are.equal(5, ns.Walkthrough.Count())
             assert.are.equal(1, ns.Walkthrough.Step())
             assert.are.equal("What's new: " .. STEP, tour.title:GetText())
             assert.is_true(choiceShown())
@@ -1137,7 +1143,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             local db = legacy()
             db.walkthrough.seen = 1
             boot(db)
-            assert.are.equal(5, ns.Walkthrough.Count())
+            assert.are.equal(6, ns.Walkthrough.Count())
             assert.is_false(choiceShown(), "not on the requests step")
             wow.run(tour.next, "OnClick")
             assert.are.equal("What's new: " .. STEP, tour.title:GetText())
@@ -1228,6 +1234,8 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             wow.run(tour.next, "OnClick")
             assert.are.equal("What's new: Weapon and food buffs are here to stay", tour.title:GetText(), "then #548's")
             wow.run(tour.next, "OnClick")
+            assert.are.equal("What's new: Weapon and food buffs save again", tour.title:GetText(), "then #574's")
+            wow.run(tour.next, "OnClick")
             assert.is_false(tour:IsShown())
             assert.are.same({ seen = V0, firstRun = false }, ns.db.walkthrough)
             assert.are.same({}, wow.errors)
@@ -1250,6 +1258,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             assert.are.equal("What's new: " .. CHARACTERS_STEP, tour.title:GetText(), "then #508's step")
             wow.run(tour.next, "OnClick")
             wow.run(tour.next, "OnClick") -- #548's step
+            wow.run(tour.next, "OnClick") -- #574's step
             assert.is_false(tour:IsShown())
             assert.are.equal("new", ns.db.buffBack.whoChoice)
             assert.are.same({ seen = V0, firstRun = false }, ns.db.walkthrough)
@@ -1307,6 +1316,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
                     assert.are.equal("What's new: " .. CHARACTERS_STEP, tour.title:GetText())
                     wow.run(tour.next, "OnClick")
                     wow.run(tour.next, "OnClick") -- #548's step
+                    wow.run(tour.next, "OnClick") -- #574's step
                 end
                 assert.is_false(tour:IsShown(), how)
                 assert.are.same(before, settingsBut(ns.db), how .. ": no setting changed")

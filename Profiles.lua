@@ -83,8 +83,8 @@ local sessionKey
 -- identity there. 1.5.2 to 1.7.2 keyed records "realm:First-Surname":
 -- Profiles.ValidateCharacters moves them to the full name.
 local function MyKey()
+    if sessionKey then return sessionKey end -- the first read holds: a surname read nil later can't change it
     local me = Util.UnitFullName("player")
-    if not me then return sessionKey end
     sessionKey = me -- at most 97 bytes (Util.FullName): within MAX_KEY
     return me
 end
@@ -491,6 +491,11 @@ Profiles.RETRY_SECONDS = 2
 
 local Retry -- below
 
+-- Whether this session's login took the settings every character shared as
+-- its own (#574, characterAdopt): the walkthrough's What's new step says so.
+local adopted = false
+function Profiles.Adopted() return adopted end
+
 -- One look for the key, RETRY_SECONDS from now, unless one is already due.
 local function Schedule()
     if retryScheduled then return end
@@ -649,6 +654,10 @@ end
 function Profiles.OnLogin()
     Check()
     local db = ns.db
+    -- Adopting the settings every character shared (#574) is only for a
+    -- login that starts on Default: decided here, before an unreadable name
+    -- switches a shared profile's character to Default for the session.
+    if db.characterAdopt and db.activeProfile ~= Profiles.DEFAULT then db.characterAdopt = nil end
     local key = MyKey()
     ns.Diag.Log("profiles", "login: %s", key and "your name read" or "your name can't be read")
     if not key then
@@ -659,13 +668,14 @@ function Profiles.OnLogin()
     end
     local adopt = db.characterAdopt
     db.characterAdopt = nil
-    -- A file saved by 1.7.x with characterLive false: still false here
-    -- (nothing since loading changes it), so only the profile is checked.
-    if adopt and db.activeProfile == Profiles.DEFAULT then
+    -- A file saved by 1.7.x with characterLive false, on Default (checked
+    -- above): still both here, as nothing since loading changes them.
+    if adopt then
         -- The live settings, every character's while realm reads failed,
         -- become this one's (#574, Config's migration 10).
         -- Kept as its own by the switch or LoadOwn below (StashOwn).
         db.characterLive = key
+        adopted = true
         ns.Diag.Log("profiles", "%s takes the settings every character shared as its own", key)
     end
     local record, new = Record(key)

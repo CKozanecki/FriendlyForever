@@ -405,6 +405,20 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             assert.are.same({}, wow.errors)
         end)
 
+        it("a surname that reads nil or secret later in the session changes nothing", function()
+            login("Ann", annSaved())
+            for _, how in ipairs({ "secret", "none" }) do
+                if how == "secret" then wow.state.units.player.secrets = { surname = true }
+                else wow.state.units.player.surname = nil end
+                wow.fire("PLAYER_ENTERING_WORLD", true, false)
+                assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), how)
+                assert.is_nil(ns.db.characters.Ann, how .. ": no record under the first name alone")
+                assert.are.equal(key("Ann"), ns.db.characterLive, how)
+            end
+            assert.are.same({ true, "sharpening", "none", true, FOOD }, held(logout().characters[key("Ann")].settings))
+            assert.are.same({}, wow.errors)
+        end)
+
         it("a shared profile's character stays on it through a loading screen that says login", function()
             login("Ann", nil)
             nameLoads()
@@ -554,6 +568,20 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             bootAnn(db)
             assert.are.equal("Default", ns.Profiles.Active())
             assert.are.equal("manaOil", ns.db.buffBack.weaponMain, "her own")
+            -- A shared profile in use and Ann's name loading late: the login
+            -- goes to Default while it can't read it, and still adopts nothing.
+            ns = wow.boot({ db = file(false, 9, "Party"), before = function(state)
+                state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true, level = 60,
+                    nameLoading = true }
+                state.realm = ""
+            end })
+            assert.are.equal("Default", ns.Profiles.Active(), "Default while her name can't be read")
+            nameLoads()
+            wow.advance(ns.Profiles.RETRY_SECONDS)
+            assert.are.equal("Party", ns.Profiles.Active(), "back on Party once it can")
+            assert.are.equal("manaOil", rec("Ann").settings.weaponMain, "her own record, never Party's")
+            _G.SlashCmdList.FRIENDLYFOREVER("profile use Default")
+            assert.are.equal("manaOil", ns.db.buffBack.weaponMain, "her own on Default")
             bootAnn(file(false, 10))
             assert.is_nil(ns.db.characterAdopt, "schema 10: an unreadable session under this version")
             assert.are.equal("manaOil", ns.db.buffBack.weaponMain, "her record")
@@ -639,11 +667,99 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
         end)
     end)
 
+    describe("What's new: weapon and food buffs save again (the owner's request)", function()
+        local TITLE = "Weapon and food buffs save again"
+        -- A file 1.7.2 saved: walkthrough version 6 finished, the realm now
+        -- read as "". shared: the live settings were every character's
+        -- (characterLive false), so this login keeps them.
+        local function updated(shared)
+            local db = annSaved()
+            db.walkthrough = { seen = 6, firstRun = false }
+            db.schemaVersion = 9
+            if shared then
+                db.characters = { ["Old Realm:Ann-Vale"] = db.characters[key("Ann")] }
+                db.characterLive = false
+            end
+            ns = wow.boot({ db = db, walkthrough = true, before = function(state)
+                state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true, level = 60 }
+                state.realm = ""
+            end })
+            return ns.Walkthrough.Frame()
+        end
+        local function settings()
+            local copy = ns.Util.DeepCopy(ns.db)
+            copy.walkthrough, copy.diagLog = nil, nil
+            return copy
+        end
+
+        it("shows once after the update, saying this character kept the last session's settings", function()
+            local tour = updated(true)
+            assert.is_true(tour:IsShown())
+            assert.are.equal(1, ns.Walkthrough.Count(), "this step alone")
+            assert.are.equal("What's new: " .. TITLE, tour.title:GetText())
+            local text = tour.stepText:GetText()
+            assert.is_truthy(text:find("now save properly", 1, true))
+            assert.is_truthy(text:find("reset when you logged in or after a loading screen", 1, true))
+            assert.is_truthy(text:find("This character kept the buff settings from your last session. "
+                .. "Your other characters went back to their own.", 1, true))
+            assert.is_truthy(text:find("Weapon and food buffs page", 1, true))
+            assert.is_truthy(text:find("Skipping this changes nothing.", 1, true))
+            assert.is_true(tour.action:IsShown())
+            assert.are.equal("Open the Weapon and food buffs page", tour.action:GetText())
+            local before = settings()
+            wow.settings.opened = nil
+            wow.run(tour.action, "OnClick")
+            assert.are.equal(select(3, ns.Options.Pages()).category:GetID(), wow.settings.opened, "its button opens the page")
+            wow.run(tour.skip, "OnClick")
+            assert.is_false(tour:IsShown())
+            assert.are.same(before, settings(), "the button and Skip change no setting")
+            assert.are.equal(7, ns.db.walkthrough.seen)
+            local again = wow.boot({ db = logout(), walkthrough = true, before = function(state)
+                state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true, level = 60 }
+            end })
+            assert.is_false(again.Walkthrough.Frame():IsShown(), "not again")
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("says nothing about kept settings where none were shared", function()
+            local tour = updated(false)
+            assert.are.equal("What's new: " .. TITLE, tour.title:GetText())
+            assert.is_falsy(tour.stepText:GetText():find("kept", 1, true))
+            assert.is_truthy(tour.stepText:GetText():find("now save properly", 1, true))
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("is never in a new install's walkthrough or the replay from Start here", function()
+            ns = wow.boot({ walkthrough = true })
+            local function titles()
+                local out = {}
+                local tour = ns.Walkthrough.Frame()
+                for _ = 1, 30 do
+                    if not tour:IsShown() then break end
+                    out[#out + 1] = tour.title:GetText()
+                    wow.run(tour.next, "OnClick")
+                end
+                return table.concat(out, "\n")
+            end
+            assert.are.equal(#ns.Walkthrough.STEPS, ns.Walkthrough.Count())
+            assert.are.equal(#ns.Walkthrough.STEPS, #ns.Walkthrough.StepsSince(nil), "every step of the walkthrough")
+            assert.is_falsy(titles():find(TITLE, 1, true), "a new install's")
+            ns.Walkthrough.Start()
+            assert.are.equal(#ns.Walkthrough.STEPS, ns.Walkthrough.Count())
+            assert.is_falsy(titles():find(TITLE, 1, true), "the replay")
+            assert.are.same({}, wow.errors)
+        end)
+    end)
+
     describe("red", function()
         -- Random days of logins, names that load late or never, settings set
         -- on the page, profile switches and reloads. The model keeps what each
         -- character last set, and what the shared profile holds, by itself.
         local KINDS = { "none", "sharpening", "weightstone" }
+        -- What the storms reached, over every seed: logins after a setting
+        -- (on a character's own settings or Party's, its name read or late),
+        -- and late names that load (on its own or Party's).
+        local reach = { readOwn = 0, readShared = 0, lateOwn = 0, lateShared = 0, loadsOwn = 0, loadsShared = 0 }
         for _, seed in ipairs({ 1, 7, 52, 574, 2026, 31337 }) do
             it("seed " .. seed .. ": a character's weapon and food buffs are what it last set, nothing errors", function()
                 random.seed(seed)
@@ -655,6 +771,7 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
                 nameLoads()
                 login("Bo", logout())
                 local db, who, readable = logout(), nil, false
+                local changed = { Ann = false, Bo = false } -- set since the character's last login
                 local function expected()
                     if shared[who] then return party end
                     return own[who]
@@ -671,12 +788,19 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
                         local late = random.random(2) == 1
                         login(who, db, { nameUnread = late })
                         readable = not late
+                        if changed[who] then
+                            local kind = (late and "late" or "read") .. (shared[who] and "Shared" or "Own")
+                            reach[kind] = reach[kind] + 1
+                            changed[who] = false
+                        end
                         check(why .. " login")
                     elseif roll <= 5 and not readable then
                         nameLoads()
                         if random.random(2) == 1 then wow.fire("UNIT_NAME_UPDATE", "player")
                         else wow.advance(ns.Profiles.RETRY_SECONDS) end
                         readable = true
+                        local kind = shared[who] and "loadsShared" or "loadsOwn"
+                        reach[kind] = reach[kind] + 1
                         check(why .. " name loads")
                     elseif roll <= 8 and readable then
                         local on = random.random(2) == 1
@@ -685,6 +809,7 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
                         setOnPage(on, main, food)
                         local now = { on, main, "none", on, food }
                         if shared[who] then party = now else own[who] = now end
+                        changed[who] = true
                         check(why .. " set")
                     elseif roll == 9 and readable then
                         if shared[who] then
@@ -707,5 +832,9 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
                 end
             end)
         end
+
+        it("the storms reach every case: logins after a setting, read and late, on own and shared settings", function()
+            for kind, n in pairs(reach) do assert.is_true(n > 0, kind .. " never reached") end
+        end)
     end)
 end)

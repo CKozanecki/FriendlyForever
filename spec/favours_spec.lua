@@ -486,7 +486,7 @@ describe("Favours (#491)", function()
             boot({ walkthrough = true, db = { enabled = true, buffBack = { sayLine = true },
                 walkthrough = { seen = 3, firstRun = false } } })
             tour = ns.Walkthrough.Frame()
-            assert.are.equal(3, ns.Walkthrough.Count(), "then #508's step and #548's")
+            assert.are.equal(4, ns.Walkthrough.Count(), "then #508's step, #548's and #574's")
             assert.is_true(tour:IsShown())
             assert.are.equal("What's new: Favours: thanking and buffing back", tour.title:GetText())
             assert.are.equal(ns.Options.FAVOURS_TAB, ns.Options.CurrentType(), "it opens the Favours tab")
@@ -499,7 +499,8 @@ describe("Favours (#491)", function()
                 assert.is_truthy(text:find(where, 1, true), where)
             end
             assert.are.same({ "What's new: Favours: thanking and buffing back",
-                "What's new: Each character's own buffs", "What's new: Weapon and food buffs are here to stay" },
+                "What's new: Each character's own buffs", "What's new: Weapon and food buffs are here to stay",
+                "What's new: Weapon and food buffs save again" },
                 whatsNewTitles())
             assert.are.same({ seen = ns.Config.WALKTHROUGH_VERSION, firstRun = false }, ns.db.walkthrough)
         end)
