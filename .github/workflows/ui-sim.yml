@@ -1138,7 +1138,7 @@ jobs:
             done
             # The Favours tab (#101, #491), with the longest "Thank them with" choice.
             shoot options-buff --exec-lua @/shot-lua/tab-favours-both.lua
-            # The General page (#35): it doesn't scroll, so everything must fit.
+            # The General page (#35) as a new install has it; it scrolls since #482.
             shoot general --exec-lua @/shot-lua/page-general-new.lua
             # /friendly move shows the buff back button, unlocked, with nobody owed.
             shoot button --exec-lua "if FriendlyForeverWalkthrough and FriendlyForeverWalkthrough:IsShown() then FriendlyForeverWalkthrough.skip:Click() end; SlashCmdList.FRIENDLYFOREVER('move')"

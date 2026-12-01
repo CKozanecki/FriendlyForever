@@ -1127,3 +1127,137 @@ describe("the UI simulator's error count (#561)", function()
         assert.are.equal(2, #wow.errors)
     end)
 end)
+
+-- #561: at wow-ui-sim f244c42 a text line pinned on both sides keeps the
+-- height it measured before its anchors, so the fill measures the pages
+-- again (Pages.Remeasure) wherever they open, the walkthrough's steps and
+-- the two shots made by inline Lua before included.
+describe("the UI simulator's text measured again (#561)", function()
+    local Pages
+
+    before_each(function()
+        wow.boot({ walkthrough = true })
+        _G.A_Print = function() end
+        _G.A_Admin = { FireEvent = function(event, ...) wow.fire(event, ...) end }
+        dofile("uitests/pages.lua")
+        Pages = _G.FriendlyForeverUIPages
+    end)
+
+    after_each(function()
+        _G.FriendlyForeverUIPages = nil
+        _G.A_Print = nil
+        _G.A_Admin = nil
+    end)
+
+    it("sets each text line's own text again, then sizes a scrolling page's content again (white)", function()
+        local set, fitted = {}, {}
+        local function text(value)
+            return { GetObjectType = function() return "FontString" end, GetText = function() return value end,
+                SetText = function(_, t) set[#set + 1] = t end }
+        end
+        local art = { GetObjectType = function() return "Texture" end }
+        local scroll = { GetObjectType = function() return "ScrollFrame" end,
+            GetScript = function(_, name) return name == "OnShow" and function(s) fitted[#fitted + 1] = s end end }
+        local content = { GetRegions = function() return text("A note that wraps"), art, text(""), text("Two") end,
+            GetParent = function() return scroll end }
+        Pages.Remeasure(content)
+        assert.are.same({ "A note that wraps", "Two" }, set)
+        assert.are.same({ scroll }, fitted)
+    end)
+
+    it("sizes nothing again on a page that doesn't scroll, and takes no frame without an error (black)", function()
+        local set = {}
+        local page = { GetRegions = function()
+            return { GetObjectType = function() return "FontString" end, GetText = function() return "Note" end,
+                SetText = function(_, t) set[#set + 1] = t end }
+        end, GetParent = function() return { GetObjectType = function() return "Frame" end,
+            GetScript = function() error("a page that doesn't scroll was sized as one") end } end }
+        Pages.Remeasure(page)
+        assert.are.same({ "Note" }, set)
+        assert.is_true(pcall(Pages.Remeasure, nil))
+        assert.is_true(pcall(Pages.Remeasure, {}))
+    end)
+
+    it("measures the Weapon and food buffs page and the Favour Ledger themselves, the General page's content (white)",
+        function()
+        local measured = {}
+        Pages.Remeasure = function(frame) measured[#measured + 1] = frame end
+        for _, which in ipairs({ "weapon", "ledger" }) do
+            local page = Pages.Open(which)
+            assert.is_nil(page.content, which .. " has no scrolling content")
+            assert.are.equal(page, measured[#measured], which)
+        end
+        local general = Pages.Open("general")
+        assert.is_truthy(general.content)
+        assert.are.equal(general.content, measured[#measured])
+    end)
+
+    it("measures every options page now shown, and none hidden (white)", function()
+        local measured = {}
+        local weapon = Pages.Open("weapon")
+        local ledger = _G[Pages.LEDGER]
+        ledger:Hide()
+        assert.is_true(weapon:IsVisible())
+        assert.is_false(ledger:IsVisible())
+        Pages.Remeasure = function(frame) measured[#measured + 1] = frame end
+        Pages.RemeasureShown()
+        local got = {}
+        for _, frame in ipairs(measured) do got[frame] = true end
+        assert.is_true(got[weapon], "the Weapon and food buffs page, shown, isn't measured")
+        assert.is_nil(got[ledger], "the Favour Ledger, hidden, is measured")
+    end)
+
+    it("measures a step's pages again and takes the step again from the one before (white)", function()
+        local calls = {}
+        Pages.RemeasureShown = function() calls[#calls + 1] = "measure" end
+        local walkthrough = _G[Pages.WALKTHROUGH]
+        for _, name in ipairs({ "back", "next" }) do
+            local button = walkthrough[name]
+            local click = button.Click
+            button.Click = function(self, ...)
+                calls[#calls + 1] = name
+                return click(self, ...)
+            end
+        end
+        local reached = Pages.OpenWalkthrough("buff-mode-triggers")
+        assert.are.equal(walkthrough, reached)
+        assert.is_truthy(reached.title:GetText():find("turns on and off", 1, true))
+        assert.are.same({ "measure", "back", "measure", "next", "measure" }, { unpack(calls, #calls - 4) })
+    end)
+
+    it("doesn't step back from the first step, where Back is off, but still measures its pages (black)", function()
+        local calls = {}
+        Pages.RemeasureShown = function() calls[#calls + 1] = "measure" end
+        local back = _G[Pages.WALKTHROUGH].back
+        local click = back.Click
+        back.Click = function(self, ...)
+            calls[#calls + 1] = "back"
+            return click(self, ...)
+        end
+        assert.is_truthy(Pages.OpenWalkthrough("welcome"))
+        assert.are.same({ "measure" }, calls)
+    end)
+
+    it("shows the Favours tab with thank-with both, and the General page as a new install has it, for their shots (white)",
+        function()
+        local opened
+        Pages.OpenTab = function(name)
+            opened = name
+            return {}
+        end
+        Pages.ShowFavoursThankBoth()
+        assert.are.equal("favours", opened)
+        assert.are.equal("both", _G.FriendlyForeverDB.buff.thankStyle)
+        Pages.ShowGeneralNew()
+        assert.are.equal(_G[Pages.GENERAL].category:GetID(), wow.settings.opened)
+        assert.is_true(_G[Pages.GENERAL]:IsShown())
+        -- Both shots are made from pages.lua, so their text is measured again.
+        local workflow = wow.readFile(".github/workflows/ui-sim.yml")
+        assert.is_truthy(workflow:find("printf '\\nFriendlyForeverUIPages.ShowFavoursThankBoth()\\n'; } \\\n"
+            .. '            > "$states/tab-favours-both.lua"', 1, true))
+        assert.is_truthy(workflow:find("printf '\\nFriendlyForeverUIPages.ShowGeneralNew()\\n'; } \\\n"
+            .. '            > "$states/page-general-new.lua"', 1, true))
+        assert.is_truthy(workflow:find("\n%s*shoot options%-buff %-%-exec%-lua @/shot%-lua/tab%-favours%-both%.lua\n"))
+        assert.is_truthy(workflow:find("\n%s*shoot general %-%-exec%-lua @/shot%-lua/page%-general%-new%.lua\n"))
+    end)
+end)
