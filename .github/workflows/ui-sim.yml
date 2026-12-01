@@ -977,6 +977,13 @@ jobs:
           # The Find a setting box with its results (#557).
           { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowFind()\n'; } \
             > "$states/tab-find.lua"
+          # The Favours tab with its longest "Thank them with" choice (#101, #491),
+          # and the General page as a new install has it (#35): through
+          # uitests/pages.lua, so their text is measured at its anchors (#561).
+          { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowFavoursThankBoth()\n'; } \
+            > "$states/tab-favours-both.lua"
+          { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowGeneralNew()\n'; } \
+            > "$states/page-general-new.lua"
           # The passers-by note under its switch, friendly nameplates off (#521).
           { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowPassersByNameplates()\n'; } \
             > "$states/tab-favours-nameplates.lua"
@@ -1130,9 +1137,9 @@ jobs:
               shoot "options-buffs-$shot" --exec-lua "@/shot-lua/buffs-$shot.lua"
             done
             # The Favours tab (#101, #491), with the longest "Thank them with" choice.
-            shoot options-buff --exec-lua "if FriendlyForeverWalkthrough and FriendlyForeverWalkthrough:IsShown() then FriendlyForeverWalkthrough.skip:Click() end; FriendlyForeverDB.buff.thankStyle = 'both'; SlashCmdList.FRIENDLYFOREVER(''); for _, f in ipairs({ FriendlyForeverOptionsPanel:GetChildren() }) do local c = f.GetScrollChild and f:GetScrollChild(); for _, b in ipairs(c and { c:GetChildren() } or {}) do if b.GetText and b:GetText() == 'Favours' then b:GetScript('OnClick')(b) end end end"
+            shoot options-buff --exec-lua @/shot-lua/tab-favours-both.lua
             # The General page (#35): it doesn't scroll, so everything must fit.
-            shoot general --exec-lua "if FriendlyForeverWalkthrough and FriendlyForeverWalkthrough:IsShown() then FriendlyForeverWalkthrough.skip:Click() end; SlashCmdList.FRIENDLYFOREVER(''); Settings.OpenToCategory(FriendlyForeverOptionsPanel.generalPage.category:GetID())"
+            shoot general --exec-lua @/shot-lua/page-general-new.lua
             # /friendly move shows the buff back button, unlocked, with nobody owed.
             shoot button --exec-lua "if FriendlyForeverWalkthrough and FriendlyForeverWalkthrough:IsShown() then FriendlyForeverWalkthrough.skip:Click() end; SlashCmdList.FRIENDLYFOREVER('move')"
             # A favour owed: someone outside your group buffed you.

@@ -1,4 +1,4 @@
--- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497
+-- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561
 -- The UI simulator's fill (uitests/pages.lua), loaded against the simulated
 -- client. The addon checks saved settings when it uses them and repairs what
 -- it can't trust, so a fill it would throw away leaves the simulator's
@@ -1075,5 +1075,55 @@ describe("the UI simulator's raid assignments window (#497)", function()
         -- Only the widgets: the addon keeps no assignments from it.
         assert.are.equal(0, #ns.RaidLead.Items())
         window:Hide()
+    end)
+end)
+
+-- #561: pages.lua counts the errors the client's error handler gets, the
+-- script time limits' by kind and every one by its first line, for the
+-- scenarios' last FACT lines, and passes each on to the handler it found.
+describe("the UI simulator's error count (#561)", function()
+    local installed
+
+    before_each(function()
+        wow.boot()
+        _G.A_Print = function() end
+        installed = nil
+        _G.seterrorhandler = function(fn) installed = fn end
+        dofile("uitests/pages.lua")
+    end)
+
+    after_each(function()
+        _G.FriendlyForeverUIPages = nil
+        _G.A_Print = nil
+        _G.seterrorhandler = nil
+    end)
+
+    it("counts each kind of time limit and each error by its first line, and passes every one on (white)", function()
+        local Pages = _G.FriendlyForeverUIPages
+        assert.is_function(installed)
+        installed("Interface/AddOns/X.lua:1: script ran too long\nstack")
+        installed("insecure scripts exceeded execution limit for addon FriendlyForever")
+        installed("Interface/AddOns/X.lua:1: script ran too long\nother stack")
+        installed("attempt to index a nil value")
+        assert.are.same({ "script ran too long", "insecure scripts exceeded execution limit for addon FriendlyForever" },
+            Pages.scriptLimits.order)
+        assert.are.equal(2, Pages.scriptLimits.count["script ran too long"])
+        assert.are.same({ "Interface/AddOns/X.lua:1: script ran too long",
+            "insecure scripts exceeded execution limit for addon FriendlyForever", "attempt to index a nil value" },
+            Pages.errors.order)
+        assert.are.equal(2, Pages.errors.count["Interface/AddOns/X.lua:1: script ran too long"])
+        -- The client's own handler got all four, unchanged.
+        assert.are.equal(4, #wow.errors)
+        assert.are.equal("Interface/AddOns/X.lua:1: script ran too long\nstack", wow.errors[1])
+    end)
+
+    it("counts an error that isn't a string by its text, and shortens a long first line (black)", function()
+        local Pages = _G.FriendlyForeverUIPages
+        installed({})
+        installed(string.rep("x", 300))
+        assert.are.equal(2, #Pages.errors.order)
+        assert.are.equal(200, #Pages.errors.order[2])
+        assert.are.equal(0, #Pages.scriptLimits.order)
+        assert.are.equal(2, #wow.errors)
     end)
 end)

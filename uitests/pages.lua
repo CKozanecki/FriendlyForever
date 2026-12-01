@@ -278,8 +278,34 @@ function Pages.Open(which)
     if page:IsShown() then page:Hide() end
     Settings.OpenToCategory(page.category:GetID())
     if not page:IsShown() then page:Show() end
-    Pages.Remeasure(page.content)
+    -- Its scrolling content, or the page itself where its lines sit on it
+    -- (the Weapon and food buffs page, the Favour Ledger).
+    Pages.Remeasure(page.content or page)
     return page
+end
+
+-- Remeasure on every options page and the main panel now shown (#561): the
+-- walkthrough's steps open them through the addon's own code.
+function Pages.RemeasureShown()
+    local panel = _G[Pages.PANEL]
+    if type(panel) == "table" and panel:IsVisible() then
+        for _, child in ipairs({ panel:GetChildren() }) do
+            local content = child.GetScrollChild and child:GetScrollChild()
+            if content then Pages.Remeasure(content) end
+        end
+    end
+    for _, which in ipairs({ "start", "general", "ledger", "weapon", "guild" }) do
+        local page = _G[PAGE_FRAMES[which]]
+        if type(page) == "table" and page.IsVisible and page:IsVisible() then Pages.Remeasure(page.content or page) end
+    end
+end
+
+-- For the screenshot job: the General page as a new install has it, its
+-- lists empty (#35), opened from the main panel.
+function Pages.ShowGeneralNew()
+    Pages.SkipWalkthrough()
+    SlashCmdList.FRIENDLYFOREVER("")
+    Pages.Open("general")
 end
 
 -- For the screenshot job: fill the pages, then show one. The Guild page
@@ -628,6 +654,14 @@ function Pages.ShowTab(name)
     Pages.OpenTab(name)
 end
 
+-- For the screenshot job: the Favours tab with its longest "Thank them
+-- with" choice, both (#101, #491).
+function Pages.ShowFavoursThankBoth()
+    Pages.SkipWalkthrough()
+    FriendlyForeverDB.buff.thankStyle = "both"
+    Pages.OpenTab("favours")
+end
+
 -- The Find a setting box with results (#557), for the screenshot job: the
 -- main panel opened, with a word typed in as a player types it, so its list
 -- shows over the tabs. "buff" gives a full list and its count of the rest.
@@ -962,10 +996,27 @@ function Pages.OpenWalkthrough(name)
         start.widgets.tour:Click()
     end
     local walkthrough = _G[Pages.WALKTHROUGH]
+    local function AtStep()
+        return walkthrough:IsShown() and (walkthrough.title:GetText() or ""):find(wanted.title, 1, true) ~= nil
+    end
     -- At most one click a step, so a title never found can't loop forever.
     for _ = 1, 20 do
         if not walkthrough:IsShown() then break end
-        if (walkthrough.title:GetText() or ""):find(wanted.title, 1, true) then return walkthrough end
+        if AtStep() then
+            -- The pages a step opened are measured again (Pages.Remeasure,
+            -- #561), and the step taken again from the one before, so it
+            -- places its row from their heights as the game's would be.
+            Pages.RemeasureShown()
+            local back = walkthrough.back
+            if back and back:IsShown() and back:IsEnabled() then
+                back:Click()
+                Pages.RemeasureShown()
+                walkthrough.next:Click()
+                Pages.RemeasureShown()
+                if not AtStep() then break end
+            end
+            return walkthrough
+        end
         walkthrough.next:Click()
     end
     local why = "the walkthrough never reached " .. name

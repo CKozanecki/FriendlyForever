@@ -1362,7 +1362,9 @@ end
 -- In the game a text line with no height set grows with its wrapped text,
 -- and pushes down whatever is anchored below it. Where the client wraps a
 -- line onto fewer lines than the game would (WrappedLines, a guard since
--- the client wraps lines pinned on both sides, #561), nothing moves there.
+-- the client wraps lines pinned on both sides, #561), or draws its text
+-- taller than its own box (the height it measured before its anchors,
+-- #561), nothing moves there.
 -- This works out where each region would end in the game: pushed down by the
 -- extra lines of every text line above it, and lower still by its own extra
 -- lines, at the pessimistic 17 px a line (docs/ui-simulator.md). Prints a
@@ -1452,7 +1454,18 @@ local function PushedDownInside(frame, label)
             local tl, tr = Edges(region, "GetLeft", "GetRight")
             local wrapped = tl and WrappedLines(region, tl, tr)
             local count = Measure(region, "GetNumLines") or 1
-            if wrapped and wrapped > count then extra[region] = (wrapped - count) * PUSH_LINE end
+            local grow = wrapped and wrapped > count and (wrapped - count) * PUSH_LINE or 0
+            -- Its text drawn taller than its own box: the client wrapped it
+            -- but kept a shorter height (docs/ui-simulator.md, #561), where
+            -- the game's box grows and pushes down what hangs below. A line
+            -- pinned on its top and bottom keeps between them.
+            local height = Measure(region, "GetStringHeight")
+            local top, bottom = Edges(region, "GetTop", "GetBottom")
+            if height and top and not (AnchoredOn(region, "TOP") and AnchoredOn(region, "BOTTOM"))
+                and height - (top - bottom) > 1 then
+                grow = math.max(grow, height - (top - bottom))
+            end
+            if grow > 0 then extra[region] = grow end
         end
     end
     for _, child in ipairs({ frame:GetChildren() }) do
