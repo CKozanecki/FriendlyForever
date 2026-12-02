@@ -27,6 +27,7 @@ Friendly Forever makes you the friendliest adventurer in WoW Forever: it greets,
 One tab holds all of it: thanking players who buff you, offering your buff back, buff requests, passers-by and the buff button, with two sets of 30 editable lines, **Thank-you lines** and **When my buff lands**.
 
 - **Return the favour:** when a stranger buffs you, a button offers your buff back. One key press or click casts it on them and gives you your own target back.
+- **Move the button:** drag it anywhere. On the **Favours** tab, **Move the buff button** unlocks it (the same as `/friendly move`) and **Reset position** puts it back where it starts.
 - **Picks the right buff:** your buffs in the order you choose, never one they already have or their class can't use. A buff of yours that's wearing thin on them is renewed. It casts the highest rank their level allows, and says so when it steps down.
 - **The Buffs tab:** each character's own buff order, with each buff's icon, and Never offer, on one tab. For every buff you choose who gets it in each place: Strangers (players outside your group who buff you), Party, Raid and PvP. Choose by role (Tanks, Healers, Damage), by class or Everyone, add names that always or never get it, or turn it Off.
 - **Knows who buffed you:** when the game can't name a stranger who buffed you, their copy of Friendly Forever quietly tells yours, so you can thank them by name.
