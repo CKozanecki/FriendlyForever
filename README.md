@@ -169,7 +169,7 @@ When someone outside your group buffs you, a small button appears with their nam
 - **Say a line when my buff lands** (off by default, on the **Favours** tab; it stays on for players who had it on before 1.5): 30 editable lines, with the flavour placeholders and `{buff}`. The line is said only after the game confirms your buff reached them, never for a cast that failed, went to someone else or found nobody. It goes the way **Thank them with** says: a line in /say (also for a line and an emote), a whisper to them, or a plain `/thank` aimed at them for the emote. Like a thank-you, a /say line goes out on your next key press or buff button press (the game only lets /say follow one) and is dropped if that takes more than 30 seconds; a `/thank` needs no key press.
 - **In combat** the button is empty: it clears itself as a fight starts and fills again afterwards. The game locks secure buttons in fights, so whatever it held would otherwise stay on it, aimed at the world outside the fight.
 - **Say a line** only while the addon may speak: not while snoozed, or AFK with "Don't send messages while I'm AFK" on.
-- `/friendly move` unlocks the button so you can drag it, and locks it again. `/friendly buffback` shows exactly what the button holds and why, for checking in game.
+- `/friendly move` unlocks the button so you can drag it, and locks it again. The Favours tab does the same with **Move the buff button**, and **Reset position** puts it back where it starts. `/friendly buffback` shows exactly what the button holds and why, for checking in game.
 
 ### Buff mode
 

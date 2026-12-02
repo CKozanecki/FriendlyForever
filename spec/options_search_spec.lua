@@ -1,4 +1,4 @@
--- Spec: #557, #48, #47, #208, #274, #179, #408, #45, #491, #496, #544, #555
+-- Spec: #557, #48, #47, #208, #274, #179, #408, #45, #491, #496, #544, #555, #581
 -- Finding a setting: /friendly find <word> and the table it reads
 -- (OptionsIndex.lua). The game's Settings search no longer lists them: what
 -- we'd add to it tainted the panel (#555, spec/settings_taint_spec.lua).
@@ -125,7 +125,7 @@ describe("Finding a setting (#48)", function()
                 ["Blessings I give in this raid"] = true, ["Buff mode key"] = true,
                 ["Buff mode turns off again"] = true, ["Thank-you lines or When my buff lands"] = true,
                 ["Share your settings"] = true, ["Snooze"] = true, ["Profiles"] = true,
-                ["Never greet or thank"] = true,
+                ["Never greet or thank"] = true, ["Move the buff button or Reset position"] = true,
                 -- The Guild page's (#496): ranks named as the game gives
                 -- them, and each list's rows and Newer and Older.
                 ["Ranks that lead with the guild master"] = true, ["Veto a line said recently"] = true,

@@ -747,6 +747,7 @@ local function FillFavours()
         "BOTTOMLEFT", 0, -16)
 
     widgets.showInCities:SetChecked(back.showInCities)
+    widgets.moveButton:SetText(back.unlocked == true and Options.LOCK_TEXT or Options.MOVE_TEXT)
     FillBox(widgets.steppers.renewPercent.box, tostring(back.renewPercent))
 
     for msgType, button in pairs(widgets.linesTabs) do button:SetEnabled(msgType ~= favourLines) end
@@ -1086,11 +1087,21 @@ function Options.CreateFavours(content, tabsBottom)
     renew.label:SetPoint("TOPLEFT", widgets.showInCities, "BOTTOMLEFT", 4, -8)
     widgets.steppers.renewPercent = renew
 
+    -- Moving the button (#581): what /friendly move does, and putting it back.
+    widgets.moveButton = Button(content, Options.MOVE_TEXT, 190, function() Options.ToggleMove() end)
+    widgets.moveButton:SetPoint("TOPLEFT", renew.label, "BOTTOMLEFT", 0, -10)
+    widgets.resetPosition = Button(content, Options.RESET_TEXT, 150, function() Options.ResetButtonPosition() end)
+    widgets.resetPosition:SetPoint("LEFT", widgets.moveButton, "RIGHT", 8, 0)
+    widgets.moveHelp = Label(content, Options.MOVE_HELP, "GameFontHighlightSmall")
+    widgets.moveHelp:SetPoint("TOPLEFT", widgets.moveButton, "BOTTOMLEFT", 0, -6)
+    widgets.moveHelp:SetPoint("RIGHT", content, "RIGHT", -24, 0)
+    widgets.moveHelp:SetWordWrap(true)
+
     -- Who gets each buff, the order, Never offer and buff mode are on the
     -- Buffs tab (#408, #491).
     widgets.buffsLink = Label(content, "Who gets which buff, the buff order, Never offer and buff mode are on "
         .. "the Buffs tab.", "GameFontNormalSmall")
-    widgets.buffsLink:SetPoint("TOPLEFT", renew.label, "BOTTOMLEFT", 0, -14)
+    widgets.buffsLink:SetPoint("TOPLEFT", widgets.moveHelp, "BOTTOMLEFT", 0, -14)
     widgets.openBuffs = Button(content, "Open the Buffs tab", 150, function() Options.SelectType(Options.BUFFS_TAB) end)
     widgets.openBuffs:SetPoint("TOPLEFT", widgets.buffsLink, "BOTTOMLEFT", 0, -6)
 
@@ -1116,6 +1127,52 @@ function Options.CreateFavours(content, tabsBottom)
     widgets.linesHelp:SetPoint("TOPLEFT", widgets.linesTabs[Options.FAVOUR_LINES[1]], "BOTTOMLEFT", 0, -8)
     widgets.linesHelp:SetPoint("RIGHT", content, "RIGHT", -24, 0)
     widgets.linesHelp:SetWordWrap(true)
+end
+
+------------------------------------------------------------------------
+-- Moving the buff button (#581): the same move /friendly move does
+-- (BuffButton.SetUnlocked), with the same refusals, and a reset to the
+-- default place. No new saved fields: buffBack.unlocked and .position.
+------------------------------------------------------------------------
+
+Options.MOVE_TEXT = "Move the buff button"
+Options.LOCK_TEXT = "Lock the buff button"
+Options.RESET_TEXT = "Reset position"
+Options.MOVE_HELP = "Unlocked, the button can be dragged, and locking it keeps where you put it. "
+    .. "Reset position puts it back where it starts and locks it. Neither works in a fight."
+
+-- Unlocks the button for dragging, or locks it where it is.
+function Options.ToggleMove()
+    local unlock = not BuffBack().unlocked -- healed first if lost (#387)
+    local ok, why = ns.BuffButton.SetUnlocked(unlock)
+    if not ok then
+        ns.Print("can't move the buff button: " .. why)
+    else
+        ns.Print(unlock and "buff button unlocked: drag it, then lock it again to keep the place."
+            or "buff button locked where it is.")
+    end
+    Options.Refresh()
+end
+
+-- Puts the button at its default place and locks it. A damaged saved
+-- position never stops it: the default is copied in, not read back.
+function Options.ResetButtonPosition()
+    if InCombatLockdown() then
+        ns.Print("can't move the buff button: it can't be moved in combat")
+        return
+    end
+    local default = Config.DEFAULTS.buffBack.position
+    local cfg = BuffBack()
+    cfg.position = Config.CleanPosition(nil, default)
+    local frame = ns.BuffButton.Frame()
+    if frame then
+        frame:ClearAllPoints()
+        frame:SetPoint(default.point, UIParent, default.point, default.x, default.y)
+    end
+    -- Locks it and saves where it now sits, the default.
+    if not ns.BuffButton.SetUnlocked(false) then cfg.unlocked = false end
+    ns.Print("buff button put back where it starts, and locked.")
+    Options.Refresh()
 end
 
 ------------------------------------------------------------------------
@@ -1614,7 +1671,9 @@ function Options.CreateStartPage()
     w.buffModeSwitch = Note(area, w.buffModeKey, "Turn buff mode on or off by hand: shift-click the minimap button "
         .. "(its tooltip shows whether it's on), or type /friendly buffmode. Right-click on the minimap button "
         .. "turns the whole addon on or off.")
-    w.passersByNote = Note(area, w.buffModeSwitch, "")
+    w.moveNote = Note(area, w.buffModeSwitch,
+        "You can move the buff button from the Favours tab, under \"The buff button\".")
+    w.passersByNote = Note(area, w.moveNote, "")
     w.openPassersBy = Button(area, "Passers-by switch (Favours tab)", 230, function()
         Options.OpenTab(Options.FAVOURS_TAB, "passersBy")
     end)
