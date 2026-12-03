@@ -10,6 +10,7 @@ The rules every agent session follows, whatever the product, are in AGENTS.md, i
 
 - **Reviewer agents:** run the architecture review with the `lua-architect` agent and the testing review with the `lua-tester` agent ([`.claude/agents/`](.claude/agents/)). Their files hold the scope, the output format and the lessons of past reviews. Tell each one:
   - the worktree path and the diff range to review;
+  - for a PR that touches a game API, its patch-notes citation;
   - that "everything is OK" is a valid answer;
   - to report only real defects, each with file:line and a concrete failure scenario;
   - to restore every mutation and leave `git status` clean;
