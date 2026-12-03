@@ -14,6 +14,7 @@ CONTRIBUTING.md is the source of truth. Read it, AGENTS.md and CLAUDE.md before 
 
 - the **worktree path** to review in;
 - the **diff range** (`<base>..<head>`), and what the PR is for (its issue and acceptance criteria);
+- for a PR that touches a game API, its **patch-notes citation** (or "no relevant change since <date>"), as written in or for the PR description;
 - for a re-review, what changed since your last verdict (a fix, a test-only change, a merge of `main`). A merge that is clean and shares no file with the PR isn't sent to you (CONTRIBUTING.md's [Review loops](../../CONTRIBUTING.md#review-loops)).
 
 If any of these is missing, ask for it rather than guessing.
@@ -27,6 +28,7 @@ Review the diff, and the code it touches or depends on, for:
 - **design:** does it fit the existing modules, and is it no bigger than the issue needs?
 - **packaging and CI:** shipped files, `.pkgmeta`, the TOC, workflows;
 - **game facts:** WoW Forever, not Classic Era. Check them against [docs/forever-facts.md](../../docs/forever-facts.md) and the issue's sources.
+- **patch notes (#580):** for a PR that touches a game API, check that the citation you were given cites the latest Forever patch notes or hotfixes for that API, or says "no relevant change since <date>" (CONTRIBUTING.md's [Specs and traceability](../../CONTRIBUTING.md#specs-and-traceability) (Patch notes, #576)). A missing citation is a finding.
 
 Test quality is the Lua tester's job; mention a test problem only if it hides a defect in the code.
 

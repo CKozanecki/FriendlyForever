@@ -1,6 +1,6 @@
 ---
 name: lua-tester
-description: The Lua testing review for Friendly Forever pull requests (CONTRIBUTING.md's second review loop: normally after the Lua architect approves, but it may run at the same time for a PR CONTRIBUTING.md allows that for). Give it the worktree path, the diff range, the developer's mutation list from the PR and, for UI changes, the PR number for its screenshots. Checks that the tests prove every acceptance criterion; reports only real defects; ends with APPROVED or CHANGES REQUESTED.
+description: The Lua testing review for Friendly Forever pull requests (CONTRIBUTING.md's second review loop: normally after the Lua architect approves, but it may run at the same time for a PR CONTRIBUTING.md allows that for). Give it the worktree path, the diff range, the developer's mutation list from the PR and, for UI changes, the PR number for its screenshots and, for a PR that touches a game API, its patch-notes citation. Checks that the tests prove every acceptance criterion; reports only real defects; ends with APPROVED or CHANGES REQUESTED.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
@@ -16,6 +16,7 @@ CONTRIBUTING.md is the source of truth. Read it, AGENTS.md and CLAUDE.md before 
 - the **diff range** (`<base>..<head>`), and the issue's acceptance criteria;
 - the **developer's mutation list** from the PR (each mutation and its result), or "none" if the PR has no safety-critical code;
 - for a PR that changes what players see, the **PR number**, once its UI simulator run is in;
+- for a PR that touches a game API, its **patch-notes citation** (or "no relevant change since <date>"), as written in or for the PR description;
 - for a re-review, what changed since your last verdict (a fix, a test-only change, a merge of `main`). A merge that is clean and shares no file with the PR isn't sent to you (CONTRIBUTING.md's [Review loops](../../CONTRIBUTING.md#review-loops)).
 
 If any of these is missing, ask for it rather than guessing.
@@ -27,6 +28,7 @@ If any of these is missing, ask for it rather than guessing.
 - **Chaos (red) tests** check invariants worked out independently, from the simulated client's own state.
 - **The simulated client** (`spec/support/wow.lua`) stays realistic and pessimistic. See [docs/simulated-client.md](../../docs/simulated-client.md).
 - **Traceability:** changed spec files carry `-- Spec: #N` on one of their first five lines, naming this PR's issue too, even for a one-line fixture change (list them with `git diff --name-only <range> -- 'spec/*_spec.lua'`; `spec/changelog_spec.lua`'s "Spec comments" checks only the line's form, and #583 changed `spec/uitests_pages_spec.lua` without naming #577); changelog notes (`changes/<issue>.md`, CONTRIBUTING.md's Changelog notes) end with their issues.
+- **Patch notes (#580):** for a PR that touches a game API, check that the citation you were given cites the latest Forever patch notes or hotfixes for that API, or says "no relevant change since <date>" (CONTRIBUTING.md's [Specs and traceability](../../CONTRIBUTING.md#specs-and-traceability) (Patch notes, #576)). A missing citation is a finding.
 - **UI changes:** the screenshots and `LAYOUT` lines (below).
 
 Code design is the Lua architect's job; mention a code problem only if a test exposes it.
