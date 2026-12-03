@@ -705,14 +705,15 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 -- right before launch (#208), and the [@player] cast added since (#198),
 -- which is unconfirmed: #213. The simulation stays as it is, as a record of
 -- what it models.
---   Pressing a disabled button (#562, unconfirmed for key bindings: #563):
+--   Pressing a disabled button (#562; key bindings confirmed in game, #563):
 --                         wow.press and wow.pressHalf do nothing on a button
 --                         that is disabled (SetEnabled(false) or Disable()):
 --                         no PreClick, OnClick or PostClick and no secure
 --                         action, as Button:Click does. The mouse case is
 --                         standard UI behaviour; that a key binding
 --                         (CLICK <name>:LeftButton) also does nothing is
---                         the pessimistic guess. Enable() or
+--                         confirmed in game (the owner, 3 Dec 2026, on
+--                         1.7.2: #563). Enable() or
 --                         SetEnabled(true) makes it work again.
 --   GetPoint past the last anchor (#491, unconfirmed: #504): a region's
 --                         GetPoint(n) for an n past GetNumPoints() (none
@@ -1284,7 +1285,8 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         the panel through an event (SETTINGS_PANEL_OPEN),
 --                         so neither taints it. The blame and the Discord
 --                         call match the player's report on #555; that the
---                         fix ends them in game is #556's check.
+--                         fix ends them is confirmed in game (the owner,
+--                         3 Dec 2026, on 1.7.2: #556).
 ------------------------------------------------------------------------
 
 local function targetableName(u)
