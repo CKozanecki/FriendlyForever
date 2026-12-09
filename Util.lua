@@ -179,10 +179,13 @@ local function WearsMount()
     for i = 1, ns.Offers.MAX_AURAS do
         local ok, aura = pcall(auras, "player", i, "HELPFUL")
         if not ok or aura == nil then return false end
-        local id = type(aura) == "table" and not Util.IsSecret(aura) and aura.spellId or nil
-        if type(id) == "number" and not Util.IsSecret(id) then
+        -- Read with no test of its own: "x and aura.spellId or nil" would
+        -- test a secret spell ID for truth, which raises in the game.
+        local id
+        if type(aura) == "table" and not Util.IsSecret(aura) then id = aura.spellId end
+        if not Util.IsSecret(id) and type(id) == "number" then
             local _, mount = pcall(mountFrom, id) -- an error gives its message: not a number
-            if type(mount) == "number" and not Util.IsSecret(mount) then return true end
+            if not Util.IsSecret(mount) and type(mount) == "number" then return true end
         end
     end
     return false
