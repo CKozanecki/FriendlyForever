@@ -64,6 +64,10 @@
 -- them stays on (the button is hidden meanwhile, #589) and offers what's
 -- missing once you dismount or land. The first pull and the timeout still
 -- end it. Riding never counts as something to do for turning on.
+-- Nor does the missing-buff trigger turn it on while you ride (#597, the
+-- owner): a buff that goes missing or runs low during the ride isn't noted,
+-- so it's new at the first look after you dismount or land, and turns buff
+-- mode on then. The other triggers are unchanged.
 -- Turned on in a dungeon or raid, it waits for everyone (#256): it stays on
 -- until every member is in there with you and has your buffs, or until the
 -- first pull, whichever comes first. The timeout doesn't apply inside until
@@ -398,6 +402,13 @@ local function CheckMissing(fightEnded)
         lastMissing = {}
         return
     end
+    -- Mounted or on a flight path (#597, the owner): nothing turns on, and a
+    -- buff gone missing or low isn't noted, so it's new at the first look
+    -- after you dismount or land. What was missing before stays noted, and
+    -- one seen recast is forgotten, so its next drop counts. While nothing is
+    -- noted yet (after a login, or leaving a group), that waits too.
+    local riding = ns.Util.Riding() ~= nil
+    if riding and lastMissing == nil then return end
     local list, worn, groupKnown, low, solo = MissingNow()
     -- A pair dismissed is forgotten once it's recast (#397): any copy, if
     -- it was missing; one put up after the low one, if it was low. Not a
@@ -408,7 +419,7 @@ local function CheckMissing(fightEnded)
         if at and (was == true or (type(at) == "number" and at > was + 1)) then dismissed[key] = nil end
     end
     local now, first = {}, nil
-    for _, offer in ipairs(list) do
+    for _, offer in ipairs(not riding and list or {}) do
         local key = KeyOf(offer)
         now[key] = low[key] or true
         if not first and not dismissed[key] and (fightEnded or (lastMissing and not lastMissing[key])) then
