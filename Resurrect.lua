@@ -200,13 +200,22 @@ function Resurrect.Next(out)
     local prefix, count = Slots()
     if prefix == nil and count == 0 then return nil end
     if prefix == nil then return nil, "can't tell who is in your group" end
-    -- Anyone dead at all, before reading anything about you.
+    -- Anyone dead at all, before reading anything about you. A member the
+    -- game plainly says is alive is forgotten by the notes about a death of
+    -- theirs: a second death after they accepted, or after a refusal, is a
+    -- new one, offered at once.
+    local noted = next(given) ~= nil or next(heldBack) ~= nil
     local units = {}
     for i = 1, count do
         local unit = prefix .. i
-        if Read(UnitExists, unit) == true and Read(UnitIsUnit, unit, "player") == false
-            and Read(UnitIsDeadOrGhost, unit) == true then
-            units[#units + 1] = unit
+        if Read(UnitExists, unit) == true and Read(UnitIsUnit, unit, "player") == false then
+            local dead = Read(UnitIsDeadOrGhost, unit)
+            if dead == true then
+                units[#units + 1] = unit
+            elseif dead == false and noted then
+                local name = Util.UnitFullName(unit)
+                if name then given[name], heldBack[name] = nil, nil end
+            end
         end
     end
     if #units == 0 then return nil end

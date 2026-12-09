@@ -356,11 +356,39 @@ describe("Resurrect with buff button (#599)", function()
             wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
             wow.declineResurrect("party1") -- the game's answer gone: still dead
             notOffered("yours reached them")
+            -- A moment the game won't say whether they're dead isn't them alive again.
+            local was = _G.UnitIsDeadOrGhost
+            _G.UnitIsDeadOrGhost = function(unit) if unit == "party1" then return wow.secret(false) end return was(unit) end
+            refresh()
+            _G.UnitIsDeadOrGhost = was
+            notOffered("still the same death")
             wow.advance(ns.Resurrect.ACCEPT_SECONDS - 2)
             notOffered("still inside the window")
             wow.advance(2)
             refresh()
             assert.are.equal(rezMacro("party1"), macro(), "offered again once the window is over")
+        end)
+
+        it("a second death after they accepted, or after a refusal, is offered at once (white)", function()
+            deadAnn()
+            press()
+            wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
+            wow.acceptResurrect("party1")
+            refresh()
+            wow.advance(5)
+            wow.killUnit("party1")
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro(), "a new death, inside the minute")
+            -- A refusal about them, then someone else brings them back, then they die again.
+            wow.state.castFailures["Ann-Vale"] = wow.OUT_OF_RANGE_ERROR
+            press()
+            wow.state.castFailures["Ann-Vale"] = nil
+            notOffered("held back")
+            wow.acceptResurrect("party1")
+            refresh()
+            wow.killUnit("party1")
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro(), "a new death, inside the hold")
         end)
 
         it("its macro takes only a group slot and a safe spell name", function()
@@ -457,6 +485,12 @@ describe("Resurrect with buff button (#599)", function()
             local found = ns.OptionsIndex.Find("rez")
             assert.are.equal("Resurrect with buff button", found[1].name)
             assert.are.equal(1, #ns.OptionsIndex.Find("resurrect ghost"))
+            for _, word in ipairs({ "revive", "druid", "redemption", "ancestral", "res" }) do
+                local hits = ns.OptionsIndex.Find(word)
+                local named = false
+                for _, hit in ipairs(hits) do named = named or hit.name == "Resurrect with buff button" end
+                assert.is_true(named, word)
+            end
         end)
 
         it("a damaged value reads as off, and loading heals it", function()
@@ -506,6 +540,27 @@ describe("Resurrect with buff button (#599)", function()
             assert.are.equal(STEP, steps[#steps - 1].title)
             assert.are.equal(8, steps[#steps - 1].since)
             assert.are.equal(8, ns.Config.WALKTHROUGH_VERSION)
+        end)
+    end)
+
+    describe("after an update that adds Resurrect.lua and a /reload (no restart)", function()
+        it("asks for a restart instead of erroring, and sends nothing (black)", function()
+            wow.reset()
+            local loaded = {}
+            local _, files = wow.parseToc()
+            for _, file in ipairs(files) do
+                if file ~= "Resurrect.lua" then assert(loadfile(wow.ROOT .. file))(wow.ADDON_NAME, loaded) end
+            end
+            wow.fire("ADDON_LOADED", wow.ADDON_NAME)
+            wow.fire("PLAYER_ENTERING_WORLD", true, false)
+            wow.advance(60)
+            _G.SlashCmdList.FRIENDLYFOREVER("buffmode on")
+            _G.SlashCmdList.FRIENDLYFOREVER("status")
+            wow.keyDown()
+            assert.are.same({}, wow.errors)
+            assert.are.same({}, wow.sent)
+            assert.is_truthy(table.concat(wow.printed, "\n"):find(
+                "this update added files. Restart the game (not /reload) to finish updating.", 1, true))
         end)
     end)
 

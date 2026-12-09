@@ -141,8 +141,8 @@ OptionsIndex.SETTINGS = {
             .. "fast cast",
         controls = { "fastCastInForm" } },
     { name = "Resurrect with buff button", page = BUFFS,
-        keywords = "buff mode resurrect resurrection rez res redemption ancestral spirit dead death ghost released "
-            .. "priest paladin shaman",
+        keywords = "buff mode resurrect resurrection rez res redemption ancestral spirit revive dead death ghost "
+            .. "released priest paladin shaman druid",
         controls = { "resurrect" } },
     { name = "Water breathing: only near water", page = BUFFS,
         keywords = "buff unending breath water breathing swim underwater",
