@@ -805,7 +805,12 @@ function Auto.OnUnitHealth(unit)
     local name = ns.Util.UnitFullName(unit)
     if not name then return end
     local isDead = ns.Util.ReadGameValues(UnitIsDeadOrGhost, unit)
-    if isDead == false then dead[name] = nil end
+    if isDead == false then
+        dead[name] = nil
+        -- Alive again: an old resurrection or refusal note doesn't hold their
+        -- next death (#599).
+        ns.Resurrect.Forget(name)
+    end
     if isDead ~= true or dead[name] then return end
     dead[name] = true
     if fighting or InCombatLockdown() then

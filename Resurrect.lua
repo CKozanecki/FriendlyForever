@@ -214,7 +214,7 @@ function Resurrect.Next(out)
                 units[#units + 1] = unit
             elseif dead == false and noted then
                 local name = Util.UnitFullName(unit)
-                if name then given[name], heldBack[name] = nil, nil end
+                if name then Resurrect.Forget(name) end
             end
         end
     end
@@ -253,6 +253,11 @@ function Resurrect.NoteGiven(name) given[name] = GetTime() end
 function Resurrect.NoteRefused(name) heldBack[name] = GetTime() end
 -- Right-clicked on the button: skipped for a while.
 function Resurrect.Skip(name) skipped[name] = GetTime() end
+-- The game plainly shows them alive: the notes about a death of theirs go,
+-- so another death is offered at once. Called by Next's scan and by every
+-- UNIT_HEALTH buff mode reads (BuffModeAuto.OnUnitHealth), which runs
+-- whether or not buff mode is on.
+function Resurrect.Forget(name) given[name], heldBack[name] = nil, nil end
 
 -- The macro that casts spellName on the group member in slot unit: aimed
 -- with [@unit], so your target stays as it is and a released player (a

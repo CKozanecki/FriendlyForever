@@ -391,6 +391,18 @@ describe("Resurrect with buff button (#599)", function()
             assert.are.equal(rezMacro("party1"), macro(), "a new death, inside the hold")
         end)
 
+        it("seen alive by the button's own look, with no UNIT_HEALTH from the game, the old notes go too", function()
+            deadAnn()
+            press()
+            wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
+            local u = wow.state.units.party1
+            u.dead, u.ghost, u.incomingRez = false, nil, nil -- no event
+            refresh()
+            u.dead = true -- no event
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro())
+        end)
+
         it("its macro takes only a group slot and a safe spell name", function()
             boot()
             local M = ns.Resurrect.Macro
@@ -439,6 +451,27 @@ describe("Resurrect with buff button (#599)", function()
             wow.enterCombat()
             wow.leaveCombat()
             assert.is_true(ns.BuffMode.IsAuto())
+        end)
+
+        it("(white) on: they accept, buff mode ends, and a second death inside the minute turns it on again "
+            .. "and is offered", function()
+            auto({})
+            wow.killUnit("party1")
+            assert.is_true(ns.BuffMode.IsAuto())
+            refresh()
+            press()
+            wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
+            refresh()
+            assert.is_false(ns.BuffMode.IsOn(), "yours landed: done")
+            wow.advance(2)
+            wow.acceptResurrect("party1")
+            wow.advance(1)
+            wow.enterCombat()
+            wow.killUnit("party1")
+            wow.leaveCombat()
+            assert.is_true(ns.BuffMode.IsAuto(), "the second death turned it on")
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro())
         end)
 
         it("(black) on, but mounted or on a flight path: a death turns nothing on (#597)", function()
