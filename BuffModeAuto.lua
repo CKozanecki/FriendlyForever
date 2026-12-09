@@ -76,6 +76,11 @@
 --
 -- Nothing turns on in a fight: a trigger that fires in one waits for it to
 -- end (a death is answered when the fight is over anyway).
+-- Nothing turns on while you're mounted or on a flight path either (#597,
+-- the owner): a trigger then is skipped, not kept. The missing-buff look
+-- after you dismount or land covers what you need, a new group's buffs
+-- included (joining one forgets who was missing what). Buff mode that's on
+-- hands its key back while you ride (BuffMode.lua).
 local _, ns = ...
 
 local Auto = {}
@@ -100,6 +105,9 @@ local joinedAt           -- when you joined a group out in the world, while it w
 local lastMissing = {}   -- [name .. "\1" .. buff key] = true: missing at the last look (#272),
                          -- or when the copy running low was put up (#397); nil after
                          -- a login: the first look only notes who is
+local unnoted           -- the first look was taken while you rode (#597): your self-buffs and
+                         -- food couldn't be listed then, so these are the pairs of theirs
+                         -- since seen worn ([key] = true); nil otherwise
 local dismissed = {}     -- [name .. "\1" .. buff key] = as in lastMissing: low or missing
                          -- when you turned buff mode off yourself, until recast (#397)
 local watching = false   -- the look for missing buffs is scheduled
@@ -297,6 +305,12 @@ local function TurnOn(why, inside, fire, withSelf)
         if inside and ns.BuffMode.IsAuto() then WaitInside() end
         return
     end
+    -- Mounted or on a flight path (#597, the owner): no trigger turns it on.
+    -- Skipped, not kept: the missing-buff look once you're off covers it.
+    if ns.Util.Riding() then
+        ns.Diag.Log("buffMode", "not turning on (%s): riding", why)
+        return
+    end
     -- In a battleground or arena whose rules give nobody any buff (#408:
     -- every buff Off there by default), there's nothing to turn on for.
     local places = ns.BuffRules.Place()
@@ -399,17 +413,24 @@ local function CheckMissing(fightEnded)
     -- In a group, or solo (#426); not while the game won't say which.
     if not ready or inGroup == nil or fighting or InCombatLockdown() then return end
     if Cfg().autoOnMissing ~= true or InPvP() or ns.Battleground.Quiet() then
-        lastMissing = {}
+        lastMissing, unnoted = {}, nil
         return
     end
     -- Mounted or on a flight path (#597, the owner): nothing turns on, and a
     -- buff gone missing or low isn't noted, so it's new at the first look
     -- after you dismount or land. What was missing before stays noted, and
     -- one seen recast is forgotten, so its next drop counts. While nothing is
-    -- noted yet (after a login, or leaving a group), that waits too.
+    -- noted yet (after a login, or leaving a group), this look notes what
+    -- it can: your group's list (your own copies of your buffs included),
+    -- but not your self-buffs or food, which list nothing while you ride
+    -- (their Next calls riding settled). One of those counts as new on
+    -- landing only if a look in the ride saw it worn (unnoted).
     local riding = ns.Util.Riding() ~= nil
-    if riding and lastMissing == nil then return end
+    local noting = riding and lastMissing == nil
     local list, worn, groupKnown, low, solo = MissingNow()
+    if riding and unnoted then
+        for key in pairs(worn) do unnoted[key] = true end
+    end
     -- A pair dismissed is forgotten once it's recast (#397): any copy, if
     -- it was missing; one put up after the low one, if it was low. Not a
     -- copy whose times can't be read, nor one that only stopped counting as
@@ -419,10 +440,15 @@ local function CheckMissing(fightEnded)
         if at and (was == true or (type(at) == "number" and at > was + 1)) then dismissed[key] = nil end
     end
     local now, first = {}, nil
-    for _, offer in ipairs(not riding and list or {}) do
+    for _, offer in ipairs((not riding or noting) and list or {}) do
         local key = KeyOf(offer)
         now[key] = low[key] or true
-        if not first and not dismissed[key] and (fightEnded or (lastMissing and not lastMissing[key])) then
+        -- A self-buff or your food after a first look taken while riding:
+        -- new only if seen worn since; else it's only noted now. (A look
+        -- taken while riding picks one only as a fight ends; TurnOn skips it.)
+        local unseen = unnoted ~= nil and (offer.selfBuff or offer.food) and not unnoted[key]
+        if not unseen and not first and not dismissed[key]
+            and (fightEnded or (lastMissing and not lastMissing[key])) then
             first = offer
         end
     end
@@ -442,7 +468,12 @@ local function CheckMissing(fightEnded)
     -- a raid taken for a party would note only your subgroup (#359), and a
     -- group whose slots weren't known (IsInGroup() unreadable, #370) would
     -- note nobody, so a buff missing all along would count as new.
-    if lastMissing ~= nil or (roster ~= nil and groupKnown) then lastMissing = now end
+    if lastMissing ~= nil or (roster ~= nil and groupKnown) then
+        if noting then unnoted = {} end
+        lastMissing = now
+    end
+    -- The first look on foot has noted your self-buffs and food (#597).
+    if not riding then unnoted = nil end
     if not first then return end
     local why
     local spell = not first.food and ns.BuffData.SpellName(first.buff) or "buff"
@@ -648,7 +679,7 @@ function GroupChanged(nowIn)
         pulled, joinedAt = false, nil
         -- A group joined: everyone missing a buff is new (#272), and nothing
         -- is dismissed (#397; a login or reload starts with nothing either).
-        lastMissing, dismissed = {}, {}
+        lastMissing, dismissed, unnoted = {}, {}, nil
         if not InsideWithGroup() then
             joinedAt = GetTime()
             JoinedNearby()
@@ -658,7 +689,7 @@ function GroupChanged(nowIn)
     elseif not nowIn then
         pulled, deathSeen, joinedAt = false, false, nil
         -- Solo now (#426): the first look only notes what you're missing.
-        lastMissing = nil
+        lastMissing, unnoted = nil, nil
         ns.GroupBuffs.EndRound()
     end
     inGroup = nowIn
@@ -692,7 +723,7 @@ function Auto.OnEnteringWorld(isLogin, isReload)
     ready = true
     inGroup = GroupAnswer()
     pulled, deathSeen, pendingWhy, pendingInside, insideWait, joinedAt = false, false, nil, nil, false, nil
-    lastMissing, groupUnsure, pendingFire = nil, false, nil
+    lastMissing, groupUnsure, pendingFire, unnoted = nil, false, nil, nil
     -- What you wear at a login was there already: noted, not added.
     fireSeen.auras, fireSeen.unsure, fireSeen.known = {}, true, false
     Resync(false)

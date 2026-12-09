@@ -4,7 +4,11 @@
 -- 15 minutes, and buff mode would hold your key with the button hidden
 -- (#589). A buff that goes missing or runs low during the ride counts as new
 -- once you dismount or land, so buff mode turns on then and offers it (the
--- owner, 9 Dec 2026). The other triggers are unchanged.
+-- owner, 9 Dec 2026). The owner's later decisions the same day: no trigger
+-- turns buff mode on while you ride (a stranger's buff, joining a group, a
+-- campfire: skipped, not kept; thank-you chat still goes out), and buff mode
+-- that's on hands its key back while you ride and lends it again once you
+-- dismount or land.
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")
 
@@ -168,6 +172,78 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
             assert.is_true(ns.BuffMode.IsAuto(), "a fresh drop on foot still counts")
         end)
 
+        describe("a ride that starts with nothing noted (a login, a /reload, leaving a group)", function()
+            local function inFlight(state) state.onTaxi, state.mounted = true, true end
+
+            it("reloaded in flight, your Fortitude fades: landing turns it on", function()
+                boot({ before = inFlight })
+                wow.loseBuff(FORT)
+                staysOffWhileRiding("in flight after the reload")
+                wow.flightPath(false)
+                look()
+                assert.is_true(ns.BuffMode.IsAuto(), "landed: on")
+                assert.is_true(printedHas("you're missing your Power Word: Fortitude"))
+            end)
+
+            it("reloaded in flight, your Inner Fire fades: a look in the ride saw it worn, so landing turns it on",
+                function()
+                    boot({ before = inFlight })
+                    look()
+                    wow.loseBuff(INNER_FIRE)
+                    staysOffWhileRiding("in flight after the reload")
+                    wow.flightPath(false)
+                    look()
+                    assert.is_true(ns.BuffMode.IsAuto(), "landed: on")
+                    assert.are.equal("Inner Fire", armed())
+                end)
+
+            it("reloaded in flight without Inner Fire: missing all along, so landing only notes it", function()
+                boot({ wearing = { FORT }, before = inFlight })
+                staysOffWhileRiding("in flight after the reload")
+                wow.flightPath(false)
+                for _ = 1, 3 do look() end
+                assert.is_false(ns.BuffMode.IsOn(), "missing since before the reload: not new")
+                -- Noted on foot now: a fresh drop counts as ever.
+                wow.gainBuff({ spellId = INNER_FIRE, sourceUnit = "player", duration = 1800,
+                    expirationTime = wow.now + 1800 })
+                look()
+                wow.loseBuff(INNER_FIRE)
+                look()
+                assert.is_true(ns.BuffMode.IsAuto())
+            end)
+
+            it("reloaded in flight, a fight ends in the air with Fortitude gone: nothing turns on until you land",
+                function()
+                    boot({ before = inFlight })
+                    wow.enterCombat()
+                    wow.loseBuff(FORT)
+                    wow.leaveCombat()
+                    staysOffWhileRiding("in flight, the fight over")
+                    wow.flightPath(false)
+                    look()
+                    assert.is_true(ns.BuffMode.IsAuto(), "landed: on")
+                end)
+
+            it("leaving a group while mounted, then your Fortitude fades: dismounting turns it on", function()
+                boot()
+                wow.setGroup("party", { "Ann-Vale" })
+                wow.wearBuff("party1", FORT, { source = "player", duration = 1800 })
+                wow.fire("GROUP_ROSTER_UPDATE")
+                look()
+                assert.is_false(ns.BuffMode.IsOn(), "Ann has your Fortitude")
+                wow.mount()
+                wow.setGroup(nil, {})
+                wow.fire("GROUP_ROSTER_UPDATE")
+                look()
+                wow.loseBuff(FORT)
+                staysOffWhileRiding("mounted, solo again")
+                wow.dismount()
+                look()
+                assert.is_true(ns.BuffMode.IsAuto(), "dismounted: on")
+                assert.is_true(printedHas("you're missing your Power Word: Fortitude"))
+            end)
+        end)
+
         it("a fight that ends while you're mounted turns nothing on; dismounting does", function()
             boot()
             wow.enterCombat()
@@ -238,17 +314,134 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                     end)
             end
 
-            it("the other triggers are unchanged: a stranger's buff while you ride still turns it on", function()
+            it("a stranger's buff while you ride turns nothing on, and still thanks them; dismounting, Ann's "
+                .. "missing Mark does", function()
                 bootDruid()
                 ns.db.buffBack.autoOnBuffed = true
+                ns.db.buff.messages = { "Thanks, {name}!" }
+                ns.db.buff.thankStyle = "whisper"
                 wow.mount()
                 wow.state.units.party1.auras = {}
                 staysOffWhileRiding("mounted")
                 wow.addUnit("nameplate1", { name = "Bob", surname = "Stone", class = "MAGE", id = "Bob-Stone" })
                 wow.gainBuff({ sourceUnit = "nameplate1", name = "Arcane Intellect", spellId = 10157 })
-                assert.is_true(ns.BuffMode.IsAuto())
-                assert.is_true(printedHas("(someone buffed you)"))
+                wow.advance(ns.db.buff.delay + 1)
+                assert.is_false(ns.BuffMode.IsOn(), "a stranger's buff while you ride: off")
+                assert.are.equal(1, #wow.sentTo("WHISPER"), "the thank-you still goes out")
+                staysOffWhileRiding("mounted, thanked")
+                wow.dismount()
+                look()
+                assert.is_true(ns.BuffMode.IsAuto(), "dismounted: on, for Ann's Mark")
             end)
+
+            it("a campfire while you ride turns nothing on", function()
+                bootDruid()
+                ns.db.buffBack.autoOnCampfire = true
+                wow.flightPath(true)
+                wow.state.units.party1.auras = {}
+                wow.gainBuff({ spellId = 1283391, name = "Campfire Nearby" })
+                staysOffWhileRiding("in flight past a campfire")
+                assert.is_false(printedHas("you're by a campfire"))
+            end)
+        end)
+
+        it("joining a group while you ride turns nothing on; once you're off, a member missing your Mark does",
+            function()
+                ns = wow.boot({ db = { buffBack = { autoOnDeath = false, autoOnBuffed = false, autoOnCampfire = false } },
+                    autoBuffMode = true, before = function(state)
+                        state.class = "DRUID"
+                        state.knownSpells = { [MOTW_1] = true, [MOTW] = true }
+                    end })
+                button = ns.BuffButton.Frame()
+                look()
+                assert.is_true(ns.db.buffBack.autoOnJoin)
+                wow.mount()
+                wow.setGroup("party", { "Ann-Vale", "Cid-Rock" })
+                wow.wearBuff("party2", MOTW, { source = "player", duration = 1800 })
+                wow.fire("GROUP_ROSTER_UPDATE")
+                staysOffWhileRiding("joined while mounted")
+                assert.is_false(printedHas("you joined a group"))
+                wow.dismount()
+                look()
+                assert.is_true(ns.BuffMode.IsAuto(), "dismounted: on")
+                assert.is_true(printedHas("(Ann Vale is missing your Mark of the Wild)"))
+            end)
+    end)
+
+    describe("the key while you ride (white, black)", function()
+        local KEY = "MOUSEWHEELUP"
+
+        for _, ride in ipairs(RIDES) do
+            it(ride.name .. ": buff mode you turned on hands its key back, and lends it again once you're off, with "
+                .. "no event of the game's", function()
+                boot({ uncounted = ride.uncounted })
+                slash("buffmode on")
+                assert.are.equal(KEY, ns.BuffMode.LentKey())
+                -- Only the client's state: no event says you rode or got off.
+                if ride.name == "a flight path" then
+                    wow.state.onTaxi, wow.state.mounted = true, true
+                else
+                    wow.state.riding = wow.BROWN_HORSE
+                    wow.state.mounted = not ride.uncounted
+                    wow.state.playerAuras[#wow.state.playerAuras + 1] = { isHelpful = true,
+                        isFromPlayerOrPlayerPet = true, spellId = wow.BROWN_HORSE, name = "Mount",
+                        sourceUnit = "player", duration = 0, expirationTime = 0, auraInstanceID = 690001 }
+                end
+                wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+                assert.is_nil(ns.BuffMode.LentKey(), "riding: the key does its own job")
+                assert.is_true(ns.BuffMode.IsOn(), "buff mode stays on")
+                assert.is_false(button:IsShown())
+                assert.matches("does its own job until you dismount or land", ns.BuffMode.StatusLine(), 1, true)
+                ride.off()
+                wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+                assert.are.equal(KEY, ns.BuffMode.LentKey(), "off: lent again")
+                assert.is_true(ns.BuffMode.IsOn())
+            end)
+        end
+
+        it("the game's dismount event lends the key at once, before the next re-check", function()
+            boot()
+            slash("buffmode on")
+            wow.mount()
+            ns.BuffButton.Refresh()
+            assert.is_nil(ns.BuffMode.LentKey())
+            wow.state.riding, wow.state.mounted = nil, false
+            for i = #wow.state.playerAuras, 1, -1 do
+                if wow.state.playerAuras[i].spellId == wow.BROWN_HORSE then table.remove(wow.state.playerAuras, i) end
+            end
+            wow.fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+            wow.advance(0.1)
+            assert.are.equal(KEY, ns.BuffMode.LentKey(), "lent on the event, not the re-check")
+        end)
+
+        it("buff mode turned on while you ride says the key comes once you're off", function()
+            boot()
+            wow.mount()
+            wow.printed = {}
+            slash("buffmode on")
+            assert.is_true(ns.BuffMode.IsOn())
+            assert.is_nil(ns.BuffMode.LentKey())
+            assert.is_true(printedHas("presses the buff button once you dismount or land"))
+            wow.dismount()
+            wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+            assert.are.equal(KEY, ns.BuffMode.LentKey())
+        end)
+
+        it("buff mode on by itself for Inner Fire (#595): the key goes back in flight, and is lent with Inner "
+            .. "Fire offered on landing", function()
+            boot()
+            wow.loseBuff(INNER_FIRE)
+            look()
+            assert.is_true(ns.BuffMode.IsAuto())
+            assert.are.equal(KEY, ns.BuffMode.LentKey())
+            wow.flightPath(true)
+            wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+            assert.is_nil(ns.BuffMode.LentKey())
+            assert.is_true(ns.BuffMode.IsAuto(), "still on")
+            wow.flightPath(false)
+            wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+            assert.are.equal(KEY, ns.BuffMode.LentKey())
+            assert.are.equal("Inner Fire", armed())
         end)
     end)
 
@@ -312,6 +505,76 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                     end
                     if wasOn and not ns.BuffMode.IsOn() and not wearing(s, FORT) then
                         reached.timedOut = reached.timedOut + 1
+                    end
+                    assert.are.equal(0, #wow.casts, at .. ": nothing casts by itself")
+                end
+            end
+            for key, count in pairs(reached) do
+                assert.is_true(count > 0, "the storm never reached " .. key)
+            end
+        end)
+
+        it("with every trigger on, riding never turns buff mode on and never leaves the key lent; on foot, buff "
+            .. "mode that's on has it", function()
+            local reached = { ridesNotOn = 0, keyBack = 0, keyLent = 0, turnedOn = 0 }
+            for _, seed in ipairs({ 3, 77, 597, 4242, 2026, 99991 }) do
+                random.seed(seed)
+                boot({ noInnerFire = true, duration = 7200, uncounted = seed % 2 == 1 })
+                for _, field in ipairs({ "autoOnJoin", "autoOnBuffed", "autoOnCampfire" }) do
+                    ns.db.buffBack[field] = true
+                end
+                wow.addUnit("nameplate1", { name = "Bob", surname = "Stone", class = "MAGE", id = "Bob-Stone" })
+                for step = 1, 250 do
+                    local s = wow.state
+                    local wasOn, wasRiding = ns.BuffMode.IsOn(), riding(s)
+                    local roll = random.random(1, 14)
+                    local yours = false
+                    if roll == 1 then wow.mount()
+                    elseif roll == 2 then wow.flightPath(true)
+                    elseif roll == 3 then wow.dismount(); wow.flightPath(false)
+                    elseif roll == 4 then wow.loseBuff(FORT)
+                    elseif roll == 5 and not riding(s) then
+                        wow.loseBuff(FORT)
+                        wow.gainBuff({ spellId = FORT, sourceUnit = "player", duration = 7200,
+                            expirationTime = wow.now + 7200 })
+                    elseif roll == 6 then
+                        -- A stranger's buff, put up afresh.
+                        wow.loseBuff(10157)
+                        wow.gainBuff({ sourceUnit = "nameplate1", name = "Arcane Intellect", spellId = 10157 })
+                    elseif roll == 7 then
+                        wow.loseBuff(1283391)
+                        wow.gainBuff({ spellId = 1283391, name = "Campfire Nearby" })
+                    elseif roll == 8 then
+                        -- Ann joins, without your Fortitude; or leaves.
+                        if s.groupType then wow.setGroup(nil, {}) else wow.setGroup("party", { "Ann-Vale" }) end
+                        wow.fire("GROUP_ROSTER_UPDATE")
+                    elseif roll == 9 then
+                        yours = true
+                        slash(ns.BuffMode.IsOn() and "buffmode off" or "buffmode on")
+                    elseif roll == 10 then s.mountUncounted = not s.mountUncounted
+                    elseif roll <= 12 then wow.advance(random.random(1, 30))
+                    else ns.BuffButton.Refresh()
+                    end
+                    local at = "seed " .. seed .. " step " .. step
+                    local nowRiding = riding(s)
+                    if not wasOn and ns.BuffMode.IsOn() and not yours then
+                        assert.is_false(wasRiding and nowRiding, at .. ": a trigger turned it on while riding")
+                        reached.turnedOn = reached.turnedOn + 1
+                    end
+                    if wasRiding and nowRiding and not wasOn and not yours then
+                        reached.ridesNotOn = reached.ridesNotOn + 1
+                    end
+                    -- Within a re-check, the key matches: handed back while
+                    -- riding, lent on foot while buff mode is on.
+                    wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+                    if riding(s) then
+                        assert.is_false(not wasOn and ns.BuffMode.IsOn() and not yours,
+                            at .. ": turned on while riding, after the re-check")
+                        assert.is_nil(ns.BuffMode.LentKey(), at .. ": the key lent while riding")
+                        if ns.BuffMode.IsOn() then reached.keyBack = reached.keyBack + 1 end
+                    elseif ns.BuffMode.IsOn() then
+                        assert.are.equal("MOUSEWHEELUP", ns.BuffMode.LentKey(), at .. ": on foot, the key not lent")
+                        reached.keyLent = reached.keyLent + 1
                     end
                     assert.are.equal(0, #wow.casts, at .. ": nothing casts by itself")
                 end
