@@ -1,4 +1,4 @@
--- Spec: #44, #329, #402, #408, #45, #379, #419, #483, #491
+-- Spec: #44, #329, #402, #408, #45, #379, #419, #483, #491, #589
 -- Self-buffs: in buff mode, once the favours you owe and your group are
 -- done, the button offers your own missing self-buffs (Inner Fire, armors,
 -- Aspects, auras, Battle Shout...), one per press, on you, through the same
@@ -637,8 +637,10 @@ describe("Self-buffs in buff mode", function()
             wow.advance(1)
             assert.is_true(ns.BuffMode.IsAuto(), "a stranger's buff turned it on")
             wear(FORT, 3600)
-            setup(wow.state)
             assert.are.equal("Bob-Stone", press().target)
+            -- Then the reason (mounted or not: while you ride, the button
+            -- offers nothing at all, the favour included, #589).
+            setup(wow.state)
             refresh()
             assert.are.equal(0, ns.Offers.Count())
             return ns.BuffMode.IsOn()
@@ -774,20 +776,32 @@ describe("Self-buffs in buff mode", function()
     end)
 
     describe("when it waits (black)", function()
-        local cases = {
-            { "dead", function(s) s.units.player.dead = true end, "you're dead" },
+        it("offers nothing while you're dead, says why, and logs it once", function()
+            wow.state.units.player.dead = true
+            refresh()
+            assert.is_nil(macro())
+            assert.is_truthy(subtitle():find("You: you're dead", 1, true))
+            refresh()
+            refresh()
+            assert.are.equal(1, logged("self-buff not offered: you're dead"))
+        end)
+
+        -- While you ride, the button offers nothing at all and says so
+        -- itself (#589); the self-buffs' own look says the same, for buff
+        -- mode's triggers.
+        for _, case in ipairs({
             { "mounted", function(s) s.mounted = true end, "you're mounted" },
             { "on a flight path", function(s) s.onTaxi = true end, "you're on a flight path" },
-        }
-        for _, case in ipairs(cases) do
-            it("offers nothing while you're " .. case[1] .. ", says why, and logs it once", function()
+        }) do
+            it("offers nothing while you're " .. case[1] .. ", and says why", function()
                 case[2](wow.state)
                 refresh()
                 assert.is_nil(macro())
-                assert.is_truthy(subtitle():find("You: " .. case[3], 1, true))
-                refresh()
-                refresh()
-                assert.are.equal(1, logged("self-buff not offered: " .. case[3]))
+                assert.are.equal(case[3], subtitle())
+                local offer, why, settled = ns.SelfBuffs.Next()
+                assert.is_nil(offer)
+                assert.are.equal(case[3], why)
+                assert.is_true(settled, "your choice: buff mode may end")
             end)
         end
 

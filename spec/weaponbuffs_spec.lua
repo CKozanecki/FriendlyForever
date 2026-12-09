@@ -1,4 +1,4 @@
--- Spec: #45, #483, #544
+-- Spec: #45, #483, #544, #589
 -- Weapon buffs (off by default): in buff mode, after your
 -- group and your self-buffs, the button offers the kind you chose for a hand
 -- with no temporary enchant: the best you carry and can use. One press puts
@@ -447,6 +447,16 @@ describe("Weapon buffs", function()
             assert.matches("Weapons: " .. text, subtitle(), 1, true)
         end
 
+        -- While you ride, the button offers nothing at all and says so
+        -- itself (#589); the weapon buffs' own look says the same.
+        local function ridingShown(text)
+            refresh()
+            assert.is_nil(macro())
+            assert.are.equal(text, subtitle())
+            local _, why = ns.WeaponBuffs.Next()
+            assert.are.equal(text, why)
+        end
+
         it("offers nothing and says why when the enchants can't be read", function()
             for name, change in pairs({
                 missing = function() _G.GetWeaponEnchantInfo = nil end,
@@ -509,13 +519,14 @@ describe("Weapon buffs", function()
         end)
 
         it("offers nothing in combat, dead, mounted or on a flight path", function()
+            boot({ before = function(s) s.units.player.dead = true end })
+            reasonShown("you're dead")
             for _, case in ipairs({
-                { function(s) s.units.player.dead = true end, "you're dead" },
                 { function(s) s.mounted = true end, "you're mounted" },
                 { function(s) s.onTaxi = true end, "you're on a flight path" },
             }) do
                 boot({ before = case[1] })
-                reasonShown(case[2])
+                ridingShown(case[2])
             end
             boot()
             wow.enterCombat()
@@ -666,9 +677,9 @@ describe("Weapon buffs", function()
 
         it("offers nothing when whether you're mounted, or on a flight path, can't be read", function()
             boot({ before = function(s) s.selfSecrets.mounted = true end })
-            reasonShown("can't tell whether you're mounted")
+            ridingShown("can't tell whether you're mounted")
             boot({ before = function(s) s.selfSecrets.taxi = true end })
-            reasonShown("can't tell whether you're on a flight path")
+            ridingShown("can't tell whether you're on a flight path")
         end)
 
         it("offers nothing when the client can't say what you wear or whether it has a Use", function()

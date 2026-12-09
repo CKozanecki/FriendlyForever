@@ -1,4 +1,4 @@
--- Spec: #544
+-- Spec: #544, #589
 -- Food buffs (off by default): in buff mode, after everyone
 -- else and after your weapon buffs, the button offers the one food you chose
 -- while you have no Well Fed, carry it, aren't in combat and aren't resting.
@@ -510,10 +510,16 @@ describe("Food buffs", function()
             wow.state.units.player.dead = true
             nothingOffered("you're dead")
             wow.state.units.player.dead = false
-            wow.state.mounted = true
-            nothingOffered("you're mounted")
-            wow.state.mounted, wow.state.onTaxi = false, true
-            nothingOffered("you're on a flight path")
+            -- While you ride, the button offers nothing at all and says so
+            -- itself (#589); your food's own look says the same.
+            for _, case in ipairs({ { "mounted", "you're mounted" }, { "onTaxi", "you're on a flight path" } }) do
+                wow.state.mounted, wow.state.onTaxi = false, false
+                wow.state[case[1]] = true
+                nothingOffered()
+                assert.are.equal(case[2], subtitle())
+                local _, why = ns.FoodBuffs.Next()
+                assert.are.equal(case[2], why)
+            end
         end)
 
         it("a food you can't eat yet: nothing", function()

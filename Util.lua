@@ -166,6 +166,50 @@ function Util.ReadGameValues(fn, ...)
     return a, b, c
 end
 
+-- Whether one of your own buffs is plainly a mount's (#589). A mount shows
+-- on you as a buff of its spell, and C_MountJournal.GetMountFromSpell
+-- names the mount a spell summons (nil for any other spell). It only ever
+-- adds a yes to IsMounted(): a buff, a spell ID or an answer that can't be
+-- read (a secret, an error, a missing API, junk) is passed over, so buffs
+-- that can't be read keep the rules they have elsewhere (#466).
+local function WearsMount()
+    local auras = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    local mountFrom = C_MountJournal and C_MountJournal.GetMountFromSpell
+    if type(auras) ~= "function" or type(mountFrom) ~= "function" then return false end
+    for i = 1, ns.Offers.MAX_AURAS do
+        local ok, aura = pcall(auras, "player", i, "HELPFUL")
+        if not ok or aura == nil then return false end
+        local id = type(aura) == "table" and not Util.IsSecret(aura) and aura.spellId or nil
+        if type(id) == "number" and not Util.IsSecret(id) then
+            local _, mount = pcall(mountFrom, id) -- an error gives its message: not a number
+            if type(mount) == "number" and not Util.IsSecret(mount) then return true end
+        end
+    end
+    return false
+end
+
+-- Why you're riding (#589): mounted or on a flight path, or nil when you're
+-- not; and whether it passes by itself (true: "can't tell", not settled).
+-- A press now would take you off your mount, so the buff button offers
+-- nothing while this says anything (BuffButton's NextOffer), and self-,
+-- weapon and food buffs hold theirs (#44, #45, #544). Three signals, and
+-- any one says so: UnitOnTaxi("player"), IsMounted() (true on a flight
+-- path too: the owner, in game, #589), and a mount's buff on you
+-- (WearsMount), for a mount IsMounted() might not count. A flight path is
+-- named first, so the button says which. IsMounted() and UnitOnTaxi must
+-- each answer exactly false for "not": one that can't be read counts as
+-- riding (the pessimistic side: a stray press costs your mount). The
+-- mount's buff only adds a yes.
+function Util.Riding()
+    local taxi = Util.ReadGameValues(UnitOnTaxi, "player")
+    if taxi == true then return "you're on a flight path", false end
+    local mounted = Util.ReadGameValues(IsMounted)
+    if mounted == true then return "you're mounted", false end
+    if mounted ~= false then return "can't tell whether you're mounted", true end
+    if taxi ~= false then return "can't tell whether you're on a flight path", true end
+    if WearsMount() then return "you're mounted", false end
+end
+
 -- Whether your spell can reach the unit: false when the game says it
 -- can't, true when it says it can, nil when it won't say (a secret, or no
 -- answer). Shared by buff mode (GroupBuffs.lua) and buff back (#270).
