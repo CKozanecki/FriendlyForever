@@ -241,6 +241,11 @@ describe("No offers while you're mounted (#589)", function()
                 "can't tell whether you're mounted" },
             { "UnitOnTaxi a secret", function(s) s.selfSecrets.taxi = true end,
                 "can't tell whether you're on a flight path" },
+            { "UnitOnTaxi fails", function() _G.UnitOnTaxi = function() error("no") end end,
+                "can't tell whether you're on a flight path" },
+            { "UnitOnTaxi missing", function() _G.UnitOnTaxi = nil end, "can't tell whether you're on a flight path" },
+            { "UnitOnTaxi junk", function() _G.UnitOnTaxi = function() return 1 end end,
+                "can't tell whether you're on a flight path" },
         }
         for _, case in ipairs(CASES) do
             it(case[1] .. ": nothing is offered, and the button says it can't tell", function()
@@ -379,6 +384,38 @@ describe("No offers while you're mounted (#589)", function()
                 ns.db.buffBack.passersBy = true
                 stranger("nameplate3", "Eve", "ROGUE")
                 local names = { "Ann-Vale", "Cid-Rock", "Gus-Hill", "Ivy-Moss" }
+                -- Reach (#591's testing review): presses made while riding
+                -- with something there to offer, by how you ride, all read
+                -- from the client's own state: Bob's favour not yet cast,
+                -- or you or a party member without Mark of the Wild or Thorns.
+                local reach = { mount = 0, flight = 0, taxiOnly = 0 }
+                local function wears(auras, ids)
+                    for _, a in ipairs(auras) do
+                        local id = type(a) == "table" and a.spellId or a
+                        if ids[id] then return true end
+                    end
+                    return false
+                end
+                local function somethingToOffer()
+                    local paid = false
+                    for _, c in ipairs(wow.casts) do if c.target == "Bob-Stone" and not c.failed then paid = true end end
+                    if not paid then return true end
+                    if not wears(wow.state.playerAuras, { [MOTW] = true, [MOTW_1] = true })
+                        or not wears(wow.state.playerAuras, { [THORNS] = true }) then return true end
+                    for token, u in pairs(wow.state.units) do
+                        if token:find("^party%d") and not wears(u.auras or {}, { [MOTW] = true, [MOTW_1] = true }) then
+                            return true
+                        end
+                    end
+                    return false
+                end
+                local function noteReach()
+                    if not somethingToOffer() then return end
+                    local s = wow.state
+                    if s.riding then reach.mount = reach.mount + 1
+                    elseif s.onTaxi and s.mounted then reach.flight = reach.flight + 1
+                    elseif s.onTaxi then reach.taxiOnly = reach.taxiOnly + 1 end
+                end
                 for _ = 1, 300 do
                     local roll = rnd.random(1, 10)
                     if roll == 1 then
@@ -402,14 +439,20 @@ describe("No offers while you're mounted (#589)", function()
                     elseif roll == 5 then
                         wow.advance(rnd.random(1, 6))
                     elseif roll == 6 then
+                        noteReach()
                         wow.press(button)
                     else
+                        noteReach()
                         wow.pressKey(rnd.random(1, 2) == 1 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
                     end
                     -- Checked against the simulated client's own record of
                     -- every macro line it ran while you rode, never the addon.
                     assert.are.same({}, wow.ridingActions, "a macro ran while you rode")
                 end
+                local setup = wow.state.mountUncounted and "a mount IsMounted() doesn't count" or "a mount"
+                assert.is_true(reach.mount > 0, "seed " .. seed .. ": never pressed on " .. setup)
+                assert.is_true(reach.flight > 0, "seed " .. seed .. ": never pressed on a flight path")
+                assert.is_true(reach.taxiOnly > 0, "seed " .. seed .. ": never pressed with UnitOnTaxi alone")
                 -- Heals itself: down, landed, readable, offers come back.
                 wow.dismount()
                 wow.state.onTaxi = false

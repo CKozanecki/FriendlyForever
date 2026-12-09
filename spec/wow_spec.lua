@@ -1,4 +1,4 @@
--- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562
+-- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589
 -- The simulated client itself, where its test hooks could fool other specs.
 local wow = require("spec.support.wow")
 
@@ -2591,5 +2591,103 @@ describe("The simulated client's Settings panel taint (#555, white)", function()
         local taint = SearchDiscord()
         assert.are.equal("a row the addon's code made", taint)
         assert.are.same({ { call = DISCORD, taint = taint } }, wow.settings.forbidden)
+    end)
+end)
+
+describe("The simulated client's mounts and flight paths (#589)", function()
+    local INTELLECT = 10157
+    local auraEvents
+    before_each(function()
+        wow.boot({ before = function(s) s.class = "MAGE" s.knownSpells = { [INTELLECT] = true } end })
+        auraEvents = 0
+        local f = _G.CreateFrame("Frame")
+        f:RegisterEvent("UNIT_AURA")
+        f:SetScript("OnEvent", function(_, _, unit) if unit == "player" then auraEvents = auraEvents + 1 end end)
+    end)
+
+    local function mountBuffs()
+        local n = 0
+        for _, a in ipairs(wow.state.playerAuras) do if wow.MOUNTS[a.spellId] then n = n + 1 end end
+        return n
+    end
+
+    it("mounts: IsMounted() true and the mount's buff on you, UNIT_AURA fired; again, still one buff (white)",
+        function()
+        wow.mount()
+        assert.is_true(_G.IsMounted())
+        assert.are.equal(1, mountBuffs())
+        assert.are.equal(1, auraEvents)
+        wow.mount()
+        assert.are.equal(1, mountBuffs(), "mounting again leaves one buff")
+    end)
+
+    it("a mount IsMounted() doesn't count (state.mountUncounted): false, its buff still on you (white)", function()
+        wow.state.mountUncounted = true
+        wow.mount()
+        assert.is_false(_G.IsMounted())
+        assert.are.equal(1, mountBuffs())
+    end)
+
+    it("dismounts: both gone, UNIT_AURA fired (white)", function()
+        wow.mount()
+        wow.dismount()
+        assert.is_false(_G.IsMounted())
+        assert.are.equal(0, mountBuffs())
+        assert.are.equal(2, auraEvents)
+    end)
+
+    it("a flight path sets both signals, and landing clears both; state.onTaxi alone is UnitOnTaxi only (white)",
+        function()
+        wow.flightPath(true)
+        assert.is_true(_G.UnitOnTaxi("player"))
+        assert.is_true(_G.IsMounted())
+        wow.flightPath(false)
+        assert.is_false(_G.UnitOnTaxi("player"))
+        assert.is_false(_G.IsMounted())
+        wow.state.onTaxi = true
+        assert.is_true(_G.UnitOnTaxi("player"))
+        assert.is_false(_G.IsMounted())
+    end)
+
+    it("GetMountFromSpell answers from MOUNTS, nil for any other spell, fails or is a secret when asked (white, black)",
+        function()
+        assert.are.equal(wow.MOUNTS[wow.BROWN_HORSE], _G.C_MountJournal.GetMountFromSpell(wow.BROWN_HORSE))
+        assert.is_nil(_G.C_MountJournal.GetMountFromSpell(INTELLECT))
+        wow.state.selfSecrets.mountJournal = true
+        assert.is_true(_G.issecretvalue(_G.C_MountJournal.GetMountFromSpell(wow.BROWN_HORSE)))
+        assert.is_nil(_G.C_MountJournal.GetMountFromSpell(INTELLECT), "no mount: nil, never a secret")
+        wow.state.mountJournalError = true
+        assert.has_error(function() _G.C_MountJournal.GetMountFromSpell(wow.BROWN_HORSE) end)
+    end)
+
+    it("records every /cast or /use run while riding: a mount takes you off and casts, a flight path casts nothing, "
+        .. "and nothing is recorded on foot (white)", function()
+        local cast = "/cast [@player] Arcane Intellect"
+        wow.runMacro(cast)
+        assert.are.same({}, wow.ridingActions, "on foot")
+        assert.are.equal(1, #wow.casts)
+        wow.mount()
+        wow.runMacro(cast)
+        assert.are.equal(1, #wow.ridingActions)
+        assert.are.equal(cast, wow.ridingActions[1].line)
+        assert.is_false(wow.ridingActions[1].taxi)
+        assert.is_false(_G.IsMounted(), "taken off the mount")
+        assert.are.equal(0, mountBuffs())
+        assert.are.equal(2, #wow.casts, "and it casts")
+        wow.state.mountUncounted = true
+        wow.mount()
+        wow.runMacro("/use item:" .. wow.FOOD.monsterOmelet)
+        assert.are.equal(2, #wow.ridingActions, "an uncounted mount is recorded too")
+        assert.is_nil(wow.state.riding)
+        wow.flightPath(true)
+        wow.runMacro(cast)
+        assert.are.equal(3, #wow.ridingActions)
+        assert.is_true(wow.ridingActions[3].taxi)
+        assert.are.equal(2, #wow.casts, "nothing cast on a flight path")
+        wow.flightPath(false)
+        wow.state.onTaxi = true
+        wow.runMacro(cast)
+        assert.are.equal(4, #wow.ridingActions, "UnitOnTaxi alone is recorded too")
+        assert.are.equal(2, #wow.casts)
     end)
 end)
