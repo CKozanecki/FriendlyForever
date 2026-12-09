@@ -1,4 +1,4 @@
--- Spec: #44, #329, #402, #408, #45, #379, #419, #483, #491, #589
+-- Spec: #44, #329, #402, #408, #45, #379, #419, #483, #491, #589, #595
 -- Self-buffs: in buff mode, once the favours you owe and your group are
 -- done, the button offers your own missing self-buffs (Inner Fire, armors,
 -- Aspects, auras, Battle Shout...), one per press, on you, through the same
@@ -646,9 +646,12 @@ describe("Self-buffs in buff mode", function()
             return ns.BuffMode.IsOn()
         end
 
-        it("waits while your self-buff can come back by itself: power, death, or what can't be read", function()
+        it("waits while your self-buff can come back by itself: power, death, what can't be read, "
+            .. "or a mount or a flight path you'll get off (#595)", function()
             for name, setup in pairs({
                 power = function(s) s.unusable["Inner Fire"] = "power" end,
+                mounted = function(s) s.mounted = true end,
+                taxi = function(s) s.onTaxi = true end,
                 dead = function(s) s.units.player.dead = true end,
                 auras = function(s) s.aurasRestricted = true end,
                 usable = function(s) s.selfSecrets.usable = true end,
@@ -657,11 +660,9 @@ describe("Self-buffs in buff mode", function()
             end
         end)
 
-        it("ends when only your choices hold your self-buff back: a mount, a flight, a form, Never offer, "
+        it("ends when only your choices hold your self-buff back: a form, Never offer, "
             .. "the switch, or a spell the game won't let you cast now", function()
             for name, setup in pairs({
-                mounted = function(s) s.mounted = true end,
-                taxi = function(s) s.onTaxi = true end,
                 other = function(s) s.unusable["Inner Fire"] = "other" end,
                 never = function() ns.db.buffBack.neverOffer.innerfire = true end,
                 off = function() ns.db.buffBack.selfBuffs = false end,

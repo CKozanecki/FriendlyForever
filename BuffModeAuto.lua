@@ -59,6 +59,11 @@
 --   skipped or gone, or the pull or the timeout ends it. Not in a resting
 --   area (#484, above);
 --   a timeout, whichever comes first.
+-- Mounted or on a flight path (#595, the owner), your own buffs, weapon
+-- buffs and food don't count as done: buff mode that turned itself on for
+-- them stays on (the button is hidden meanwhile, #589) and offers what's
+-- missing once you dismount or land. The first pull and the timeout still
+-- end it. Riding never counts as something to do for turning on.
 -- Turned on in a dungeon or raid, it waits for everyone (#256): it stays on
 -- until every member is in there with you and has your buffs, or until the
 -- first pull, whichever comes first. The timeout doesn't apply inside until
@@ -175,7 +180,12 @@ end
 -- yourself until you change zone (TurnOn, #484); for turning off, every
 -- trigger's (#462). Never in a resting area, or where the game won't say
 -- you aren't in one (#484, the owner).
-local function Settled(inside, withSelf, withPassersBy)
+-- ridingOpen: for turning off only (#595, the owner). Mounted or on a flight
+-- path (Util.Riding, the button's own check), your own buffs, weapon buffs
+-- and food aren't done: they wait for you to dismount or land, where
+-- SelfBuffs, WeaponBuffs and FoodBuffs call riding settled. For turning on,
+-- riding stays settled: it's never something to do.
+local function Settled(inside, withSelf, withPassersBy, ridingOpen)
     if ns.Offers.Count() > 0 then return false end
     if withPassersBy and ns.Util.ReadGameValues(IsResting) == false and ns.PassersBy.Waiting() then
         return false
@@ -183,6 +193,9 @@ local function Settled(inside, withSelf, withPassersBy)
     local offer, groupWhy, settled, held = ns.GroupBuffs.Next()
     if offer ~= nil or settled ~= true then return false end
     if withSelf then
+        -- Riding, for the turn-off check: nothing of yours is done until
+        -- you're off (#595).
+        if ridingOpen and ns.Util.Riding() then return false end
         local mine, _, mineSettled = ns.SelfBuffs.Next()
         if mine ~= nil or mineSettled ~= true then return false end
         -- Your weapon buffs (#45) too, the same way: never a trigger.
@@ -230,7 +243,9 @@ function Auto.Check(timedOutAfter)
     if ns.BuffButton.ReturnWaiting() then return end
     -- A passer-by the button offers is work left for any trigger's buff
     -- mode (#462); PassersBy.Waiting says no while that switch is off.
-    local done, why = Settled(insideWait, true, true)
+    -- Mounted or on a flight path, your own buffs wait for you to dismount
+    -- or land (#595): the button is hidden meanwhile (#589).
+    local done, why = Settled(insideWait, true, true, true)
     if done then
         ns.BuffMode.Set(false, { why = why })
         if not ns.BuffMode.IsAuto() then ns.Diag.Log("buffMode", "auto turned off: %s", why) end
