@@ -285,7 +285,7 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                             inFlight(state)
                             if fed then
                                 state.playerAuras[#state.playerAuras + 1] = { isHelpful = true, spellId = 1248420,
-                                    name = "Well Fed", duration = 900, expirationTime = (state.now or 0) + 900,
+                                    name = "Well Fed", duration = 900, expirationTime = wow.now + 900,
                                     auraInstanceID = 692001 }
                             end
                         end })
