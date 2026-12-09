@@ -2,8 +2,9 @@
 -- While you're mounted or on a flight path, the buff button offers nothing
 -- that would take you off your mount: no favour, no group buff, none of your
 -- own, no request, no passer-by, no shift back into your form. Buff mode's
--- key presses nothing, and the button says why. Offers come back as soon as
--- you dismount. Mounted is read three ways (Util.Riding): IsMounted(),
+-- key presses nothing, and the button isn't shown at all, in buff mode too,
+-- as in a capital city (the owner, #589); /friendly status says why. Offers
+-- and the button come back as soon as you dismount or land. Mounted is read three ways (Util.Riding): IsMounted(),
 -- UnitOnTaxi, and a mount's buff on you, for a mount IsMounted() doesn't
 -- count. Only a plain yes counts: "if you can't get IsMounted() then you
 -- aren't mounted" (the owner, 9 Dec 2026, #589), and UnitOnTaxi the same.
@@ -79,6 +80,16 @@ describe("No offers while you're mounted (#589)", function()
         return clickMacro() == nil and keyMacro() == nil
     end
 
+    -- Riding (#589, the owner): no button at all, buff mode or not, no list,
+    -- and /friendly status says why.
+    local function hiddenFor(why)
+        assert.is_false(button:IsShown(), why .. ": the button is hidden")
+        assert.is_false(listShown(), why .. ": no list of offers")
+        local status = table.concat(ns.BuffButton.StatusLines(), "\n")
+        assert.is_truthy(status:find("not armed: " .. why, 1, true), status)
+        return true
+    end
+
     -- Press with the key and with a click: what they cast.
     local function pressBoth()
         local before = #wow.casts
@@ -95,10 +106,7 @@ describe("No offers while you're mounted (#589)", function()
             assert.is_truthy(clickMacro(), "dismounted, the button offers a buff")
             wow.mount()
             assert.is_true(nothingArmed())
-            assert.are.equal("Buff mode", button.title:GetText())
-            assert.are.equal("you're mounted", button.subtitle:GetText())
-            assert.is_true(button:IsShown(), "buff mode keeps the button up, saying why")
-            assert.is_false(listShown(), "no list of offers")
+            assert.is_true(hiddenFor("you're mounted"))
             assert.are.equal(0, pressBoth())
             assert.are.same({}, wow.ridingActions, "no macro line ran while you were mounted")
             assert.are.equal(wow.BROWN_HORSE, wow.state.riding, "still on your mount")
@@ -140,7 +148,7 @@ describe("No offers while you're mounted (#589)", function()
             wow.flightPath(true)
             assert.is_true(_G.IsMounted(), "IsMounted() is true in flight (the owner, in game)")
             assert.is_true(nothingArmed())
-            assert.are.equal("you're on a flight path", button.subtitle:GetText())
+            assert.is_true(hiddenFor("you're on a flight path"))
             assert.are.equal(0, pressBoth())
             assert.are.same({}, wow.ridingActions)
             wow.flightPath(false)
@@ -158,7 +166,7 @@ describe("No offers while you're mounted (#589)", function()
             wow.loseBuff(THORNS)
             wow.advance(30)
             assert.is_true(nothingArmed())
-            assert.are.equal("you're on a flight path", button.subtitle:GetText())
+            assert.is_true(hiddenFor("you're on a flight path"))
             assert.are.equal(0, pressBoth())
             assert.are.same({}, wow.ridingActions)
             wow.flightPath(false)
@@ -174,7 +182,7 @@ describe("No offers while you're mounted (#589)", function()
             wow.dismount()
             refresh()
             assert.is_truthy(clickMacro())
-            assert.is_not.equal("you're mounted", button.subtitle:GetText())
+            assert.is_true(button:IsShown(), "back once you dismount")
             wow.pressKey("MOUSEWHEELUP")
             assert.are.equal(1, #wow.casts)
             assert.are.same({}, wow.ridingActions)
@@ -219,6 +227,65 @@ describe("No offers while you're mounted (#589)", function()
             assert.matches("^/cast !Cat Form", clickMacro() or "", "back once you dismount")
         end)
 
+        it("hides in buff mode too, and comes back on the re-check after you dismount or land, "
+            .. "with no event of its own", function()
+            boot()
+            everything()
+            assert.is_true(button:IsShown())
+            -- Ridden with no event at all: the re-check hides it.
+            wow.state.mounted = true
+            wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+            assert.is_true(hiddenFor("you're mounted"))
+            assert.is_true(ns.BuffMode.IsOn(), "buff mode stays on while you ride")
+            wow.state.mounted = false
+            wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+            assert.is_true(button:IsShown(), "back on the re-check")
+            assert.is_truthy(clickMacro())
+            wow.state.onTaxi, wow.state.mounted = true, true
+            wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+            assert.is_true(hiddenFor("you're on a flight path"))
+            wow.state.onTaxi, wow.state.mounted = false, false
+            wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+            assert.is_true(button:IsShown(), "back once you land")
+        end)
+
+        it("the game's mount and control events hide it and bring it back at once", function()
+            boot()
+            everything()
+            for _, case in ipairs({
+                { "PLAYER_MOUNT_DISPLAY_CHANGED", "mounted", "you're mounted" },
+                { "PLAYER_CONTROL_LOST", "onTaxi", "you're on a flight path", "PLAYER_CONTROL_GAINED" },
+            }) do
+                assert.is_true(button:IsShown(), case[1])
+                wow.state[case[2]] = true
+                wow.fire(case[1])
+                wow.advance(0)
+                assert.is_true(hiddenFor(case[3]))
+                wow.state[case[2]] = false
+                wow.fire(case[4] or case[1])
+                wow.advance(0)
+                assert.is_true(button:IsShown(), case[1] .. ": back")
+            end
+        end)
+
+        it("hides while a result line is showing, and stays hidden through a fight while you ride", function()
+            boot()
+            everything()
+            wow.pressKey("MOUSEWHEELUP")
+            assert.are.equal(1, #wow.casts)
+            wow.mount()
+            refresh()
+            assert.is_true(hiddenFor("you're mounted"))
+            wow.enterCombat()
+            assert.is_false(button:IsShown())
+            wow.leaveCombat()
+            refresh()
+            assert.is_true(hiddenFor("you're mounted"))
+            wow.dismount()
+            refresh()
+            assert.is_true(button:IsShown())
+        end)
+
         it("if you can't get IsMounted() you aren't mounted (the owner): on foot with IsMounted() and UnitOnTaxi "
             .. "unreadable, every offer stands and a press casts", function()
             boot()
@@ -227,7 +294,7 @@ describe("No offers while you're mounted (#589)", function()
             assert.is_nil(ns.Util.Riding())
             refresh()
             assert.is_truthy(clickMacro(), "offered as on foot")
-            assert.is_not.equal("you're mounted", button.subtitle:GetText())
+            assert.is_true(button:IsShown())
             assert.is_nil(button.subtitle:GetText():find("can't tell whether you're", 1, true))
             assert.is_true(pressBoth() > 0, "a press casts")
             assert.are.same({}, wow.ridingActions)
@@ -271,6 +338,7 @@ describe("No offers while you're mounted (#589)", function()
                 refresh()
                 assert.are.equal(before, clickMacro(), "the same offer as when it could be read")
                 assert.is_truthy(keyMacro())
+                assert.is_true(button:IsShown())
                 assert.is_nil(button.subtitle:GetText():find("mounted", 1, true))
                 assert.is_nil(button.subtitle:GetText():find("flight path", 1, true))
                 assert.is_nil(button.subtitle:GetText():find("can't tell", 1, true))
@@ -287,7 +355,7 @@ describe("No offers while you're mounted (#589)", function()
             wow.mount()
             wow.state.selfSecrets.mounted = true
             assert.is_true(nothingArmed())
-            assert.are.equal("you're mounted", button.subtitle:GetText())
+            assert.is_true(hiddenFor("you're mounted"))
             assert.are.equal(0, pressBoth())
             assert.are.same({}, wow.ridingActions)
         end)
@@ -298,7 +366,7 @@ describe("No offers while you're mounted (#589)", function()
             wow.flightPath(true)
             wow.state.selfSecrets.mounted = true
             assert.is_true(nothingArmed())
-            assert.are.equal("you're on a flight path", button.subtitle:GetText())
+            assert.is_true(hiddenFor("you're on a flight path"))
             assert.are.equal(0, pressBoth())
             assert.are.same({}, wow.ridingActions)
         end)
@@ -308,7 +376,7 @@ describe("No offers while you're mounted (#589)", function()
             everything()
             wow.state.onTaxi = true -- IsMounted() stays false
             assert.is_true(nothingArmed())
-            assert.are.equal("you're on a flight path", button.subtitle:GetText())
+            assert.is_true(hiddenFor("you're on a flight path"))
             assert.are.equal(0, pressBoth())
             assert.are.same({}, wow.ridingActions)
         end)
@@ -319,7 +387,7 @@ describe("No offers while you're mounted (#589)", function()
             wow.flightPath(true)
             wow.state.selfSecrets.taxi = true
             assert.is_true(nothingArmed())
-            assert.are.equal("you're mounted", button.subtitle:GetText())
+            assert.is_true(hiddenFor("you're mounted"))
             assert.are.equal(0, pressBoth())
             assert.are.same({}, wow.ridingActions)
         end)
@@ -387,7 +455,7 @@ describe("No offers while you're mounted (#589)", function()
             wow.state.playerAuras[#wow.state.playerAuras + 1] = { isHelpful = true, spellId = wow.secret(MOTW) }
             wow.mount()
             assert.is_true(nothingArmed())
-            assert.are.equal("you're mounted", button.subtitle:GetText())
+            assert.is_true(hiddenFor("you're mounted"))
         end)
 
         it("on a mount IsMounted() reads false on, its buff still holds every offer back", function()
@@ -397,7 +465,7 @@ describe("No offers while you're mounted (#589)", function()
             assert.is_false(_G.IsMounted(), "the game doesn't count this mount")
             assert.are.equal("you're mounted", ns.Util.Riding())
             assert.is_true(nothingArmed())
-            assert.are.equal("you're mounted", button.subtitle:GetText())
+            assert.is_true(hiddenFor("you're mounted"))
             assert.are.equal(0, pressBoth())
             assert.are.same({}, wow.ridingActions)
             wow.dismount()

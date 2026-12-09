@@ -785,9 +785,9 @@ describe("Self-buffs in buff mode", function()
             assert.are.equal(1, logged("self-buff not offered: you're dead"))
         end)
 
-        -- While you ride, the button offers nothing at all and says so
-        -- itself (#589); the self-buffs' own look says the same, for buff
-        -- mode's triggers.
+        -- While you ride, the button offers nothing at all and is hidden
+        -- (#589); the self-buffs' own look gives the reason, for buff mode's
+        -- triggers.
         for _, case in ipairs({
             { "mounted", function(s) s.mounted = true end, "you're mounted" },
             { "on a flight path", function(s) s.onTaxi = true end, "you're on a flight path" },
@@ -796,7 +796,7 @@ describe("Self-buffs in buff mode", function()
                 case[2](wow.state)
                 refresh()
                 assert.is_nil(macro())
-                assert.are.equal(case[3], subtitle())
+                assert.is_false(ns.BuffButton.Frame():IsShown(), "hidden while you ride, buff mode or not")
                 local offer, why, settled = ns.SelfBuffs.Next()
                 assert.is_nil(offer)
                 assert.are.equal(case[3], why)

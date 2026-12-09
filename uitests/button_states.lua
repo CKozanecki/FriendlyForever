@@ -888,37 +888,11 @@ States.PassersByNameplates = {
     end,
 }
 
--- Mounted (#589): buff mode on, Brenna in your party missing your buff,
--- and IsMounted() answering true: the button offers nothing and says
--- "you're mounted". Undo puts the game's IsMounted back.
-local savedIsMounted
-States.Mounted = {
-    Set = function()
-        States.PassLoginGrace()
-        States.Learn()
-        States.NoFortitude()
-        States.Party(States.GROUPMATE)
-        savedIsMounted = savedIsMounted or { fn = _G.IsMounted }
-        _G.IsMounted = function() return true end
-        Command("buffmode on")
-    end,
-    Undo = function()
-        if InCombatLockdown() then States.Combat(false) end
-        Command("buffmode off")
-        if savedIsMounted then _G.IsMounted = savedIsMounted.fn end
-        savedIsMounted = nil
-        States.RestoreParty()
-        States.Unlearn()
-        States.Advance(States.RESULT_SECONDS)
-    end,
-}
-
 -- For the screenshot job: set a state up and leave it.
 local SHOWN = { favour = States.Favour, buffmode = States.GroupMissing, bufflist = States.ListFilled,
     buffgroup = States.ListGroupCast, alreadydone = States.AlreadyDone, longreason = States.LongReason,
     asked = States.Requested, weapon = States.WeaponOffer, formback = States.FormBack,
-    formrefused = States.FormRefused, formkey = States.FormKey, passersby = States.PassersByNameplates,
-    mounted = States.Mounted }
+    formrefused = States.FormRefused, formkey = States.FormKey, passersby = States.PassersByNameplates }
 -- Each is staged and shot as button-<name> (.github/workflows/ui-sim.yml), as
 -- spec/uitests_states_spec.lua checks.
 States.SHOWN = SHOWN

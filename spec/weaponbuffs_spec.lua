@@ -447,12 +447,12 @@ describe("Weapon buffs", function()
             assert.matches("Weapons: " .. text, subtitle(), 1, true)
         end
 
-        -- While you ride, the button offers nothing at all and says so
-        -- itself (#589); the weapon buffs' own look says the same.
+        -- While you ride, the button offers nothing at all and is hidden
+        -- (#589); the weapon buffs' own look gives the reason.
         local function ridingShown(text)
             refresh()
             assert.is_nil(macro())
-            assert.are.equal(text, subtitle())
+            assert.is_false(ns.BuffButton.Frame():IsShown(), "hidden while you ride, buff mode or not")
             local _, why = ns.WeaponBuffs.Next()
             assert.are.equal(text, why)
         end

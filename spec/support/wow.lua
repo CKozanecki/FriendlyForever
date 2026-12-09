@@ -859,7 +859,12 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         ({ line, by, at, taxi }), and on a mount it takes
 --                         you off it and casts as usual (the pessimistic
 --                         reading of the game's auto-dismount); on a flight
---                         path nothing is cast.
+--                         path nothing is cast. None of this fires
+--                         PLAYER_MOUNT_DISPLAY_CHANGED or PLAYER_CONTROL_LOST
+--                         or _GAINED: documented on Forever, but whether they
+--                         fire then is unconfirmed (the pessimistic side; a
+--                         spec fires them itself, #589; #594 says how to
+--                         check).
 --   Weapon buffs (#45; the IDs are Forever's own data, the rest UNCONFIRMED
 --                         in game, #409 says how to check each):
 --                         GetWeaponEnchantInfo gives has, ms left, charges

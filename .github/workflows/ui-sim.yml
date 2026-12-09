@@ -949,7 +949,7 @@ jobs:
         run: |
           states="$RUNNER_TEMP/shot-lua"
           mkdir -p "$states"
-          for state in favour buffmode bufflist buffgroup alreadydone longreason asked weapon formback formrefused formkey passersby mounted; do
+          for state in favour buffmode bufflist buffgroup alreadydone longreason asked weapon formback formrefused formkey passersby; do
             { cat uitests/button_states.lua; printf '\nFriendlyForeverUIStates.Show("%s")\n' "$state"; } \
               > "$states/$state.lua"
           done
@@ -1043,8 +1043,8 @@ jobs:
       - name: Take screenshots (no network, addon read-only)
         # A backstop: the shots below stop themselves inside this. Every shot
         # that hits its own 180 s limit takes about 200 s with its checks and
-        # clean-up, so a pass of 67 shots can take about 223 minutes in the
-        # worst case, and both passes together about 447. No shot starts
+        # clean-up, so a pass of 66 shots can take about 220 minutes in the
+        # worst case, and both passes together about 440. No shot starts
         # after SHOT_CUTOFF (4200 s, 70 minutes) of the step, in either pass,
         # so the last one ends by about 4400 s with the probe: inside this
         # step's 75 minutes (4500 s). (Each usually takes about 8 s, so a
@@ -1185,8 +1185,6 @@ jobs:
             shoot button-formkey --exec-lua @/shot-lua/formkey.lua
             # Passers-by stopped for want of friendly nameplates (#521).
             shoot button-passersby --exec-lua @/shot-lua/passersby.lua
-            # Mounted (#589): nothing offered, the button saying "you're mounted".
-            shoot button-mounted --exec-lua @/shot-lua/mounted.lua
             # The raid leader's assignments window (#497): read only, as /friendly raid opens it out of a raid,
             # filled at the longest names, as the leader's copy shows it, and as a member sees those lines, the
             # pointer over the first and its tooltip showing the whole line.
