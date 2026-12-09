@@ -219,8 +219,6 @@ describe("Weapon buffs while resting (#449)", function()
         -- (#390's lesson): each of these alone gives an open reason outside.
         local OTHER_READS = {
             { "dead", function(s) s.units.player.dead = true end },
-            { "whether you're mounted unreadable", function(s) s.selfSecrets.mounted = true end },
-            { "whether you're on a flight path unreadable", function(s) s.selfSecrets.taxi = true end },
             { "the enchants erroring", function(s) s.weaponSecrets.error = true end },
             { "your name unreadable", nil, function() _G.UnitName = function() return nil end end },
         }

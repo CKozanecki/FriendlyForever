@@ -636,7 +636,8 @@ local function NextOffer()
     -- press would take you off your mount. Every offer meets here (favours,
     -- your group's buffs and your own, requests, passers-by, the shift back
     -- into your form), and a press re-arms first, so this holds at the press.
-    -- Whatever can't be read counts as riding (Util.Riding).
+    -- Only a plain yes counts: what can't be read isn't riding (the owner,
+    -- Util.Riding).
     local riding = Util.Riding()
     if riding then return nil, riding end
     -- While a meal your press started is under way (#544), nothing: any

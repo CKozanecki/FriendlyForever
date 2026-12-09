@@ -32,7 +32,9 @@
 -- form or a shaman in Ghost Wolf, or while the game says the spell can't be
 -- cast now (not enough rage or mana, Shadowform...). The reason shows on the
 -- button and goes to debug once per reason. Anything that can't be read (a
--- secret, a missing API, junk) means "can't tell": nothing is offered then.
+-- secret, a missing API, junk) means "can't tell": nothing is offered then,
+-- except whether you're mounted or on a flight path, where one that can't
+-- be read means you aren't (the owner, #589; Util.Riding).
 local _, ns = ...
 local Util = ns.Util
 local Read = Util.ReadGameValues
@@ -69,14 +71,16 @@ local POWER_WORDS = { RAGE = "rage", MANA = "mana", ENERGY = "energy", FOCUS = "
 
 -- Why you can't have a self-buff now (dead, mounted, on a flight path, in a
 -- form), or nil; and whether that leaves one to give once it passes (true:
--- not settled). Anything the game won't say is "can't tell", and not settled.
+-- not settled). Anything the game won't say is "can't tell", and not settled,
+-- except riding: one that can't be read isn't riding (Util.Riding).
 local function YouCant()
     local dead = Read(UnitIsDeadOrGhost, "player")
     if dead == true then return "you're dead", true end
     if dead ~= false then return "can't tell whether you're dead", true end
     -- Mounted or on a flight path: the one check the button uses (#589).
-    local riding, ridingOpen = Util.Riding()
-    if riding then return riding, ridingOpen end
+    -- Settled: you chose to ride. One that can't be read isn't riding.
+    local riding = Util.Riding()
+    if riding then return riding, false end
     local _, class = Read(UnitClass, "player")
     -- A class that can't be read might be a druid's or a shaman's.
     if type(class) ~= "string" then return "can't tell whether you're in a form", true end

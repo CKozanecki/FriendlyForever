@@ -675,11 +675,18 @@ describe("Weapon buffs", function()
             reasonShown("can't tell whether you're dead")
         end)
 
-        it("offers nothing when whether you're mounted, or on a flight path, can't be read", function()
-            boot({ before = function(s) s.selfSecrets.mounted = true end })
-            ridingShown("can't tell whether you're mounted")
-            boot({ before = function(s) s.selfSecrets.taxi = true end })
-            ridingShown("can't tell whether you're on a flight path")
+        it("offers as on foot when whether you're mounted, or on a flight path, can't be read: "
+            .. "you aren't (the owner, #589)", function()
+            boot()
+            refresh()
+            local onFoot = macro()
+            assert.is_truthy(onFoot)
+            for _, field in ipairs({ "mounted", "taxi" }) do
+                boot({ before = function(s) s.selfSecrets[field] = true end })
+                refresh()
+                assert.are.equal(onFoot, macro(), field)
+                assert.is_truthy(ns.WeaponBuffs.Next(), field)
+            end
         end)
 
         it("offers nothing when the client can't say what you wear or whether it has a Use", function()
