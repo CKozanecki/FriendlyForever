@@ -1,4 +1,4 @@
--- Spec: #449
+-- Spec: #449, #589
 -- Weapon buffs aren't offered while you're resting (the owner, 17 Nov): in
 -- a city, an inn or a town with one, by the game's resting flag
 -- (IsResting()), weapon buffs (#45) are never offered: no list row, no
@@ -239,7 +239,7 @@ describe("Weapon buffs while resting (#449)", function()
             end
         end)
 
-        it("resting with your mount unreadable never keeps buff mode on", function()
+        it("resting with your mount unreadable (so not mounted, #589) never keeps buff mode on", function()
             boot({ auto = true, noMode = true, class = "PRIEST", known = { FORT }, resting = true,
                 before = function(s) s.selfSecrets.mounted = true end })
             wow.gainBuff({ spellId = FORT, sourceUnit = "player", duration = 3600, expirationTime = wow.now + 3600 })

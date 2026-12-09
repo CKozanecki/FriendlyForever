@@ -270,12 +270,26 @@ describe("No offers while you're mounted (#589)", function()
 
         it("hides while a result line is showing, and stays hidden through a fight while you ride", function()
             boot()
-            everything()
+            -- Your own buffs on, so Bob's favour is all there is to press.
+            wow.gainBuff({ spellId = MOTW, sourceUnit = "player" })
+            wow.gainBuff({ spellId = THORNS, sourceUnit = "player" })
+            owed()
+            refresh()
             wow.pressKey("MOUSEWHEELUP")
-            assert.are.equal(1, #wow.casts)
+            assert.are.equal("Bob-Stone", wow.casts[1].target)
+            wow.advance(1)
+            refresh()
+            -- A result shows only while the button offers no one else
+            -- (#461), so nothing else waits here: the result alone keeps
+            -- the button up on foot.
+            assert.are_not.equal("", button.result:GetText(), "a result line is showing")
+            assert.is_true(button:IsShown(), "on foot, the result keeps the button up")
             wow.mount()
             refresh()
+            assert.is_true(nothingArmed())
             assert.is_true(hiddenFor("you're mounted"))
+            assert.are.equal(0, pressBoth())
+            assert.are.same({}, wow.ridingActions)
             wow.enterCombat()
             assert.is_false(button:IsShown())
             wow.leaveCombat()
@@ -283,7 +297,7 @@ describe("No offers while you're mounted (#589)", function()
             assert.is_true(hiddenFor("you're mounted"))
             wow.dismount()
             refresh()
-            assert.is_true(button:IsShown())
+            assert.is_true(button:IsShown(), "back once you dismount, the result still showing")
         end)
 
         it("if you can't get IsMounted() you aren't mounted (the owner): on foot with IsMounted() and UnitOnTaxi "
