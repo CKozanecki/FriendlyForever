@@ -51,13 +51,19 @@ BuffsTab.SUMMARY_LETTERS = 24
 -- mode's key, triggers and top-up are this tab's (#491), so it doesn't.
 BuffsTab.FIELDS = { "buffOrder", "neverOffer", "whoGets", "whoChoice", "whoStrangers", "whoParty", "whoRaid",
     "whoPvP", "selfBuffs", "soloOwnBuffs", "groupVersions", "groupEnough", "raidSplit", "bgPrepBuff",
-    "breathNearWater", "fastCastInForm", "buffModeKey", "autoOnJoin", "autoOnDeath", "autoOnBuffed",
+    "breathNearWater", "fastCastInForm", "resurrect", "buffModeKey", "autoOnJoin", "autoOnDeath", "autoOnBuffed",
     "autoOnMissing", "autoOnCampfire", "autoOffPull", "autoOffDone", "autoOffMinutes", "topUpMinutes" }
 -- "Fast-cast buffs in form" (#452, the owner's words; Ghost Wolf too, #466).
 BuffsTab.FAST_CAST_TOOLTIP = "For druid forms and Ghost Wolf. In a form, buff mode's key doesn't cast your buffs, "
     .. "so scrolling never takes you out of the form; a click on the button still does. On: the key casts them "
     .. "in a form too, and the game takes you out of the form; once everyone who needed a buff then is done, the "
     .. "button offers your form back, before anyone who turns up later. Weapon buffs always work with the key."
+-- "Resurrect with buff button" (#599, the owner's words).
+BuffsTab.RESURRECT_TOOLTIP = "Priests, paladins, shamans and druids. In buff mode, out of combat, the button offers "
+    .. "your resurrection spell (Resurrection, Redemption, Ancestral Spirit or Revive, never Rebirth) to a dead party "
+    .. "or raid member in range, "
+    .. "released ones too, before any buff, when you have the mana for it. It casts only when you press it, and "
+    .. "never in combat. A death then turns buff mode on, with \"after a death in my group\" on. Off by default."
 -- The who-gets list's height, from the top: Everyone (6 + 32), the roles
 -- (2 + 32), "Classes:" (4 + 12), three rows of classes (3 x (2 + 32)), Off
 -- (4 + 22) and a margin of 8. Its shade covers all it holds (#408's review).
@@ -443,7 +449,9 @@ function BuffsTab.Create(content, tabsBottom)
         ns.Options.GROUP_VERSIONS_TOOLTIP)
     w.fastCastInForm = Check("fastCastInForm", "Fast-cast buffs in form", BuffsTab.FAST_CAST_TOOLTIP)
     w.fastCastInForm:SetPoint("TOPLEFT", w.breathNearWater, "BOTTOMLEFT", 0, -2)
-    w.groupVersions:SetPoint("TOPLEFT", w.fastCastInForm, "BOTTOMLEFT", 0, -2)
+    w.resurrect = Check("resurrect", "Resurrect with buff button", BuffsTab.RESURRECT_TOOLTIP)
+    w.resurrect:SetPoint("TOPLEFT", w.fastCastInForm, "BOTTOMLEFT", 0, -2)
+    w.groupVersions:SetPoint("TOPLEFT", w.resurrect, "BOTTOMLEFT", 0, -2)
     local enough = ui.Stepper(area, "...when at least this many are missing the buff:", "groupEnough", "buffBack")
     enough.label:SetPoint("TOPLEFT", w.groupVersions, "BOTTOMLEFT", 4, -8)
     w.steppers.groupEnough = enough
@@ -624,6 +632,7 @@ local function FillOrder(buffs)
     w.selfBuffs:SetChecked(b.selfBuffs == true)
     w.breathNearWater:SetChecked(b.breathNearWater == true)
     w.fastCastInForm:SetChecked(b.fastCastInForm == true)
+    w.resurrect:SetChecked(b.resurrect == true)
     w.groupVersions:SetChecked(b.groupVersions == true)
     UI().FillBox(w.steppers.groupEnough.box, tostring(b.groupEnough))
     ns.Options.FillBuffMode()

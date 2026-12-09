@@ -259,7 +259,7 @@ describe("The Buffs tab (#408)", function()
             -- tab (#491).
             local shown = { "buffOrder", "neverOffer", "whoGets", "whoChoice", "whoStrangers", "whoParty",
                 "whoRaid", "whoPvP", "selfBuffs", "breathNearWater", "groupVersions", "groupEnough",
-                "soloOwnBuffs", "raidSplit", "bgPrepBuff", "fastCastInForm", "buffModeKey", "autoOnJoin",
+                "soloOwnBuffs", "raidSplit", "bgPrepBuff", "fastCastInForm", "resurrect", "buffModeKey", "autoOnJoin",
                 "autoOnDeath", "autoOnBuffed", "autoOnMissing", "autoOnCampfire", "autoOffPull", "autoOffDone",
                 "autoOffMinutes", "topUpMinutes" }
             local listed = {}

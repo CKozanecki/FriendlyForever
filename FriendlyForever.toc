@@ -55,6 +55,7 @@ GroupCasts.lua
 SelfBuffs.lua
 WeaponBuffs.lua
 FoodBuffs.lua
+Resurrect.lua
 BuffModeAuto.lua
 Battleground.lua
 OptionsIndex.lua

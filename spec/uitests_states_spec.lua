@@ -1,4 +1,4 @@
--- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589
+-- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599
 -- The UI scenarios' game-event helpers (uitests/button_states.lua), run here
 -- against a stand-in for the simulator's A_Admin that records each call and
 -- event in order. They follow what wow-ui-sim does itself (its admin.rs and
@@ -548,5 +548,97 @@ describe("UI scenarios: passers-by stopped for want of friendly nameplates (#521
         end)
         _G.C_CVar, _G.GetCVar = cvar, global
         assert(ok, err)
+    end)
+end)
+
+-- #599: a dead party member to resurrect.
+describe("UI scenarios: a dead party member to resurrect (#599)", function()
+    local GLOBALS = { "UnitIsDeadOrGhost", "UnitIsGhost", "UnitIsDead", "UnitIsFeignDeath",
+        "UnitHasIncomingResurrection", "UnitIsConnected", "UnitIsPVP", "UnitPower" }
+
+    it("answers the reads for party1 and Resurrection only, turns the setting and buff mode on, and Undo puts "
+        .. "all back (white)", function()
+        local saved = { C_Spell = _G.C_Spell, C_SpellBook = _G.C_SpellBook }
+        local originals = {}
+        for _, name in ipairs(GLOBALS) do
+            saved[name] = _G[name]
+            originals[name] = function() return "simulator's " .. name end
+            _G[name] = originals[name]
+        end
+        local spell = { GetSpellName = function() return "simulator's GetSpellName" end,
+            IsSpellInRange = function() return "simulator's IsSpellInRange" end,
+            GetSpellPowerCost = function() return "simulator's GetSpellPowerCost" end }
+        local book = { IsSpellInSpellBook = function() return "simulator's IsSpellInSpellBook" end }
+        local spellCopy, bookCopy = {}, {}
+        for k, v in pairs(spell) do spellCopy[k] = v end
+        for k, v in pairs(book) do bookCopy[k] = v end
+        _G.C_Spell, _G.C_SpellBook = spell, book
+        local ok, err = pcall(function()
+            local db = { buffBack = { resurrect = false } }
+            local States, log = load({ lenient = true, db = db })
+            local R = States.REZ
+            assert.are.equal(States.Resurrect, States.SHOWN.resurrect)
+            States.Resurrect.Set()
+            States.Resurrect.Set() -- a second Set keeps the first one's saved reads
+            assert.is_true(db.buffBack.resurrect)
+            assert.is_true(UnitIsDeadOrGhost("party1"))
+            assert.is_true(UnitIsGhost("party1"))
+            assert.is_false(UnitIsDead("party1"))
+            assert.is_false(UnitIsFeignDeath("party1"))
+            assert.is_false(UnitHasIncomingResurrection("party1"))
+            assert.is_true(UnitIsConnected("party1"))
+            assert.is_false(UnitIsPVP("party1"))
+            assert.are.equal(R.mana, UnitPower("player", 0))
+            assert.is_true(C_SpellBook.IsSpellInSpellBook(R.id))
+            assert.are.equal(R.name, C_Spell.GetSpellName(R.id))
+            assert.is_true(C_Spell.IsSpellInRange(R.name, "party1"))
+            assert.are.equal(R.cost, C_Spell.GetSpellPowerCost(R.name)[1].cost)
+            assert.are.equal(0, C_Spell.GetSpellPowerCost(R.name)[1].type)
+            -- Everything else is the simulator's.
+            for _, name in ipairs(GLOBALS) do
+                assert.are.equal("simulator's " .. name, _G[name]("party2"), name)
+            end
+            assert.are.equal("simulator's UnitPower", UnitPower("player", 1))
+            assert.are.equal("simulator's IsSpellInSpellBook", C_SpellBook.IsSpellInSpellBook(10938))
+            assert.are.equal("simulator's GetSpellName", C_Spell.GetSpellName(10938))
+            assert.are.equal("simulator's IsSpellInRange", C_Spell.IsSpellInRange(R.name, "party2"))
+            assert.are.equal("simulator's GetSpellPowerCost", C_Spell.GetSpellPowerCost(10938))
+            local whole = table.concat(log, "\n")
+            assert.is_truthy(whole:find("slash buffmode on", 1, true), whole)
+            States.Resurrect.Undo()
+            assert.is_false(db.buffBack.resurrect)
+            for _, name in ipairs(GLOBALS) do assert.are.equal(originals[name], _G[name], name) end
+            for k, v in pairs(spellCopy) do assert.are.equal(v, spell[k], k) end
+            for k, v in pairs(bookCopy) do assert.are.equal(v, book[k], k) end
+            assert.is_truthy(table.concat(log, "\n"):find("slash buffmode off", 1, true))
+            db.buffBack.resurrect = "kept"
+            States.Resurrect.Undo()
+            assert.are.equal("kept", db.buffBack.resurrect, "a second Undo changes nothing")
+        end)
+        for name, value in pairs(saved) do _G[name] = value end
+        assert.is_true(ok, tostring(err))
+    end)
+
+    it("is the offer the addon makes from those answers: the words and macro the scenario expects (white)", function()
+        local States = load({ lenient = true, db = { buffBack = {} } })
+        local R = States.REZ
+        local wow = require("spec.support.wow")
+        local first, last = States.DEAD:match("^(%S+) (.+)$")
+        local ns = wow.boot({ db = { buffBack = { resurrect = true } }, before = function(state)
+            state.class = "PRIEST"
+            state.knownSpells = { [R.id] = true }
+            state.mana = R.mana
+        end })
+        wow.setGroup("party", { first .. "-" .. last })
+        wow.state.units.party1.dead, wow.state.units.party1.ghost = true, true
+        assert.are.equal(R.name, wow.SPELL_NAMES[R.id])
+        assert.is_true(wow.RESURRECT[R.id].cost <= R.mana)
+        SlashCmdList.FRIENDLYFOREVER("buffmode on")
+        local button = ns.BuffButton.Frame()
+        assert.are.equal("Resurrect " .. first, button.title:GetText())
+        assert.are.equal(R.name .. " on " .. States.DEAD .. " (released)", button.subtitle:GetText())
+        assert.are.equal("/cast [@party1,help,nocombat] " .. R.name,
+            button:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText))
+        assert.is_true(#first <= 12, "a Forever first name is at most 12 letters")
     end)
 end)

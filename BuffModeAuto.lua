@@ -9,6 +9,9 @@
 --   member close by (UnitInRange), checked when you join and on roster
 --   changes for NEARBY_SECONDS after;
 --   a group member dying, after the group's first pull (until the next one);
+--   with "Resurrect with buff button" on (#599) and a resurrection spell
+--   known, any death out of combat, or a member still dead your
+--   resurrection can reach as a fight ends (under the same switch);
 --   someone outside your group buffing you (a group member's buff isn't a
 --   favour, so it doesn't count), except where quiet mode holds in a capital
 --   city: there it would end quiet mode at the first stranger's buff (#34);
@@ -187,6 +190,9 @@ end
 -- riding stays settled: it's never something to do.
 local function Settled(inside, withSelf, withPassersBy, ridingOpen)
     if ns.Offers.Count() > 0 then return false end
+    -- A dead member your resurrection can reach (#599, while that setting
+    -- is on) is something to do, for turning on and for done.
+    if ns.Resurrect.Waiting() then return false end
     if withPassersBy and ns.Util.ReadGameValues(IsResting) == false and ns.PassersBy.Waiting() then
         return false
     end
@@ -718,15 +724,21 @@ function Auto.OnCombatStart()
     end
 end
 
+-- With "Resurrect with buff button" on and a resurrection spell known
+-- (#599), a death counts before the group's first pull too: there's a
+-- resurrection to offer. Off, nothing changes.
 local function OnDeath()
-    if pulled and Cfg().autoOnDeath == true then TurnOn("someone in your group died") end
+    local raise = ns.Resurrect.On() and ns.Resurrect.Spell() ~= nil
+    if (pulled or raise) and Cfg().autoOnDeath == true then TurnOn("someone in your group died") end
 end
 
 function Auto.OnCombatEnd()
     fighting = false
     local why, inside, fire = pendingWhy, pendingInside, pendingFire
     pendingWhy, pendingInside, pendingFire = nil, nil, nil
-    if deathSeen then
+    -- A member still dead as the fight ends counts too, with a
+    -- resurrection waiting for them (#599).
+    if deathSeen or ns.Resurrect.Waiting() then
         deathSeen = false
         OnDeath()
     end

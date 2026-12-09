@@ -346,6 +346,33 @@ Walkthrough.STEPS = {
         end,
     },
     {
+        -- Resurrect with buff button (#599, the owner's decisions of
+        -- 2026-12-09): off by default; 1.8.0's What's new step offers it
+        -- with a way to turn it on (its button, or the box on the Buffs tab
+        -- it opens at). Only the button's press changes the setting.
+        since = 8,
+        title = "Resurrect with the buff button",
+        open = function() ns.Options.OpenTab(ns.Options.BUFFS_TAB, "resurrect") end,
+        button = {
+            text = "Turn on Resurrect with buff button",
+            onClick = function()
+                ns.Config.Section("buffBack").resurrect = true
+                ns.Options.Refresh()
+                ns.BuffButton.Refresh()
+            end,
+        },
+        text = function()
+            local on = Section("buffBack").resurrect == true
+            return "Priests, paladins, shamans and druids: buff mode can resurrect dead party and raid members. "
+                .. "Out of combat, the buff button offers your Resurrection, Redemption, Ancestral Spirit or Revive to "
+                .. "anyone dead and in range, released ones too, before any buff, when you have the mana for it. It "
+                .. "casts only when you press it, and never in combat.\n\n"
+                .. "\"Resurrect with buff button\" on the Buffs tab is " .. (on and "on" or "off") .. ". "
+                .. (on and "" or "Turn it on with the button below, or tick it there. ")
+                .. "Skipping this changes nothing."
+        end,
+    },
+    {
         since = 1,
         title = "That's it",
         open = function() ns.Options.OpenStart() end,
@@ -524,7 +551,11 @@ local function Create()
     -- A step's own button (#548), which opens a page, in the same row.
     frame.action = Button("", 260, function()
         local info = step and steps[step]
-        if info and info.button then info.button.onClick() end
+        if info and info.button then
+            info.button.onClick()
+            -- The step's words follow what the button changed (#599).
+            if step and steps[step] == info then Fill() end
+        end
     end)
     frame.action:SetPoint("BOTTOMLEFT", 14, 12 + CHOICE_ROW)
     frame.action:Hide()

@@ -888,11 +888,93 @@ States.PassersByNameplates = {
     end,
 }
 
+-- A dead party member to resurrect (#599): "Resurrect with buff button" on,
+-- buff mode, as a priest who knows Resurrection, in a party of one member
+-- with the longest first name a Forever character can have (12 letters)
+-- and a long surname, released (a ghost). The simulator has no deaths, no
+-- mana costs and no incoming resurrections, and Resurrection may not be in
+-- its spell data, so while the state is set these reads are answered here
+-- for that member and that spell, and every other question goes to the
+-- simulator: whether they're dead and released, feigning death or have a
+-- resurrection on its way, whether you know Resurrection and its name,
+-- range and mana cost, and your mana. The button reads "Resurrect
+-- <first name>" over "Resurrection on <whole name> (released)". Undo puts
+-- every read and the setting back and ends buff mode.
+States.REZ = { id = 20770, name = "Resurrection", cost = 1000, mana = 5000 }
+States.DEAD = "Wolfgangamad Featherstonhaugh"
+local rezSaved
+
+local function AnswerRezReads(saved)
+    local R = States.REZ
+    local function Dead(unit) return unit == "party1" end
+    local function Answer(holder, key, yes)
+        Replace(saved, holder, key, function(real)
+            return function(first, ...)
+                local answer = yes(first, ...)
+                if answer ~= nil then return answer end
+                return PassOn(real, first, ...)
+            end
+        end)
+    end
+    Answer(_G, "UnitIsDeadOrGhost", function(unit) if Dead(unit) then return true end end)
+    Answer(_G, "UnitIsGhost", function(unit) if Dead(unit) then return true end end)
+    Answer(_G, "UnitIsDead", function(unit) if Dead(unit) then return false end end)
+    Answer(_G, "UnitIsFeignDeath", function(unit) if Dead(unit) then return false end end)
+    Answer(_G, "UnitHasIncomingResurrection", function(unit) if Dead(unit) then return false end end)
+    Answer(_G, "UnitIsConnected", function(unit) if Dead(unit) then return true end end)
+    Answer(_G, "UnitIsPVP", function(unit) if Dead(unit) then return false end end)
+    Answer(_G, "UnitPower", function(unit, kind)
+        if unit == "player" and (kind == nil or kind == 0) then return R.mana end
+    end)
+    Answer(_G.C_SpellBook, "IsSpellInSpellBook", function(id) if id == R.id then return true end end)
+    Answer(_G.C_Spell, "GetSpellName", function(id) if id == R.id then return R.name end end)
+    Answer(_G.C_Spell, "IsSpellInRange", function(spell, unit)
+        if (spell == R.name or spell == R.id) and Dead(unit) then return true end
+    end)
+    Answer(_G.C_Spell, "GetSpellPowerCost", function(spell)
+        if spell == R.name or spell == R.id then
+            return { { type = 0, name = "MANA", cost = R.cost, minCost = R.cost, costPercent = 0 } }
+        end
+    end)
+end
+
+States.Resurrect = {
+    Set = function()
+        States.PassLoginGrace()
+        States.Learn()
+        States.PartyOf({ States.DEAD })
+        if not rezSaved then
+            local buffBack = FriendlyForeverDB.buffBack
+            rezSaved = { reads = {}, value = buffBack.resurrect }
+            AnswerRezReads(rezSaved.reads)
+            buffBack.resurrect = true
+        end
+        States.Fire("SPELLS_CHANGED")
+        Command("buffmode on")
+    end,
+    Undo = function()
+        if InCombatLockdown() then States.Combat(false) end
+        Command("buffmode off")
+        if rezSaved then
+            FriendlyForeverDB.buffBack.resurrect = rezSaved.value
+            for i = #rezSaved.reads, 1, -1 do
+                local put = rezSaved.reads[i]
+                put.holder[put.key] = put.value
+            end
+            rezSaved = nil
+        end
+        States.RestoreParty()
+        States.Unlearn()
+        States.Advance(States.RESULT_SECONDS)
+    end,
+}
+
 -- For the screenshot job: set a state up and leave it.
 local SHOWN = { favour = States.Favour, buffmode = States.GroupMissing, bufflist = States.ListFilled,
     buffgroup = States.ListGroupCast, alreadydone = States.AlreadyDone, longreason = States.LongReason,
     asked = States.Requested, weapon = States.WeaponOffer, formback = States.FormBack,
-    formrefused = States.FormRefused, formkey = States.FormKey, passersby = States.PassersByNameplates }
+    formrefused = States.FormRefused, formkey = States.FormKey, passersby = States.PassersByNameplates,
+    resurrect = States.Resurrect }
 -- Each is staged and shot as button-<name> (.github/workflows/ui-sim.yml), as
 -- spec/uitests_states_spec.lua checks.
 States.SHOWN = SHOWN

@@ -1,4 +1,4 @@
--- Spec: #548
+-- Spec: #548, #599
 -- Weapon and food buffs graduate from experimental: no player-facing text
 -- calls them experimental (raid assignments still do), they stay off, and
 -- one What's new step, seen once, has a button to their page.
@@ -55,7 +55,9 @@ describe("Weapon and food buffs after they graduate (#548)", function()
 
         it("is in a new install's first-run walkthrough, before the closing step", function()
             local ns = wow.boot({ walkthrough = true })
-            assert.are.equal(#ns.Walkthrough.STEPS - 1, stepIndex(ns))
+            -- Later steps come after it (#599), and the closing step last.
+            assert.is_true(stepIndex(ns) < #ns.Walkthrough.STEPS)
+            assert.are.equal("That's it", ns.Walkthrough.STEPS[#ns.Walkthrough.STEPS].title)
             local tour = ns.Walkthrough.Frame()
             local found = false
             while ns.Walkthrough.Step() do
@@ -73,6 +75,9 @@ describe("Weapon and food buffs after they graduate (#548)", function()
             while ns.Walkthrough.Step() < index do wow.run(tour.next, "OnClick") end
             assert.is_true(tour.action:IsShown())
             assert.are.equal(270, tour.height)
+            wow.run(tour.next, "OnClick")
+            -- #599's step, next, has a button of its own, with its own words.
+            assert.are.equal("Turn on Resurrect with buff button", tour.action:GetText())
             wow.run(tour.next, "OnClick")
             assert.is_false(tour.action:IsShown())
             assert.are.equal(240, tour.height, "back to its height on a step without a button")
@@ -102,7 +107,7 @@ describe("Weapon and food buffs after they graduate (#548)", function()
 
     describe("the shipped docs (white)", function()
         it("no line of the README or the CurseForge description calls weapon or food buffs experimental; raid assignments still do", function()
-            for _, path in ipairs({ "README.md", "docs/curseforge-1.7.md" }) do
+            for _, path in ipairs({ "README.md", "docs/curseforge-1.8.md" }) do
                 local file = assert(io.open(path, "r"))
                 local raid = 0
                 for line in file:lines() do

@@ -1,4 +1,4 @@
--- Spec: #550, #574
+-- Spec: #550, #574, #599
 -- An alt that hasn't seen the walkthrough's step about each character's own
 -- settings (#508) gets it in a What's new run too (#550): the walkthrough's
 -- saved state is the account's, the step's is the character's. After an
@@ -168,9 +168,17 @@ describe("An unwelcomed alt in a What's new run (#550)", function()
             assert.are.equal(1, count(titles, CHARACTER))
             assert.are.equal(V0 + 2 - (V0 - 1), #titles - 1, "every step since, and the character's")
             assert.are.equal(CHARACTER, titles[1], "the oldest first: it was added before every new one")
-            -- The newest step, then the steps for players updating (#574), which come last.
-            assert.are.equal("What's new: New " .. (V0 + 2), titles[#titles - #ns.Walkthrough.UPDATE_STEPS])
-            assert.are.equal("What's new: " .. ns.Walkthrough.UPDATE_STEPS[1].title, titles[#titles])
+            -- The newest step, then the steps for players updating (#574) added
+            -- since the account's version, which come last (none once a later
+            -- release, #599's, has moved the version past them).
+            local updates = {}
+            for _, step in ipairs(ns.Walkthrough.UPDATE_STEPS) do
+                if step.since > V0 - 1 then updates[#updates + 1] = step end
+            end
+            assert.are.equal("What's new: New " .. (V0 + 2), titles[#titles - #updates])
+            for i, step in ipairs(updates) do
+                assert.are.equal("What's new: " .. step.title, titles[#titles - #updates + i])
+            end
             assert.are.equal(1, said(WELCOME_LINE))
         end)
 

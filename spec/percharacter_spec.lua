@@ -1,4 +1,4 @@
--- Spec: #508, #519, #544, #574
+-- Spec: #508, #519, #544, #574, #599
 -- Each character's own buff settings (#508, the owner's decisions of 19 Nov
 -- 2026): weapon buffs, buff mode's key, self-buffs, the buff order and who
 -- gets each buff are each character's. A character on a shared profile uses
@@ -210,7 +210,8 @@ describe("Each character's own buff settings (#508)", function()
             local tour = ns.Walkthrough.Frame()
             assert.is_true(tour:IsShown())
             assert.are.equal("What's new: Each character's own buffs", tour.title:GetText(), "the 1.5.2 What's new")
-            assert.are.equal(3, ns.Walkthrough.Count(), "this step, #548's and #574's")
+            assert.are.equal(4, ns.Walkthrough.Count(), "this step, #548's, #599's and #574's")
+            wow.run(tour.next, "OnClick")
             wow.run(tour.next, "OnClick")
             wow.run(tour.next, "OnClick")
             wow.run(tour.next, "OnClick")
@@ -247,6 +248,7 @@ describe("Each character's own buff settings (#508)", function()
             wow.run(ns.Walkthrough.Frame().next, "OnClick")
             wow.run(ns.Walkthrough.Frame().next, "OnClick")
             wow.run(ns.Walkthrough.Frame().next, "OnClick")
+            wow.run(ns.Walkthrough.Frame().next, "OnClick") -- #599's step
             login("Bo", logout(), { walkthrough = true })
             local before, walkthrough = live(), ns.Util.DeepCopy(ns.db.walkthrough)
             assert.is_true(ns.Walkthrough.Frame():IsShown())
