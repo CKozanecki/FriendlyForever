@@ -517,8 +517,9 @@ describe("Food buffs", function()
                 wow.state[case[1]] = true
                 nothingOffered()
                 assert.is_false(ns.BuffButton.Frame():IsShown(), "hidden while you ride, buff mode or not")
-                local _, why = ns.FoodBuffs.Next()
+                local _, why, settled = ns.FoodBuffs.Next()
                 assert.are.equal(case[2], why)
+                assert.is_true(settled, "your choice: it never keeps buff mode on")
             end
         end)
 

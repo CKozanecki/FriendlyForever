@@ -633,14 +633,6 @@ end
 -- rules, for the list; an offer that can't be put in a macro safely is left
 -- out of it, as the button could not cast it.
 local function NextOffer()
-    -- Mounted or on a flight path (#589, the owner): nothing at all, as any
-    -- press would take you off your mount. Every offer meets here (favours,
-    -- your group's buffs and your own, requests, passers-by, the shift back
-    -- into your form), and a press re-arms first, so this holds at the press.
-    -- Only a plain yes counts: what can't be read isn't riding (the owner,
-    -- Util.Riding).
-    local riding = Util.Riding()
-    if riding then return nil, riding end
     -- While a meal your press started is under way (#544), nothing: any
     -- press would stand you up and cut it short, the shift back into your
     -- form (#495) too. It lasts until Well Fed shows, 20 seconds at most.
@@ -840,10 +832,14 @@ local function ArmButton()
         return
     end
     if ns.Battleground.Quiet() then return Empty(ns.Battleground.QuietReason(), false) end
-    -- Mounted or on a flight path (#589, the owner): no button at all, in
-    -- buff mode too, as nothing on it could be pressed; flights can last 15
-    -- minutes. Favours are still owed, and it comes back on the re-check
-    -- after you dismount or land. Only a plain yes counts (Util.Riding).
+    -- Mounted or on a flight path (#589, the owner): nothing offered, as any
+    -- press would take you off your mount, and no button at all, in buff
+    -- mode too; flights can last 15 minutes. Every offer comes through
+    -- NextOffer below (favours, your group's buffs and your own, requests,
+    -- passers-by, the shift back into your form), and a press re-arms
+    -- first, so this holds at the press. Favours are still owed, and the
+    -- button comes back on the re-check after you dismount or land. Only a
+    -- plain yes counts: what can't be read isn't riding (Util.Riding).
     local riding = Util.Riding()
     if riding then return Empty(riding, false, true) end
     -- Favours are still owed: they show once you leave (Cities.lua).

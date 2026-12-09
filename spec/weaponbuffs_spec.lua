@@ -453,8 +453,9 @@ describe("Weapon buffs", function()
             refresh()
             assert.is_nil(macro())
             assert.is_false(ns.BuffButton.Frame():IsShown(), "hidden while you ride, buff mode or not")
-            local _, why = ns.WeaponBuffs.Next()
+            local _, why, settled = ns.WeaponBuffs.Next()
             assert.are.equal(text, why)
+            assert.is_true(settled, "your choice: it never keeps buff mode on")
         end
 
         it("offers nothing and says why when the enchants can't be read", function()
