@@ -101,6 +101,7 @@ local insideWait = false -- buff mode that trigger turned on waits for everyone 
 local timeoutToken = 0   -- bumps each auto start, so an old timer does nothing
 local quietWhy           -- a trigger refused while a battleground was quiet
 local pvpOffWhy          -- the last trigger refused as every buff is off in PvP (#408), said once
+local ridingWhy          -- the last trigger skipped while you rode (#597), logged once
 local joinedAt           -- when you joined a group out in the world, while it waits for someone close by
 local lastMissing = {}   -- [name .. "\1" .. buff key] = true: missing at the last look (#272),
                          -- or when the copy running low was put up (#397); nil after
@@ -308,9 +309,11 @@ local function TurnOn(why, inside, fire, withSelf)
     -- Mounted or on a flight path (#597, the owner): no trigger turns it on.
     -- Skipped, not kept: the missing-buff look once you're off covers it.
     if ns.Util.Riding() then
-        ns.Diag.Log("buffMode", "not turning on (%s): riding", why)
+        if ridingWhy ~= why then ns.Diag.Log("buffMode", "not turning on (%s): riding", why) end
+        ridingWhy = why
         return
     end
+    ridingWhy = nil
     -- In a battleground or arena whose rules give nobody any buff (#408:
     -- every buff Off there by default), there's nothing to turn on for.
     local places = ns.BuffRules.Place()
@@ -446,7 +449,8 @@ local function CheckMissing(fightEnded)
         -- A self-buff or your food after a first look taken while riding:
         -- new only if seen worn since; else it's only noted now. (A look
         -- taken while riding picks one only as a fight ends; TurnOn skips it.)
-        local unseen = unnoted ~= nil and (offer.selfBuff or offer.food) and not unnoted[key]
+        -- As a fight ends, every missing pair counts, as on foot.
+        local unseen = not fightEnded and unnoted ~= nil and (offer.selfBuff or offer.food) and not unnoted[key]
         if not unseen and not first and not dismissed[key]
             and (fightEnded or (lastMissing and not lastMissing[key])) then
             first = offer
@@ -469,7 +473,11 @@ local function CheckMissing(fightEnded)
     -- group whose slots weren't known (IsInGroup() unreadable, #370) would
     -- note nobody, so a buff missing all along would count as new.
     if lastMissing ~= nil or (roster ~= nil and groupKnown) then
-        if noting then unnoted = {} end
+        -- What this look saw worn counts as seen (#597).
+        if noting then
+            unnoted = {}
+            for key in pairs(worn) do unnoted[key] = true end
+        end
         lastMissing = now
     end
     -- The first look on foot has noted your self-buffs and food (#597).

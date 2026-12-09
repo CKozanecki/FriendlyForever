@@ -224,6 +224,35 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                     assert.is_true(ns.BuffMode.IsAuto(), "landed: on")
                 end)
 
+            it("leaving a group while mounted, Inner Fire fades right after the next look: that look saw it worn",
+                function()
+                    boot()
+                    wow.setGroup("party", { "Ann-Vale" })
+                    wow.wearBuff("party1", FORT, { source = "player", duration = 1800 })
+                    wow.fire("GROUP_ROSTER_UPDATE")
+                    look()
+                    wow.mount()
+                    wow.setGroup(nil, {})
+                    wow.fire("GROUP_ROSTER_UPDATE")
+                    -- The first look solo, in the saddle: it notes, and sees Inner Fire.
+                    look()
+                    wow.loseBuff(INNER_FIRE)
+                    wow.dismount()
+                    look()
+                    assert.is_true(ns.BuffMode.IsAuto(), "dismounted: on")
+                    assert.are.equal("Inner Fire", armed())
+                end)
+
+            it("reloaded in flight without Inner Fire, a fight ends before the first look on foot: it turns on, "
+                .. "as a fight's end does on foot", function()
+                    boot({ wearing = { FORT }, before = inFlight })
+                    wow.flightPath(false)
+                    wow.enterCombat()
+                    wow.leaveCombat()
+                    assert.is_true(ns.BuffMode.IsAuto(), "the fight ended with Inner Fire missing")
+                    assert.are.equal("Inner Fire", armed())
+                end)
+
             it("leaving a group while mounted, then your Fortitude fades: dismounting turns it on", function()
                 boot()
                 wow.setGroup("party", { "Ann-Vale" })
@@ -343,6 +372,51 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                 staysOffWhileRiding("in flight past a campfire")
                 assert.is_false(printedHas("you're by a campfire"))
             end)
+        end)
+
+        it("joining while you ride, roster update after roster update: the skip is logged once", function()
+            ns = wow.boot({ db = { buffBack = { autoOnMissing = false } }, autoBuffMode = true, before = function(state)
+                state.class = "DRUID"
+                state.knownSpells = { [MOTW_1] = true, [MOTW] = true }
+            end })
+            ns.db.debug = true
+            wow.mount()
+            wow.setGroup("party", { "Ann-Vale", "Cid-Rock" })
+            wow.fire("GROUP_ROSTER_UPDATE")
+            for _ = 1, 20 do
+                wow.advance(3)
+                wow.fire("GROUP_ROSTER_UPDATE")
+            end
+            assert.is_false(ns.BuffMode.IsOn())
+            local function lines()
+                local n = 0
+                for _, line in ipairs(ns.db.diagLog) do
+                    if line:find("): riding", 1, true) then n = n + 1 end
+                end
+                return n
+            end
+            assert.are.equal(1, lines())
+            -- A stranger's buff: skipped in the saddle (logged), on foot it
+            -- turns buff mode on; turned off, the same skip in the saddle
+            -- later is a new one, logged again.
+            local strangers = 0
+            local function buffedByAStranger()
+                strangers = strangers + 1
+                local token, first = "nameplate" .. strangers, ({ "Bob", "Dan", "Eve" })[strangers]
+                wow.addUnit(token, { name = first, surname = "Stone", class = "MAGE", id = first .. "-Stone" })
+                wow.loseBuff(10157)
+                wow.gainBuff({ sourceUnit = token, name = "Arcane Intellect", spellId = 10157 })
+            end
+            buffedByAStranger()
+            assert.are.equal(2, lines())
+            wow.dismount()
+            buffedByAStranger()
+            assert.is_true(ns.BuffMode.IsAuto(), "on foot, a stranger's buff turns it on")
+            slash("buffmode off")
+            wow.mount()
+            buffedByAStranger()
+            assert.is_false(ns.BuffMode.IsOn())
+            assert.are.equal(3, lines())
         end)
 
         it("joining a group while you ride turns nothing on; once you're off, a member missing your Mark does",
