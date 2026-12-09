@@ -11,6 +11,11 @@
 -- The button's refresh (BuffButton.Refresh) keeps the binding in step with
 -- what's wanted, so switching the addon or Buff Back off hands the key back.
 --
+-- Mounted or on a flight path (Util.Riding, #597, the owner), the key is
+-- handed back the same way, so it does its own job through the ride (the
+-- button is hidden then, #589), and lent again once you dismount or land:
+-- buff mode itself stays on, and the button's re-check keeps running.
+--
 -- Buff mode is off after a login or reload: the game drops override
 -- bindings then anyway. Once a battleground's battle has started it is off
 -- until you leave (Battleground.lua).
@@ -115,7 +120,8 @@ function BuffMode.Apply()
         ns.Diag.Log("buffMode", "turned off: %s", ns.Battleground.QuietReason())
         ns.Print("buff mode off: " .. ns.Battleground.QuietReason() .. ".")
     end
-    if not wanted or not ns.BuffButton.Frame() then return HandBack() end
+    -- Riding (#597): the key goes back to its own job until you're off.
+    if not wanted or not ns.BuffButton.Frame() or Util.Riding() then return HandBack() end
     local key, why = BuffMode.Key()
     if lentKey ~= key then
         if why then ns.Print("buff mode: " .. why .. "; using " .. BuffMode.KeyText(key) .. ".") end
@@ -179,6 +185,10 @@ function BuffMode.Set(on, how)
             autoHintShown = true
             ns.Print("buff mode turns itself on and off: choose when on the Buffs tab (/friendly).")
         end
+    elseif wanted and Util.Riding() then
+        -- Riding (#597): the key is lent once you're off.
+        ns.Print("buff mode on" .. because .. ": " .. BuffMode.KeyText((BuffMode.Key()))
+            .. " presses the buff button once you dismount or land.")
     elseif not wanted then
         ns.Print("buff mode off" .. because .. ".")
     end
@@ -233,6 +243,9 @@ function BuffMode.StatusLine()
         return on .. BuffMode.KeyText(lentKey) .. " presses the button"
     end
     if wanted and InCombatLockdown() then return "buff mode: on, waiting for the fight to end" end
+    if wanted and Util.Riding() then
+        return "buff mode: on; " .. BuffMode.KeyText((BuffMode.Key())) .. " does its own job until you dismount or land"
+    end
     if wanted then return "buff mode: on, waiting for the button" end
     return "buff mode: off (key: " .. BuffMode.KeyText((BuffMode.Key())) .. ")"
 end
