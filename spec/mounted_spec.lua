@@ -305,8 +305,9 @@ describe("No offers while you're mounted (#589)", function()
                 wow.gainBuff({ spellId = THORNS, sourceUnit = "player" })
                 s.mountJournalError = true
             end },
-            { "GetMountFromSpell a secret", function(s)
-                wow.gainBuff({ spellId = THORNS, sourceUnit = "player" })
+            { "GetMountFromSpell a secret, for a mount IsMounted() doesn't count", function(s)
+                wow.mount()
+                s.mounted = false
                 s.selfSecrets.mountJournal = true
             end },
             { "GetMountFromSpell junk", function()
@@ -344,6 +345,9 @@ describe("No offers while you're mounted (#589)", function()
             everything()
             wow.mount()
             assert.is_false(_G.IsMounted(), "the game doesn't count this mount")
+            local why, open = ns.Util.Riding()
+            assert.are.equal("you're mounted", why)
+            assert.is_false(open, "settled: your choice, it doesn't pass by itself")
             assert.is_true(nothingArmed())
             assert.are.equal("you're mounted", button.subtitle:GetText())
             assert.are.equal(0, pressBoth())

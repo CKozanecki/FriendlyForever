@@ -638,10 +638,7 @@ local function NextOffer()
     -- into your form), and a press re-arms first, so this holds at the press.
     -- Whatever can't be read counts as riding (Util.Riding).
     local riding = Util.Riding()
-    if riding then
-        offerList = {}
-        return nil, riding
-    end
+    if riding then return nil, riding end
     -- While a meal your press started is under way (#544), nothing: any
     -- press would stand you up and cut it short, the shift back into your
     -- form (#495) too. It lasts until Well Fed shows, 20 seconds at most.
