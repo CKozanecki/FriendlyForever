@@ -193,8 +193,9 @@ end
 
 -- Why you're riding (#589): mounted or on a flight path, or nil when you're
 -- not. A press now would take you off your mount, so the buff button offers
--- nothing while this says anything (BuffButton's NextOffer), and self-,
--- weapon and food buffs hold theirs (#44, #45, #544). Three signals, and
+-- nothing and hides while this says anything (BuffButton's ArmButton,
+-- before any offer is read), and self-, weapon and food buffs hold theirs
+-- (#44, #45, #544). Three signals, and
 -- any one says so: UnitOnTaxi("player"), IsMounted() (true on a flight
 -- path too: the owner, in game, #589), and a mount's buff on you
 -- (WearsMount), for a mount IsMounted() might not count. A flight path is
