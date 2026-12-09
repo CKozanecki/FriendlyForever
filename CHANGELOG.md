@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.3
+
+- **No buffs while you're mounted:** buff mode no longer offers anything while you're mounted or on a flight path, so a stray scroll can't knock you off your mount. That covers favours, your group's buffs, your own (Thorns and Mark of the Wild on yourself included), requests, passers-by and the shift back into your form. The button says "you're mounted", buff mode's key does nothing, and offers come back as soon as you dismount. If the game won't say whether you're mounted, nothing is offered. (#589)
+
 ## 1.7.2
 
 - **No more blocked Discord call in the game's options:** searching the game's Settings could make BugSack report that Friendly Forever "tried to call the protected function IsUserOAuthed()", Blizzard's own Discord button. Friendly Forever no longer puts anything into the game's Settings search, so its search runs clean. The **Find a setting** page is gone; `/friendly find <word>` still finds any setting and the page it's on. (#555)
