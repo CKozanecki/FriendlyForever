@@ -834,6 +834,32 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         buffs stay listed past their time unless
 --                         state.expirePlayerAuras is set (then, as a group
 --                         member's, one whose time has come is gone).
+--   Mounts (#589):        M.mount(spellId) puts you on a mount: IsMounted()
+--                         says true and the mount's spell is a buff on you
+--                         (no times, as a form's), then UNIT_AURA fires;
+--                         M.dismount() takes both away. C_MountJournal.
+--                         GetMountFromSpell(id) gives M.MOUNTS[id] (a mount
+--                         ID) or nil for any other spell, as Forever's API
+--                         docs say (Gethe/wow-ui-source branch forever,
+--                         MountJournalDocumentation.lua; state.mountJournal
+--                         Error makes it fail, state.selfSecrets.mountJournal
+--                         its answer a secret). M.MOUNTS uses Classic Era's
+--                         Brown Horse (458); Stormy Galestrider's own ID is
+--                         unknown. That a mount is a buff of its spell on
+--                         Forever is UNCONFIRMED (#590 says how to check):
+--                         state.mountUncounted makes IsMounted() say false on
+--                         a mount, the other way the owner's report could go.
+--                         M.flightPath(on) is a flight path as the owner saw
+--                         it in game (#589): UnitOnTaxi("player") and
+--                         IsMounted() both true in flight, both false once
+--                         you land; state.onTaxi set alone is UnitOnTaxi
+--                         with IsMounted() false (a second guard).
+--                         Any /cast or /use a macro runs while you're mounted
+--                         or on a flight path is recorded in M.ridingActions
+--                         ({ line, by, at, taxi }), and on a mount it takes
+--                         you off it and casts as usual (the pessimistic
+--                         reading of the game's auto-dismount); on a flight
+--                         path nothing is cast.
 --   Weapon buffs (#45; the IDs are Forever's own data, the rest UNCONFIRMED
 --                         in game, #409 says how to check each):
 --                         GetWeaponEnchantInfo gives has, ms left, charges
@@ -2029,16 +2055,71 @@ function M.runMacro(text)
         elseif cmd == "/cleartarget" then
             if M.state.units.target then M.state.lastTarget = M.state.units.target end
             M.state.units.target = nil
-        elseif cmd == "/cast" then
-            cast(rest)
-        elseif cmd == "/use" then
-            use(rest)
+        elseif cmd == "/cast" or cmd == "/use" then
+            -- On a flight path the game casts nothing (#589).
+            if not M.ridingAction(line) then
+                if cmd == "/cast" then cast(rest) else use(rest) end
+            end
         elseif cmd == "/s" or cmd == "/say" then
             _G.SendChatMessage(rest, "SAY")
         else
             error("the simulated client doesn't know " .. tostring(cmd))
         end
     end
+end
+
+-- Mounts (#589; see ASSUMPTIONS). The spells that summon a mount, and the
+-- mount ID C_MountJournal.GetMountFromSpell gives for each.
+M.BROWN_HORSE = 458
+M.MOUNTS = { [M.BROWN_HORSE] = 6 }
+
+-- Onto a mount (spellId, Brown Horse unless given), as the game does: you're
+-- mounted, the mount's buff goes on, UNIT_AURA fires.
+function M.mount(spellId)
+    spellId = spellId or M.BROWN_HORSE
+    M.dismount(true)
+    M.interruptMeal()
+    M.state.riding = spellId
+    M.state.mounted = not M.state.mountUncounted
+    M.state.playerAuras[#M.state.playerAuras + 1] = { isHelpful = true, isFromPlayerOrPlayerPet = true,
+        spellId = spellId, name = "Mount", sourceUnit = "player", duration = 0, expirationTime = 0,
+        auraInstanceID = 680000 + #M.state.playerAuras }
+    M.fire("UNIT_AURA", "player", { isFullUpdate = true })
+end
+
+-- Off your mount (quiet: no UNIT_AURA, for M.mount's own swap).
+function M.dismount(quiet)
+    local spellId = M.state.riding
+    M.state.riding, M.state.mounted = nil, false
+    if spellId == nil then return end
+    for i = #M.state.playerAuras, 1, -1 do
+        if M.state.playerAuras[i].spellId == spellId then table.remove(M.state.playerAuras, i) end
+    end
+    if not quiet then M.fire("UNIT_AURA", "player", { isFullUpdate = true }) end
+end
+
+-- Onto a flight path (on) or off it at landing, as the game reports it:
+-- UnitOnTaxi("player") and IsMounted() both say true in flight (the owner,
+-- in game, #589), then both false once you land. state.onTaxi set alone
+-- is UnitOnTaxi with IsMounted() false, for the second guard.
+function M.flightPath(on)
+    M.dismount(true)
+    M.interruptMeal()
+    M.state.onTaxi = on and true or false
+    M.state.mounted = on and true or false
+    M.fire("UNIT_AURA", "player", { isFullUpdate = true })
+end
+
+-- A macro's /cast or /use line while you're mounted or on a flight path:
+-- recorded, and on a mount it takes you off it (the cast then goes on as
+-- usual). true: on a flight path, where nothing is cast.
+function M.ridingAction(line)
+    local mounted = M.state.mounted == true or M.state.riding ~= nil
+    if not (mounted or M.state.onTaxi == true) then return false end
+    M.ridingActions[#M.ridingActions + 1] = { line = line, by = M.pressing, at = M.now, taxi = M.state.onTaxi == true }
+    if M.state.onTaxi == true then return true end
+    M.dismount()
+    return false
 end
 
 -- The modifier prefix for an attribute lookup ("shift-", "ctrl-shift-"...).
@@ -2385,6 +2466,7 @@ function M.reset()
     M.weaponUses, M.formsCancelled, M.applied, M.weaponCasts = {}, 0, {}, {} -- weapon buffs (#45)
     M.meals, M.fed, M.foodSends, M.itemUses = {}, {}, {}, {} -- food buffs (#544)
     M.keyActions = {}
+    M.ridingActions = {} -- every /cast or /use run while mounted or on a flight path (#589)
     M.flaggedBy = {} -- players whose PvP flag a buff of yours caught (see cast)
     M.flaggedElsewhere = {} -- the same, for casts state.castLandsOn sent elsewhere
     M.hardware = false
@@ -2829,6 +2911,15 @@ function M.reset()
         return value
     end
     _G.IsMounted = function() return selfRead("mounted", M.state.mounted == true) end
+    -- Mounts (#589; see ASSUMPTIONS).
+    _G.C_MountJournal = {
+        GetMountFromSpell = function(spellId)
+            if M.state.mountJournalError then error("GetMountFromSpell failed") end
+            local mount = M.MOUNTS[spellId]
+            if mount == nil then return nil end
+            return selfRead("mountJournal", mount)
+        end,
+    }
     _G.UnitOnTaxi = function(unit)
         if unit ~= "player" then return false end
         return selfRead("taxi", M.state.onTaxi == true)

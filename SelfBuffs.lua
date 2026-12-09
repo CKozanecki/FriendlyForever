@@ -74,12 +74,9 @@ local function YouCant()
     local dead = Read(UnitIsDeadOrGhost, "player")
     if dead == true then return "you're dead", true end
     if dead ~= false then return "can't tell whether you're dead", true end
-    local mounted = Read(IsMounted)
-    if mounted == true then return "you're mounted", false end
-    if mounted ~= false then return "can't tell whether you're mounted", true end
-    local taxi = Read(UnitOnTaxi, "player")
-    if taxi == true then return "you're on a flight path", false end
-    if taxi ~= false then return "can't tell whether you're on a flight path", true end
+    -- Mounted or on a flight path: the one check the button uses (#589).
+    local riding, ridingOpen = Util.Riding()
+    if riding then return riding, ridingOpen end
     local _, class = Read(UnitClass, "player")
     -- A class that can't be read might be a druid's or a shaman's.
     if type(class) ~= "string" then return "can't tell whether you're in a form", true end

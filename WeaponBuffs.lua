@@ -184,12 +184,9 @@ local function YouCant()
     local dead = Util.ReadGameValues(UnitIsDeadOrGhost, "player")
     if dead == true then return "you're dead", true end
     if dead ~= false then return "can't tell whether you're dead", true end
-    local mounted = Util.ReadGameValues(IsMounted)
-    if mounted == true then return "you're mounted", false end
-    if mounted ~= false then return "can't tell whether you're mounted", true end
-    local taxi = Util.ReadGameValues(UnitOnTaxi, "player")
-    if taxi == true then return "you're on a flight path", false end
-    if taxi ~= false then return "can't tell whether you're on a flight path", true end
+    -- Mounted or on a flight path: the one check the button uses (#589).
+    local riding, ridingOpen = Util.Riding()
+    if riding then return riding, ridingOpen end
 end
 
 -- Why nothing is offered while you rest (#449), or nil when the game says

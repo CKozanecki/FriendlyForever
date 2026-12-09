@@ -1,4 +1,4 @@
--- Spec: #71, #32, #290, #330, #370, #392, #408, #491
+-- Spec: #71, #32, #290, #330, #370, #392, #408, #491, #589
 -- Battlegrounds: buffing in the preparation phase, then quiet until you
 -- leave or the battleground ends.
 local wow = require("spec.support.wow")
@@ -369,6 +369,10 @@ describe("Battlegrounds", function()
         end)
 
         it("doesn't read your buffs for the Preparation aura", function()
+            -- The buff button looks for a mount's buff on you (#589) only
+            -- while the mount journal answers: without it, every read here
+            -- would be the Battleground module's.
+            _G.C_MountJournal = nil
             local reads = 0
             local api = _G.C_UnitAuras.GetAuraDataByIndex
             _G.C_UnitAuras.GetAuraDataByIndex = function(unit, ...)

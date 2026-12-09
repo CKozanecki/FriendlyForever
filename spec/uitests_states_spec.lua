@@ -1,4 +1,4 @@
--- Spec: #154, #223, #209, #160, #362, #424, #500, #521
+-- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589
 -- The UI scenarios' game-event helpers (uitests/button_states.lua), run here
 -- against a stand-in for the simulator's A_Admin that records each call and
 -- event in order. They follow what wow-ui-sim does itself (its admin.rs and
@@ -547,6 +547,29 @@ describe("UI scenarios: passers-by stopped for want of friendly nameplates (#521
             assert.is_false(db.buffBack.passersBy)
         end)
         _G.C_CVar, _G.GetCVar = cvar, global
+        assert(ok, err)
+    end)
+end)
+
+describe("UI scenarios: the buff button while you're mounted (#589)", function()
+    it("answers true for IsMounted, puts Brenna in your party missing your buff, turns buff mode on, "
+        .. "and Undo puts all back (white)", function()
+        local realIsMounted = _G.IsMounted
+        local game = function() return false end
+        _G.IsMounted = game
+        local ok, err = pcall(function()
+            local States, log = load({ lenient = true, db = { buffBack = {} } })
+            assert.are.equal(States.Mounted, States.SHOWN.mounted)
+            States.Mounted.Set()
+            assert.is_true(_G.IsMounted())
+            local text = table.concat(log, "\n")
+            assert.is_truthy(text:find("slash buffmode on", 1, true))
+            assert.is_truthy(text:find("LearnSpell 10938", 1, true), "you know the buff")
+            States.Mounted.Undo()
+            assert.are.equal(game, _G.IsMounted, "the game's IsMounted is back")
+            assert.is_truthy(table.concat(log, "\n"):find("slash buffmode off", 1, true))
+        end)
+        _G.IsMounted = realIsMounted
         assert(ok, err)
     end)
 end)

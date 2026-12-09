@@ -632,6 +632,13 @@ end
 -- rules, for the list; an offer that can't be put in a macro safely is left
 -- out of it, as the button could not cast it.
 local function NextOffer()
+    -- Mounted or on a flight path (#589, the owner): nothing at all, as any
+    -- press would take you off your mount. Every offer meets here (favours,
+    -- your group's buffs and your own, requests, passers-by, the shift back
+    -- into your form), and a press re-arms first, so this holds at the press.
+    -- Whatever can't be read counts as riding (Util.Riding).
+    local riding = Util.Riding()
+    if riding then return nil, riding end
     -- While a meal your press started is under way (#544), nothing: any
     -- press would stand you up and cut it short, the shift back into your
     -- form (#495) too. It lasts until Well Fed shows, 20 seconds at most.
