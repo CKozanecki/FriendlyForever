@@ -652,7 +652,6 @@ describe("Self-buffs in buff mode", function()
                 dead = function(s) s.units.player.dead = true end,
                 auras = function(s) s.aurasRestricted = true end,
                 usable = function(s) s.selfSecrets.usable = true end,
-                mounted = function(s) s.selfSecrets.mounted = true end,
             }) do
                 assert.is_true(autoWith(setup), name .. ": buff mode waits")
             end
@@ -786,9 +785,9 @@ describe("Self-buffs in buff mode", function()
             assert.are.equal(1, logged("self-buff not offered: you're dead"))
         end)
 
-        -- While you ride, the button offers nothing at all and says so
-        -- itself (#589); the self-buffs' own look says the same, for buff
-        -- mode's triggers.
+        -- While you ride, the button offers nothing at all and is hidden
+        -- (#589); the self-buffs' own look gives the reason, for buff mode's
+        -- triggers.
         for _, case in ipairs({
             { "mounted", function(s) s.mounted = true end, "you're mounted" },
             { "on a flight path", function(s) s.onTaxi = true end, "you're on a flight path" },
@@ -797,7 +796,7 @@ describe("Self-buffs in buff mode", function()
                 case[2](wow.state)
                 refresh()
                 assert.is_nil(macro())
-                assert.are.equal(case[3], subtitle())
+                assert.is_false(ns.BuffButton.Frame():IsShown(), "hidden while you ride, buff mode or not")
                 local offer, why, settled = ns.SelfBuffs.Next()
                 assert.is_nil(offer)
                 assert.are.equal(case[3], why)
@@ -847,14 +846,7 @@ describe("Self-buffs in buff mode", function()
             assert.are.equal("/cast [@player,nodead] Righteous Fury", macro())
         end)
 
-        it("can't tell whether you're mounted, flying, dead or in a form: offers nothing", function()
-            for _, field in ipairs({ "mounted", "taxi" }) do
-                boot()
-                wow.state.selfSecrets[field] = true
-                refresh()
-                assert.is_nil(macro(), field)
-                assert.is_truthy(subtitle():find("can't tell whether", 1, true), field)
-            end
+        it("can't tell whether you're dead or in a form: offers nothing", function()
             boot({ class = "DRUID", known = { DRUID_TEST }, buffTable = druidTable() })
             wow.state.selfSecrets.form = true
             refresh()
@@ -867,12 +859,28 @@ describe("Self-buffs in buff mode", function()
             _G.UnitIsDeadOrGhost = function(unit) if unit == "player" then return wow.secret(false) end return real(unit) end
             refresh()
             assert.is_nil(macro())
+        end)
+
+        it("can't tell whether you're mounted or on a flight path: you aren't (the owner, #589), "
+            .. "so your self-buff is offered as on foot", function()
+            boot()
+            local onFoot = macro()
+            assert.is_truthy(onFoot)
+            for _, field in ipairs({ "mounted", "taxi" }) do
+                boot()
+                wow.state.selfSecrets[field] = true
+                refresh()
+                assert.are.equal(onFoot, macro(), field)
+                assert.is_nil(subtitle():find("can't tell whether", 1, true), field)
+                assert.is_truthy(ns.SelfBuffs.Next(), field .. ": SelfBuffs offers it")
+            end
             for _, name in ipairs({ "IsMounted", "UnitOnTaxi" }) do
                 boot()
                 local fn = _G[name]
+                finally(function() _G[name] = fn end)
                 _G[name] = nil
                 refresh()
-                assert.is_nil(macro(), name .. " missing")
+                assert.are.equal(onFoot, macro(), name .. " missing")
                 _G[name] = fn
             end
         end)
@@ -1177,8 +1185,11 @@ describe("Self-buffs in buff mode", function()
                     elseif roll == 14 then wow.advance(random.random(1, 400))
                     elseif roll <= 17 then heal(false)
                     else
-                        local other = s.inCombat or s.units.player.dead or s.mounted or s.onTaxi
-                            or s.aurasRestricted or s.selfSecrets.mounted or s.selfSecrets.taxi
+                        -- Riding only as the game says it: a mount or a flight
+                        -- path that can't be read isn't one (the owner, #589).
+                        local other = s.inCombat or s.units.player.dead
+                            or (s.mounted and not s.selfSecrets.mounted) or (s.onTaxi and not s.selfSecrets.taxi)
+                            or s.aurasRestricted
                         -- The classes whose forms stop a self-buff: a druid's, a shaman's Ghost Wolf.
                         local formClass = setup.class == "DRUID" or setup.class == "SHAMAN"
                         local inForm = formClass and (s.form ~= 0 or s.selfSecrets.form)

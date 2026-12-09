@@ -179,14 +179,16 @@ end
 
 -- Why you can't have a weapon buff now (dead, mounted, on a flight path),
 -- or nil; and whether that passes by itself (true: not settled). Anything
--- the game won't say is "can't tell". A form is no reason (Q3).
+-- the game won't say is "can't tell", except riding: one that can't be read
+-- isn't riding (Util.Riding). A form is no reason (Q3).
 local function YouCant()
     local dead = Util.ReadGameValues(UnitIsDeadOrGhost, "player")
     if dead == true then return "you're dead", true end
     if dead ~= false then return "can't tell whether you're dead", true end
     -- Mounted or on a flight path: the one check the button uses (#589).
-    local riding, ridingOpen = Util.Riding()
-    if riding then return riding, ridingOpen end
+    -- Settled: you chose to ride. One that can't be read isn't riding.
+    local riding = Util.Riding()
+    if riding then return riding, false end
 end
 
 -- Why nothing is offered while you rest (#449), or nil when the game says

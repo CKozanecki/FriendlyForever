@@ -550,26 +550,3 @@ describe("UI scenarios: passers-by stopped for want of friendly nameplates (#521
         assert(ok, err)
     end)
 end)
-
-describe("UI scenarios: the buff button while you're mounted (#589)", function()
-    it("answers true for IsMounted, puts Brenna in your party missing your buff, turns buff mode on, "
-        .. "and Undo puts all back (white)", function()
-        local realIsMounted = _G.IsMounted
-        local game = function() return false end
-        _G.IsMounted = game
-        local ok, err = pcall(function()
-            local States, log = load({ lenient = true, db = { buffBack = {} } })
-            assert.are.equal(States.Mounted, States.SHOWN.mounted)
-            States.Mounted.Set()
-            assert.is_true(_G.IsMounted())
-            local text = table.concat(log, "\n")
-            assert.is_truthy(text:find("slash buffmode on", 1, true))
-            assert.is_truthy(text:find("LearnSpell 10938", 1, true), "you know the buff")
-            States.Mounted.Undo()
-            assert.are.equal(game, _G.IsMounted, "the game's IsMounted is back")
-            assert.is_truthy(table.concat(log, "\n"):find("slash buffmode off", 1, true))
-        end)
-        _G.IsMounted = realIsMounted
-        assert(ok, err)
-    end)
-end)

@@ -2,7 +2,7 @@
 
 ## 1.7.3
 
-- **No buffs while you're mounted:** buff mode no longer offers anything while you're mounted or on a flight path, so a stray scroll can't knock you off your mount. That covers favours, your group's buffs, your own (Thorns and Mark of the Wild on yourself included), requests, passers-by and the shift back into your form. The button says "you're mounted" or "you're on a flight path", buff mode's key does nothing, and offers come back as soon as you dismount. If the game won't say whether you're mounted, nothing is offered. (#589)
+- **No button while you're mounted:** while you're mounted or on a flight path, the buff button is hidden, as in a capital city but in buff mode too, so a stray scroll can't knock you off your mount and the button doesn't sit there through a long flight. Nothing is offered then: no favour, no group buff, none of your own (Thorns and Mark of the Wild on yourself included), no request, no passer-by and no shift back into your form, and buff mode's key does nothing. The button comes back within a few seconds of dismounting or landing. If the game won't say whether you're mounted, you aren't. (#589)
 
 ## 1.7.2
 

@@ -570,7 +570,8 @@ local function ShowRecentResult()
     return false
 end
 
-local function Empty(reason, keepShown)
+-- hidden: no button at all, buff mode or not (riding, #589).
+local function Empty(reason, keepShown, hidden)
     ns.BuffList.Hide()
     armedOffer = nil
     notArmedReason = reason
@@ -587,7 +588,7 @@ local function Empty(reason, keepShown)
     -- hiding it. The fight's PLAYER_REGEN_DISABLED comes just before the
     -- lockdown, so this already ran then; a late copy leaves it be (#154).
     if not InCombatLockdown() then
-        button:SetShown((keepShown or lent) and true or false)
+        button:SetShown(not hidden and (keepShown or lent) and true or false)
     end
 end
 
@@ -632,13 +633,6 @@ end
 -- rules, for the list; an offer that can't be put in a macro safely is left
 -- out of it, as the button could not cast it.
 local function NextOffer()
-    -- Mounted or on a flight path (#589, the owner): nothing at all, as any
-    -- press would take you off your mount. Every offer meets here (favours,
-    -- your group's buffs and your own, requests, passers-by, the shift back
-    -- into your form), and a press re-arms first, so this holds at the press.
-    -- Whatever can't be read counts as riding (Util.Riding).
-    local riding = Util.Riding()
-    if riding then return nil, riding end
     -- While a meal your press started is under way (#544), nothing: any
     -- press would stand you up and cut it short, the shift back into your
     -- form (#495) too. It lasts until Well Fed shows, 20 seconds at most.
@@ -838,6 +832,16 @@ local function ArmButton()
         return
     end
     if ns.Battleground.Quiet() then return Empty(ns.Battleground.QuietReason(), false) end
+    -- Mounted or on a flight path (#589, the owner): nothing offered, as any
+    -- press would take you off your mount, and no button at all, in buff
+    -- mode too; flights can last 15 minutes. Every offer comes through
+    -- NextOffer below (favours, your group's buffs and your own, requests,
+    -- passers-by, the shift back into your form), and a press re-arms
+    -- first, so this holds at the press. Favours are still owed, and the
+    -- button comes back on the re-check after you dismount or land. Only a
+    -- plain yes counts: what can't be read isn't riding (Util.Riding).
+    local riding = Util.Riding()
+    if riding then return Empty(riding, false, true) end
     -- Favours are still owed: they show once you leave (Cities.lua).
     if ns.Cities.ButtonHidden() then
         return Empty("you're in a capital city: favours show once you leave", false)
@@ -1686,6 +1690,13 @@ local function CreateEventFrame()
         -- Into or out of a rested place, where weapon buffs (#449) and your
         -- food (#544) aren't offered.
         PLAYER_UPDATE_RESTING = RefreshSoon,
+        -- On or off a mount, onto a flight path or off it, where the button
+        -- hides (#589). These are documented on Forever, but that they fire
+        -- then is unconfirmed (#594): the re-check every few seconds is what's
+        -- relied on, and these only make it sooner.
+        PLAYER_MOUNT_DISPLAY_CHANGED = RefreshSoon,
+        PLAYER_CONTROL_LOST = RefreshSoon,
+        PLAYER_CONTROL_GAINED = RefreshSoon,
         PLAYER_REGEN_DISABLED = BuffButton.OnCombatStart,
         PLAYER_REGEN_ENABLED = BuffButton.Refresh,
         SPELLS_CHANGED = OnSpellsChanged,

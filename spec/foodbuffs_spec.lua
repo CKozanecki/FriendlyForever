@@ -510,15 +510,16 @@ describe("Food buffs", function()
             wow.state.units.player.dead = true
             nothingOffered("you're dead")
             wow.state.units.player.dead = false
-            -- While you ride, the button offers nothing at all and says so
-            -- itself (#589); your food's own look says the same.
+            -- While you ride, the button offers nothing at all and is hidden
+            -- (#589); your food's own look gives the reason.
             for _, case in ipairs({ { "mounted", "you're mounted" }, { "onTaxi", "you're on a flight path" } }) do
                 wow.state.mounted, wow.state.onTaxi = false, false
                 wow.state[case[1]] = true
                 nothingOffered()
-                assert.are.equal(case[2], subtitle())
-                local _, why = ns.FoodBuffs.Next()
+                assert.is_false(ns.BuffButton.Frame():IsShown(), "hidden while you ride, buff mode or not")
+                local _, why, settled = ns.FoodBuffs.Next()
                 assert.are.equal(case[2], why)
+                assert.is_true(settled, "your choice: it never keeps buff mode on")
             end
         end)
 

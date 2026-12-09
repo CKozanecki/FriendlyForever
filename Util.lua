@@ -192,25 +192,21 @@ local function WearsMount()
 end
 
 -- Why you're riding (#589): mounted or on a flight path, or nil when you're
--- not; and whether it passes by itself (true: "can't tell", not settled).
--- A press now would take you off your mount, so the buff button offers
--- nothing while this says anything (BuffButton's NextOffer), and self-,
--- weapon and food buffs hold theirs (#44, #45, #544). Three signals, and
+-- not. A press now would take you off your mount, so the buff button offers
+-- nothing and hides while this says anything (BuffButton's ArmButton,
+-- before any offer is read), and self-, weapon and food buffs hold theirs
+-- (#44, #45, #544). Three signals, and
 -- any one says so: UnitOnTaxi("player"), IsMounted() (true on a flight
 -- path too: the owner, in game, #589), and a mount's buff on you
 -- (WearsMount), for a mount IsMounted() might not count. A flight path is
--- named first, so the button says which. IsMounted() and UnitOnTaxi must
--- each answer exactly false for "not": one that can't be read counts as
--- riding (the pessimistic side: a stray press costs your mount). The
--- mount's buff only adds a yes.
+-- named first, so the button says which. Only a plain true is a yes: an
+-- IsMounted() or UnitOnTaxi that can't be read (a secret, an error, a
+-- missing API, junk) says nothing, as "if you can't get IsMounted() then
+-- you aren't mounted" (the owner, 9 Dec 2026, #589). The mount's buff
+-- only adds a yes.
 function Util.Riding()
-    local taxi = Util.ReadGameValues(UnitOnTaxi, "player")
-    if taxi == true then return "you're on a flight path", false end
-    local mounted = Util.ReadGameValues(IsMounted)
-    if mounted == true then return "you're mounted", false end
-    if mounted ~= false then return "can't tell whether you're mounted", true end
-    if taxi ~= false then return "can't tell whether you're on a flight path", true end
-    if WearsMount() then return "you're mounted", false end
+    if Util.ReadGameValues(UnitOnTaxi, "player") == true then return "you're on a flight path" end
+    if Util.ReadGameValues(IsMounted) == true or WearsMount() then return "you're mounted" end
 end
 
 -- Whether your spell can reach the unit: false when the game says it
