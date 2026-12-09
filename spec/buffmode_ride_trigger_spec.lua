@@ -212,17 +212,34 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                 assert.is_true(ns.BuffMode.IsAuto())
             end)
 
-            it("reloaded in flight, a fight ends in the air with Fortitude gone: nothing turns on until you land",
-                function()
-                    boot({ before = inFlight })
-                    wow.enterCombat()
-                    wow.loseBuff(FORT)
-                    wow.leaveCombat()
-                    staysOffWhileRiding("in flight, the fight over")
-                    wow.flightPath(false)
-                    look()
-                    assert.is_true(ns.BuffMode.IsAuto(), "landed: on")
-                end)
+            it("leaving a group in a fight while mounted, the fight ends in the saddle with Fortitude gone: the "
+                .. "look picks it, and the riding skip stops it", function()
+                boot()
+                ns.db.debug = true
+                wow.setGroup("party", { "Ann-Vale" })
+                wow.wearBuff("party1", FORT, { source = "player", duration = 1800 })
+                wow.fire("GROUP_ROSTER_UPDATE")
+                look()
+                look()
+                assert.is_false(ns.BuffMode.IsOn())
+                wow.mount()
+                wow.enterCombat()
+                wow.setGroup(nil, {})
+                wow.fire("GROUP_ROSTER_UPDATE")
+                wow.loseBuff(FORT)
+                wow.advance(3)
+                -- The fight's end is the first look solo: nothing noted yet.
+                wow.leaveCombat()
+                assert.is_truthy(ns.Util.Riding())
+                assert.is_false(ns.BuffMode.IsOn(), "the fight ended in the saddle: off")
+                local reached = false
+                for _, line in ipairs(ns.db.diagLog) do
+                    if line:find("not turning on (the fight ended and you're missing your Power Word: Fortitude): "
+                        .. "riding", 1, true) then reached = true end
+                end
+                assert.is_true(reached, "the look picked Fortitude as the fight ended, and TurnOn skipped it")
+                staysOffWhileRiding("mounted after the fight")
+            end)
 
             it("leaving a group while mounted, Inner Fire fades right after the next look: that look saw it worn",
                 function()
@@ -252,6 +269,56 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                     assert.is_true(ns.BuffMode.IsAuto(), "the fight ended with Inner Fire missing")
                     assert.are.equal("Inner Fire", armed())
                 end)
+
+            describe("your food", function()
+                local F = wow.FOOD
+                -- A mage with food buffs on, carrying Spiced Wolf Meat, reloaded
+                -- in flight; Well Fed on you if fed.
+                local function bootFood(fed)
+                    ns = wow.boot({ db = { buffBack = { foodBuffs = true, foodItem = F.spicedWolfMeat,
+                        autoOnJoin = false, autoOnDeath = false, autoOnBuffed = false, autoOnCampfire = false } },
+                        buffSelf = true, autoBuffMode = true, before = function(state)
+                            state.class = "MAGE"
+                            state.knownSpells = {}
+                            state.items = { [F.spicedWolfMeat] = 2 }
+                            state.itemNames = { [F.spicedWolfMeat] = "Spiced Wolf Meat" }
+                            inFlight(state)
+                            if fed then
+                                state.playerAuras[#state.playerAuras + 1] = { isHelpful = true, spellId = 1248420,
+                                    name = "Well Fed", duration = 900, expirationTime = (state.now or 0) + 900,
+                                    auraInstanceID = 692001 }
+                            end
+                        end })
+                    button = ns.BuffButton.Frame()
+                    wow.advance(ns.BuffModeAuto.WATCH_SECONDS)
+                end
+
+                it("not Well Fed since before the reload: landing only notes it", function()
+                    bootFood(false)
+                    staysOffWhileRiding("in flight after the reload")
+                    wow.flightPath(false)
+                    for _ = 1, 3 do look() end
+                    assert.is_false(ns.BuffMode.IsOn(), "missing since before the reload: not new")
+                    -- Noted on foot now: a fresh fade counts as ever.
+                    wow.gainBuff({ spellId = 1248420, name = "Well Fed", duration = 900, expirationTime = wow.now + 900 })
+                    look()
+                    for id in pairs(wow.WELL_FED) do wow.loseBuff(id) end
+                    look()
+                    assert.is_true(ns.BuffMode.IsAuto())
+                end)
+
+                it("Well Fed seen in the ride, then gone: landing turns it on", function()
+                    bootFood(true)
+                    look()
+                    for id in pairs(wow.WELL_FED) do wow.loseBuff(id) end
+                    staysOffWhileRiding("in flight, Well Fed gone")
+                    wow.printed = {}
+                    wow.flightPath(false)
+                    look()
+                    assert.is_true(ns.BuffMode.IsAuto(), "landed: on")
+                    assert.is_true(printedHas("you're no longer Well Fed"))
+                end)
+            end)
 
             it("leaving a group while mounted, then your Fortitude fades: dismounting turns it on", function()
                 boot()
@@ -463,12 +530,18 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                 end
                 wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
                 assert.is_nil(ns.BuffMode.LentKey(), "riding: the key does its own job")
+                -- The client's own binding, and a press of the wheel (#389's lesson).
+                assert.is_nil(wow.state.overrides[KEY], "riding: no override in the client")
+                local actions = #wow.keyActions
+                wow.pressKey(KEY)
+                assert.are.equal(actions + 1, #wow.keyActions, "the wheel did its own job")
                 assert.is_true(ns.BuffMode.IsOn(), "buff mode stays on")
                 assert.is_false(button:IsShown())
                 assert.matches("does its own job until you dismount or land", ns.BuffMode.StatusLine(), 1, true)
                 ride.off()
                 wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
                 assert.are.equal(KEY, ns.BuffMode.LentKey(), "off: lent again")
+                assert.is_not_nil(wow.state.overrides[KEY], "off: the client's override is back")
                 assert.is_true(ns.BuffMode.IsOn())
             end)
         end
@@ -645,9 +718,11 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                         assert.is_false(not wasOn and ns.BuffMode.IsOn() and not yours,
                             at .. ": turned on while riding, after the re-check")
                         assert.is_nil(ns.BuffMode.LentKey(), at .. ": the key lent while riding")
+                        assert.is_nil(wow.state.overrides.MOUSEWHEELUP, at .. ": the client's override kept while riding")
                         if ns.BuffMode.IsOn() then reached.keyBack = reached.keyBack + 1 end
                     elseif ns.BuffMode.IsOn() then
                         assert.are.equal("MOUSEWHEELUP", ns.BuffMode.LentKey(), at .. ": on foot, the key not lent")
+                        assert.is_not_nil(wow.state.overrides.MOUSEWHEELUP, at .. ": on foot, no override in the client")
                         reached.keyLent = reached.keyLent + 1
                     end
                     assert.are.equal(0, #wow.casts, at .. ": nothing casts by itself")
