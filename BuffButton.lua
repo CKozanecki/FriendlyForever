@@ -332,9 +332,12 @@ local leavingForm  -- the form a buff press was made in, until the game takes yo
 local formSeen     -- the form last read: 0 (none), a form's spell, "other", or nil (unread)
 
 -- The setting, in buff mode; a section lost mid-session reads as off.
+-- Buff mode whose key is handed back while you ride (#597) still counts:
+-- the shift back waits for you to dismount or land, as offers do (#589).
 local function ReturnWanted()
     local buffBack = ns.db and ns.db.buffBack
-    return (ns.BuffMode.LentKey() and type(buffBack) == "table" and buffBack.fastCastInForm == true) and true or false
+    local inBuffMode = ns.BuffMode.LentKey() or (ns.BuffMode.IsOn() and Util.Riding())
+    return (inBuffMode and type(buffBack) == "table" and buffBack.fastCastInForm == true) and true or false
 end
 
 -- The form you're in, as the return reads it: 0 for none, a form to go
@@ -943,7 +946,9 @@ function BuffButton.Refresh()
     -- Why passers-by are stopped, for debug and chat (#521): in a fight too.
     ns.PassersBy.Watch()
     ns.BuffModeAuto.Check()
-    if ns.Offers.Count() > 0 or shownResult or ns.BuffMode.LentKey() then ScheduleRecheck() end
+    -- Buff mode on with its key handed back while you ride (#597): the
+    -- re-check lends it again once you dismount or land.
+    if ns.Offers.Count() > 0 or shownResult or ns.BuffMode.LentKey() or ns.BuffMode.IsOn() then ScheduleRecheck() end
 end
 
 -- A fight is starting: empty the button while the game still allows it, so
@@ -1691,7 +1696,9 @@ end
 -- and go by the dozen in a city).
 local refreshSoonScheduled = false
 local function RefreshSoon()
-    if refreshSoonScheduled or (ns.Offers.Count() == 0 and not ns.BuffMode.LentKey()) then return end
+    if refreshSoonScheduled or (ns.Offers.Count() == 0 and not ns.BuffMode.LentKey() and not ns.BuffMode.IsOn()) then
+        return
+    end
     refreshSoonScheduled = true
     C_Timer.After(0, ns.Diag.Wrap(function()
         refreshSoonScheduled = false
