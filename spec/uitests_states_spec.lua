@@ -551,8 +551,8 @@ describe("UI scenarios: passers-by stopped for want of friendly nameplates (#521
     end)
 end)
 
--- #599: a dead party member to resurrect.
-describe("UI scenarios: a dead party member to resurrect (#599)", function()
+-- #599, #606: a dead party member to resurrect, on the resurrect button.
+describe("UI scenarios: a dead party member to resurrect (#599, #606)", function()
     local GLOBALS = { "UnitIsDeadOrGhost", "UnitIsGhost", "UnitIsDead", "UnitIsFeignDeath",
         "UnitHasIncomingResurrection", "UnitIsConnected", "UnitIsPVP", "UnitPower" }
 
@@ -631,11 +631,15 @@ describe("UI scenarios: a dead party member to resurrect (#599)", function()
         assert.are.equal(R.name, wow.SPELL_NAMES[R.id])
         assert.is_true(wow.RESURRECT[R.id].cost <= R.mana)
         SlashCmdList.FRIENDLYFOREVER("buffmode on")
-        local button = ns.BuffButton.Frame()
+        local button = ns.ResurrectButton.Frame()
+        assert.are.equal(_G.FriendlyForeverResurrectButton, button, "the name the scenario finds it by")
+        assert.are.equal(States.MACRO_ATTRIBUTE, ns.ResurrectButton.SECURE_ATTRIBUTE.macroText)
+        assert.is_true(button:IsShown())
         assert.are.equal("Resurrect " .. first, button.title:GetText())
         assert.are.equal(R.name .. " on " .. States.DEAD, button.subtitle:GetText())
-        assert.are.equal("/cast [@party1,help,nocombat] " .. R.name,
-            button:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText))
+        assert.are.equal("/cast [@party1,help,nocombat] " .. R.name, button:GetAttribute(States.MACRO_ATTRIBUTE))
+        local buffMacro = ns.BuffButton.Frame():GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText)
+        assert.is_falsy(buffMacro and buffMacro:find(R.name, 1, true), "the buff button holds no resurrection")
         assert.is_true(#first <= 12, "a Forever first name is at most 12 letters")
     end)
 end)

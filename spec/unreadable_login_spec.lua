@@ -710,7 +710,7 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             end })
             -- #599's step (version 8) comes first: update-only steps come last.
             local tour = ns.Walkthrough.Frame()
-            if tour:IsShown() and tour.title:GetText() == "What's new: Resurrect with the buff button" then
+            if tour:IsShown() and tour.title:GetText() == "What's new: The resurrect button" then
                 wow.run(tour.next, "OnClick")
             end
             return tour

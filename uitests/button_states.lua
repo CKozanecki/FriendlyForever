@@ -260,6 +260,15 @@ function States.Button()
     return _G.FriendlyForeverBuffButton
 end
 
+-- The resurrect button (#606), and the macro it would run on a click.
+function States.ResurrectButton()
+    return _G.FriendlyForeverResurrectButton
+end
+function States.ResurrectMacro()
+    local button = States.ResurrectButton()
+    return button and button:GetAttribute(States.MACRO_ATTRIBUTE)
+end
+
 -- The macro the button would run on a press, or nil when it's empty.
 function States.Macro()
     local button = States.Button()
@@ -888,8 +897,8 @@ States.PassersByNameplates = {
     end,
 }
 
--- A dead party member to resurrect (#599): "Resurrect with buff button" on,
--- buff mode, as a priest who knows Resurrection, in a party of one member
+-- A dead party member to resurrect (#599, #606): "Resurrect button" on, as
+-- a priest who knows Resurrection, in a party of one member
 -- with the longest first name a Forever character can have (12 letters)
 -- and a long surname. The simulator kills them (A_Admin.KillPartyMember)
 -- and sets your mana (A_Admin.SetPlayerPower), and answers who is dead,
@@ -900,10 +909,12 @@ States.PassersByNameplates = {
 -- review). Resurrection may not be in its spell data, and its cost API
 -- takes only an ID, so while the state is set three C_Spell reads are
 -- answered here for that spell alone (its name, range and cost), and every
--- other question goes to the simulator. The button reads "Resurrect
--- <first name>" over "Resurrection on <whole name>". Undo brings them back
--- (A_Admin.ResPartyMember), puts your mana, the reads and the setting back
--- and ends buff mode.
+-- other question goes to the simulator. The resurrect button (#606), just
+-- above the buff button, reads "Resurrect <first name>" over "Resurrection
+-- on <whole name>". Buff mode is on, so the buff button and its "Buff mode:"
+-- line show beneath it, as a player sees them together. Undo brings them
+-- back (A_Admin.ResPartyMember), puts your mana, the reads and the setting
+-- back and ends buff mode.
 States.REZ = { id = 20770, name = "Resurrection", cost = 1000, mana = 5000 }
 States.DEAD = "Wolfgangamad Featherstonhaugh"
 local rezSaved

@@ -1052,13 +1052,21 @@ test("the button says passers-by need friendly nameplates, inside it", function(
     end)
 end)
 
--- A resurrection offered (#599): who on the first line, the spell and the
--- whole name below, each inside the button at every size.
-test("the button offers a resurrection, its words inside it", function()
-    InState("resurrect", FriendlyForeverUIStates.Resurrect, function(button, States)
-        Expect(button:IsShown(), "the button isn't up in buff mode")
+-- The resurrect button (#606; first #599 on the buff button): who on the
+-- first line, the spell and the whole name below, each inside it at every
+-- size; just above the buff button and its "Buff mode:" line, overlapping
+-- neither; the buff button holds no resurrection.
+test("the resurrect button offers a resurrection above the buff button, its words inside it", function()
+    InState("resurrect", FriendlyForeverUIStates.Resurrect, function(buffButton, States)
+        local button = States.ResurrectButton()
+        Expect(button ~= nil, "there is no resurrect button")
+        Expect(button:IsShown(), "the resurrect button isn't up")
         local want = "/cast [@party1,help,nocombat] " .. States.REZ.name
-        Expect(States.Macro() == want, ("the button holds %q, not %q"):format(tostring(States.Macro()), want))
+        Expect(States.ResurrectMacro() == want,
+            ("the resurrect button holds %q, not %q"):format(tostring(States.ResurrectMacro()), want))
+        local buffMacro = States.Macro()
+        Expect(not (type(buffMacro) == "string" and buffMacro:find(States.REZ.name, 1, true)),
+            "the buff button holds a resurrection: " .. tostring(buffMacro))
         local first = States.DEAD:match("^(%S+)")
         Expect(button.title:GetText() == "Resurrect " .. first,
             ("the title reads %q"):format(tostring(button.title:GetText())))
@@ -1067,7 +1075,18 @@ test("the button offers a resurrection, its words inside it", function()
         TextInside(button, button.title, "resurrect title", 1)
         local inside = TextInside(button, button.subtitle, "resurrect line")
         Expect(not inside:find("cut short", 1, true), inside .. ": the line is cut short")
-        OnScreen(button, "buff-back button (resurrect)")
+        OnScreen(button, "resurrect button")
+        -- Above the buff button, clear of its "Buff mode:" line.
+        local bottom, buffTop = Measure(button, "GetBottom"), Measure(buffButton, "GetTop")
+        local modeTop = Measure(buffButton.mode, "GetTop")
+        if bottom and buffTop then
+            local clear = math.max(buffTop, modeTop or buffTop)
+            report(("LAYOUT resurrect above the buff button: its bottom %.0f, the buff button's top %.0f, "
+                .. "its mode line's top %s"):format(bottom, buffTop, modeTop and ("%.0f"):format(modeTop) or "unread"))
+            Expect(bottom >= clear - 1, "the resurrect button overlaps the buff button or its mode line")
+        else
+            report("LAYOUT resurrect above the buff button: edges can't be read here")
+        end
         report("LAYOUT resurrect: " .. button.title:GetText() .. " / " .. line)
     end)
 end)

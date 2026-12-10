@@ -95,7 +95,7 @@ function handlers.ADDON_LOADED(name)
         "Comm", "RateLimit", "Exchange", "Receipts", "GuildHellos", "Versioned", "GuildLead", "OptionsIndex",
         "Colours", "Walkthrough", "RaidLead",
         "BuffList", "GroupCasts", "RaidSplit", "LevelUps", "SelfBuffs", "Requests", "BuffsTab", "WeaponBuffs",
-        "FoodBuffs", "PassersBy", "GuildPanel", "Resurrect" }) do
+        "FoodBuffs", "PassersBy", "GuildPanel", "Resurrect", "ResurrectButton" }) do
         if ns[module] == nil then
             local text = "this update added files. Restart the game (not /reload) to finish updating."
             ns.Print(ns.Colours and ns.Colours.Text("bad", text) or text)
@@ -354,6 +354,7 @@ function ns.BugReport()
         lines[#lines + 1] = (line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
     end
     for _, line in ipairs(ns.BuffButton.StatusLines()) do lines[#lines + 1] = line end
+    for _, line in ipairs(ns.ResurrectButton.StatusLines()) do lines[#lines + 1] = line end -- (#606)
     local log = ns.db.diagLog
     lines[#lines + 1] = ""
     if #log == 0 then
@@ -554,6 +555,8 @@ end
 
 local function BuffBackCommand()
     for _, line in ipairs(ns.BuffButton.StatusLines()) do ns.Print(ns.Diag.Safe(line)) end
+    -- The resurrect button (#606): what it holds, for testing in game.
+    for _, line in ipairs(ns.ResurrectButton.StatusLines()) do ns.Print(ns.Diag.Safe(line)) end
 end
 
 -- /friendly buffmode [on | off | key <key>]: no argument switches it.

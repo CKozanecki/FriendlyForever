@@ -468,13 +468,22 @@ function M.wheel(delta)
 end
 
 -- A key (or wheel) bound in the game: an override binding (SetOverrideBindingClick)
--- presses its button; otherwise the key's own action happens, recorded in
--- M.keyActions as { key, action } (state.bindings[key], or "default").
+-- presses its button; a key the player bound to "CLICK <frame>:<button>"
+-- in Key Bindings (state.bindings[key], #606) presses that frame with that
+-- mouse button, as the game does (confirmed in game for the buff button's,
+-- #563); otherwise the key's own action happens, recorded in M.keyActions as
+-- { key, action } (state.bindings[key], or "default").
 function M.pressKey(key)
     local override = M.state.overrides[key]
     if override then
         local target = _G[override.button]
         if target then M.press(target, override.mouseButton) end
+        return
+    end
+    local frameName, mouseButton = tostring(M.state.bindings[key] or ""):match("^CLICK (.+):(%w+)$")
+    if frameName then
+        local target = _G[frameName]
+        if target then M.press(target, mouseButton) end
         return
     end
     M.keyActions[#M.keyActions + 1] = { key = key, action = M.state.bindings[key] or "default" }
@@ -1097,6 +1106,16 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         Where the game puts you among the raidN slots is
 --                         unconfirmed (#307); the last slot is a guess, and
 --                         addon code must not rely on it.
+--   Distance to a member (#606; documented on Forever, its behaviour
+--                         unconfirmed in game): UnitDistanceSquared(unit)
+--                         answers the distance squared and true for a
+--                         member with unit.distance, outside an instance
+--                         only; inside one, 0 and false (Blizzard's raid
+--                         frames use it only when the second answer is
+--                         true; the wiki says it gives nothing inside). For
+--                         a released player it is to wherever unit.distance
+--                         says: whether the game measures to the ghost or
+--                         the corpse is unknown (#600).
 --   Resurrection (#599; UNCONFIRMED in game, #600 says
 --                         how to check each): M.RESURRECT's spells, by
 --                         Forever's IDs (docs/forever-facts.md); a cast
@@ -2531,6 +2550,7 @@ local ADDON_GLOBALS = {
     "FriendlyForeverDB", "SLASH_FRIENDLYFOREVER1", "SLASH_FRIENDLYFOREVER2",
     "FriendlyForeverMinimapButton", "FriendlyForeverOptionsPanel", "FriendlyForeverTextWindow",
     "FriendlyForeverBuffButton", "BINDING_NAME_CLICK FriendlyForeverBuffButton:LeftButton",
+    "FriendlyForeverResurrectButton", "BINDING_NAME_CLICK FriendlyForeverResurrectButton:LeftButton",
     "BINDING_NAME_FRIENDLYFOREVER_BUFFMODE", "FriendlyForever_ToggleBuffMode", "BINDING_HEADER_FRIENDLYFOREVER",
 }
 
@@ -3120,6 +3140,18 @@ function M.reset()
     -- Group roles: unit.role ("TANK", "HEALER", "DAMAGER"; "NONE" when
     -- unset) and, in a raid, unit.mainTank (the Main Tank assignment).
     -- secrets.role / secrets.mainTank make that answer a secret.
+    -- How far a member is (#606; see ASSUMPTIONS): unit.distance yards,
+    -- answered squared with checkedDistance true, outside an instance only;
+    -- inside one, or with no unit.distance, 0 and false.
+    -- unit.secrets.distance makes both secret.
+    _G.UnitDistanceSquared = function(unit)
+        local u = M.state.units[unit]
+        if not u or u.distance == nil or M.state.inInstance then return 0, false end
+        if M.state.unitsRestricted or (u.secrets and u.secrets.distance) then
+            return M.secret(u.distance * u.distance), M.secret(true)
+        end
+        return u.distance * u.distance, true
+    end
     _G.UnitGroupRolesAssigned = function(unit)
         local u = M.state.units[unit]
         if not u then return "NONE" end

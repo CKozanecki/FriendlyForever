@@ -1,9 +1,12 @@
--- Spec: #599
--- Resurrect with buff button (the owner's decisions of 2026-12-09): off by
--- default; on, buff mode offers your out-of-combat resurrection spell to a
--- dead party or raid member in range (released ones too), before any buff,
--- when you have the mana for its own cost. Cast only by the secure button
--- on your press, never in combat, never a battle resurrection.
+-- Spec: #599, #606
+-- The resurrect button (#606, the owner's decisions of 2026-12-10; first
+-- #599's "Resurrect with buff button"): off by default; on, a secure button
+-- of its own, just above the buff button, offers your out-of-combat
+-- resurrection spell to a dead party or raid member in range (released ones
+-- too) when you have the mana for its own cost, buff mode or not. A click or
+-- its key casts it; buff mode's key never does. Never in combat, in a
+-- battleground or while riding; never a battle resurrection. Those who can
+-- resurrect first, then the tank, then everyone else, nearest first.
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")
 
@@ -11,15 +14,16 @@ local FORT = 10938
 local REZ = { PRIEST = 20770, PALADIN = 20773, SHAMAN = 20777, DRUID = 1237951 }
 local NAME = { PRIEST = "Resurrection", PALADIN = "Redemption", SHAMAN = "Ancestral Spirit", DRUID = "Revive" }
 local REBIRTH = 20748
+local BINDING = "CLICK FriendlyForeverResurrectButton:LeftButton"
 
 local function slash(text) _G.SlashCmdList.FRIENDLYFOREVER(text) end
 
-describe("Resurrect with buff button (#599)", function()
-    local ns, button
+describe("The resurrect button (#606)", function()
+    local ns, button, buffButton
 
     -- A priest who knows Resurrection (rank 5) and Fortitude, with 5000
-    -- mana, the setting on (opts.off: as a new install leaves it), in buff
-    -- mode unless opts.buffMode is false. opts.class, opts.known, opts.mana.
+    -- mana, the setting on (opts.off: as a new install leaves it), buff mode
+    -- off unless opts.buffMode. opts.class, opts.known, opts.mana.
     local function boot(opts)
         opts = opts or {}
         local class = opts.class or "PRIEST"
@@ -30,34 +34,54 @@ describe("Resurrect with buff button (#599)", function()
             state.knownSpells = opts.known or { [REZ[class]] = true, [FORT] = true }
             state.mana = opts.mana or 5000
         end })
-        button = ns.BuffButton.Frame()
-        if opts.buffMode ~= false then slash("buffmode on") end
+        button = ns.ResurrectButton.Frame()
+        buffButton = ns.BuffButton.Frame()
+        if opts.buffMode then slash("buffmode on") end
     end
 
-    local function macro() return button:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText) end
-    local function refresh() ns.BuffButton.Refresh() end
+    local function macro() return button:GetAttribute(ns.ResurrectButton.SECURE_ATTRIBUTE.macroText) end
+    local function buffMacro() return buffButton:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText) end
+    local function refresh() ns.ResurrectButton.Refresh() end
     local function group(kind, names)
         wow.setGroup(kind, names)
         wow.fire("GROUP_ROSTER_UPDATE")
         wow.advance(0)
     end
     local function rezMacro(unit, spell) return "/cast [@" .. unit .. ",help,nocombat] " .. (spell or "Resurrection") end
+    -- A click on the resurrect button: the cast it made, if any.
     local function press()
         local before = #wow.casts
-        wow.pressKey("MOUSEWHEELUP")
+        wow.press(button, "LeftButton")
         return wow.casts[before + 1]
     end
+    local function lastResult()
+        for _, line in ipairs(ns.ResurrectButton.StatusLines()) do
+            local text = line:match("^resurrect last result: (.*)$")
+            if text then return text end
+        end
+    end
+    local function rezCasts()
+        local n = 0
+        for _, cast in ipairs(wow.casts) do if cast.resurrect then n = n + 1 end end
+        return n
+    end
 
-    describe("offered and cast (white)", function()
-        it("a priest out of combat with enough mana: a dead party member in range is offered Resurrection before "
-            .. "any buff, and pressing casts it", function()
+    describe("shown and cast (white)", function()
+        it("setting on, out of combat, a dead member in range, mana enough: it shows above the buff button, "
+            .. "named for its target, and a click casts the resurrection on them, buff mode off", function()
             boot()
             group("party", { "Ann-Vale", "Bob-Reed" })
-            wow.state.units.party2.dead = true
-            refresh()
-            assert.are.equal(rezMacro("party2"), macro(), "before Ann's Fortitude")
+            assert.is_false(button:IsShown(), "nobody dead: no button")
+            wow.killUnit("party2")
+            wow.advance(0)
+            assert.is_false(ns.BuffMode.IsOn(), "buff mode stays off")
+            assert.is_true(button:IsShown())
+            assert.are.equal(rezMacro("party2"), macro())
             assert.are.equal("Resurrect Bob", button.title:GetText())
             assert.are.equal("Resurrection on Bob Reed", button.subtitle:GetText())
+            local point, relativeTo, relativePoint, x, y = button:GetPoint(1)
+            assert.are.same({ "BOTTOM", buffButton, "TOP", 0, ns.ResurrectButton.GAP },
+                { point, relativeTo, relativePoint, x, y }, "just above the buff button")
             local cast = press()
             assert.is_truthy(cast)
             assert.are.equal("Bob-Reed", cast.target)
@@ -65,40 +89,46 @@ describe("Resurrect with buff button (#599)", function()
             assert.is_true(cast.resurrect)
             assert.is_nil(cast.inCombat)
             assert.is_nil(cast.failed)
-            -- While it's cast (10 seconds) the button holds every offer: the
-            -- game would refuse any press then.
+            -- While it's cast (10 seconds) the button holds: the game would refuse a press.
             refresh()
             assert.is_nil(macro(), "nothing armed while you cast it")
-            assert.are.equal("casting Resurrection", button.subtitle:GetText())
-            local casts = #wow.casts
-            wow.pressKey("MOUSEWHEELUP")
-            assert.are.equal(casts, #wow.casts, "a scroll meanwhile casts nothing")
+            assert.are.equal("Casting Resurrection", button.title:GetText())
+            assert.are.equal("on Bob Reed", button.subtitle:GetText())
+            assert.is_nil(press(), "a click meanwhile casts nothing")
             wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
             assert.are.equal(1, #wow.landed)
-            assert.are.equal("Cast Resurrection on Bob Reed: they can accept it now.", wow.lastResult(ns))
-            -- Waiting for them to accept: still not offered; the buffs come next.
+            assert.are.equal("Cast Resurrection on Bob Reed: they can accept it now.", lastResult())
+            -- Waiting for them to accept: not offered again, and nobody else is dead.
             refresh()
-            assert.is_truthy(macro():find("/targetexact Ann Vale", 1, true), "then Ann's buff")
+            assert.is_nil(macro())
+            wow.advance(ns.ResurrectButton.RESULT_SHOWN_SECONDS + 1)
+            assert.is_false(button:IsShown(), "gone once its result has shown")
             wow.acceptResurrect("party2")
-            refresh()
-            assert.is_falsy(macro():find("Resurrection", 1, true))
+            wow.advance(0)
+            assert.is_false(button:IsShown())
         end)
 
-        it("comes before a favour owed to a stranger too", function()
+        it("its key, bound in Key Bindings, casts it too; it is unbound by default", function()
             boot()
+            assert.is_nil(_G.GetBindingKey(BINDING), "no key by default")
+            assert.are.equal("Friendly Forever: resurrect button", _G["BINDING_NAME_" .. BINDING])
+            local xml = assert(io.open(wow.ROOT .. "Bindings.xml")):read("*a")
+            local entry = xml:match('<Binding name="' .. BINDING:gsub("%p", "%%%0") .. '"[^>]*>')
+            assert.is_truthy(entry, "in Bindings.xml")
+            assert.is_nil(entry:find("default", 1, true), "with no default key")
+            assert.is_truthy(entry:find('category="BINDING_HEADER_FRIENDLYFOREVER"', 1, true))
             group("party", { "Ann-Vale" })
-            wow.addUnit("nameplate1", { name = "Cid", surname = "Rock", class = "WARRIOR", id = "Cid-Rock" })
-            wow.gainBuff({ sourceUnit = "nameplate1", name = "Power Word: Fortitude", spellId = FORT })
-            wow.state.units.party1.dead = true
-            refresh()
-            assert.are.equal(rezMacro("party1"), macro())
-            press()
-            wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
-            refresh()
-            assert.is_truthy(macro():find("/targetexact Cid Rock", 1, true), "then the favour")
+            wow.killUnit("party1")
+            wow.advance(0)
+            wow.state.bindings["F7"] = BINDING
+            local before = #wow.casts
+            wow.pressKey("F7")
+            assert.are.equal(before + 1, #wow.casts)
+            assert.are.equal("Ann-Vale", wow.casts[#wow.casts].target)
+            assert.is_true(wow.casts[#wow.casts].resurrect)
         end)
 
-        it("offers a released ghost whose corpse is in range, and casts on their slot", function()
+        it("a released ghost whose corpse is in range: offered, and cast on their slot", function()
             boot()
             group("party", { "Ann-Vale" })
             wow.killUnit("party1", { ghost = true })
@@ -111,9 +141,10 @@ describe("Resurrect with buff button (#599)", function()
             assert.is_nil(cast.failed)
         end)
 
-        it("several dead: the group's order, each in turn", function()
+        it("several dead: each in turn, and your target stays as it is", function()
             boot()
             group("party", { "Ann-Vale", "Bob-Reed", "Cid-Rock" })
+            wow.state.units.target = wow.state.units.party2
             wow.state.units.party3.dead = true
             wow.state.units.party1.dead = true
             refresh()
@@ -122,18 +153,229 @@ describe("Resurrect with buff button (#599)", function()
             wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
             refresh()
             assert.are.equal(rezMacro("party3"), macro())
+            assert.are.equal(wow.state.units.party2, wow.state.units.target)
+        end)
+    end)
+
+    describe("who comes first (white)", function()
+        -- Ann a mage, Bob a priest, Cid the tank (a warrior), Dot a rogue.
+        local function four(opts)
+            boot()
+            group(opts and opts.raid and "raid" or "party", { "Ann-Vale", "Bob-Reed", "Cid-Rock", "Dot-Fern" })
+            local prefix = opts and opts.raid and "raid" or "party"
+            local u = function(i) return wow.state.units[prefix .. i] end
+            u(1).class, u(2).class, u(3).class, u(4).class = "MAGE", "PRIEST", "WARRIOR", "ROGUE"
+            if opts and opts.raid then u(3).mainTank = true else u(3).role = "TANK" end
+            for i = 1, 4 do u(i).dead = true end
+            refresh()
+            return prefix, u
+        end
+        local function order()
+            local out = {}
+            ns.Resurrect.Next(out)
+            local names = {}
+            for i, offer in ipairs(out) do names[i] = offer.name end
+            return names
+        end
+
+        it("a dead priest before the dead tank, the tank before a dead mage, then the rest in group order", function()
+            local prefix = four()
+            assert.are.same({ "Bob-Reed", "Cid-Rock", "Ann-Vale", "Dot-Fern" }, order())
+            assert.are.equal(rezMacro(prefix .. "2"), macro())
+            press()
+            wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
+            refresh()
+            assert.are.equal(rezMacro(prefix .. "3"), macro(), "then the tank")
         end)
 
-        it("a click casts it too, and your target stays as it is", function()
+        it("a raid's Main Tank is the tank too", function()
+            four({ raid = true })
+            assert.are.same({ "Bob-Reed", "Cid-Rock", "Ann-Vale", "Dot-Fern" }, order())
+        end)
+
+        it("each class that can resurrect counts, from the level it learns it; below that, they're the rest", function()
+            local _, u = four()
+            for _, case in ipairs({ { "PALADIN", 12 }, { "SHAMAN", 12 }, { "DRUID", 12 }, { "PRIEST", 10 } }) do
+                u(2).class, u(2).level = case[1], case[2]
+                assert.are.equal("Bob-Reed", order()[1], case[1] .. " at " .. case[2])
+                u(2).level = case[2] - 1
+                assert.are.same({ "Cid-Rock", "Ann-Vale", "Bob-Reed", "Dot-Fern" }, order(), case[1] .. " below it")
+            end
+            u(2).level = nil
+            u(2).secrets = { level = true }
+            assert.are.equal("Cid-Rock", order()[1], "a level that can't be read doesn't count")
+        end)
+
+        it("a role that can't be read isn't the tank's", function()
+            local _, u = four()
+            u(3).secrets = { role = true }
+            assert.are.same({ "Bob-Reed", "Ann-Vale", "Cid-Rock", "Dot-Fern" }, order())
+        end)
+
+        it("within a group: only those in range, the nearest first where the game says", function()
+            local _, u = four()
+            u(1).distance, u(4).distance = 25, 8
+            assert.are.same({ "Bob-Reed", "Cid-Rock", "Dot-Fern", "Ann-Vale" }, order(), "Dot nearer than Ann")
+            u(4).outOfSpellRange = true
+            assert.are.same({ "Bob-Reed", "Cid-Rock", "Ann-Vale" }, order(), "out of range: not at all")
+            u(4).outOfSpellRange = nil
+            u(1).distance = nil
+            assert.are.same({ "Bob-Reed", "Cid-Rock", "Dot-Fern", "Ann-Vale" }, order(),
+                "a distance known before one that isn't")
+            u(1).distance, u(4).distance = 3, 8
+            u(1).secrets = { distance = true }
+            assert.are.same({ "Bob-Reed", "Cid-Rock", "Dot-Fern", "Ann-Vale" }, order(), "a secret distance is none")
+            u(1).secrets = nil
+            wow.state.inInstance, wow.state.instanceType = true, "party"
+            assert.are.same({ "Bob-Reed", "Cid-Rock", "Ann-Vale", "Dot-Fern" }, order(),
+                "inside, where the game gives no distance: the group's order")
+        end)
+
+        it("the order never lets someone through who can't be resurrected now", function()
+            local _, u = four()
+            u(2).offline = true
+            u(3).incomingRez = true
+            assert.are.same({ "Ann-Vale", "Dot-Fern" }, order())
+        end)
+    end)
+
+    describe("dismissing (white)", function()
+        it("right-click hides it; it comes back after the set delay while someone's still dead", function()
             boot()
-            group("party", { "Ann-Vale", "Bob-Reed" })
-            wow.state.units.target = wow.state.units.party1
-            wow.state.units.party2.dead = true
-            refresh()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            assert.is_true(button:IsShown())
             local before = #wow.casts
-            wow.press(button, "LeftButton")
-            assert.are.equal("Bob-Reed", wow.casts[before + 1].target)
-            assert.are.equal(wow.state.units.party1, wow.state.units.target)
+            wow.press(button, "RightButton")
+            assert.are.equal(before, #wow.casts, "a right-click casts nothing")
+            assert.is_false(button:IsShown())
+            assert.is_nil(macro())
+            wow.advance(ns.ResurrectButton.DISMISS_SECONDS - 1)
+            assert.is_false(button:IsShown(), "not yet")
+            wow.advance(ns.ResurrectButton.RECHECK_SECONDS + 1)
+            assert.is_true(button:IsShown(), "back, with Ann still dead")
+            assert.are.equal(rezMacro("party1"), macro())
+        end)
+
+        it("with nobody left to resurrect by then, it stays away (black)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            wow.press(button, "RightButton")
+            wow.acceptResurrect("party1") -- someone else brought her back
+            wow.advance(ns.ResurrectButton.DISMISS_SECONDS + ns.ResurrectButton.RECHECK_SECONDS + 1)
+            assert.is_false(button:IsShown())
+        end)
+
+        it("the delay is a few seconds, and the settings help gives it", function()
+            boot()
+            local delay = ns.ResurrectButton.DISMISS_SECONDS
+            assert.is_true(delay >= 5 and delay <= 10)
+            assert.is_truthy(ns.BuffsTab.ResurrectTooltip():find("dismisses it for " .. delay .. " seconds", 1, true))
+        end)
+    end)
+
+    describe("moving the buff button (white)", function()
+        it("it hangs from the buff button, so moving that moves it; unlocked, it shows where it goes", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            assert.are.equal(buffButton, select(2, button:GetPoint(1)))
+            slash("move")
+            assert.is_true(button:IsShown(), "shown while you move the buff button")
+            assert.is_nil(macro(), "with nothing to press")
+            assert.are.equal("Resurrect button", button.title:GetText())
+            press()
+            assert.are.equal(0, rezCasts(), "a click while unlocked casts nothing")
+            slash("move")
+            assert.are.equal(rezMacro("party1"), macro(), "locked again: armed")
+            assert.are.equal(buffButton, select(2, button:GetPoint(1)))
+        end)
+    end)
+
+    describe("never (black)", function()
+        local function deadAnn(opts)
+            boot(opts)
+            group("party", { "Ann-Vale", "Bob-Reed" })
+            wow.killUnit("party1")
+            wow.advance(0)
+        end
+        local function never(what)
+            refresh()
+            assert.is_nil(macro(), what)
+            assert.is_false(button:IsShown(), what)
+            assert.is_nil(press(), what .. ": a click casts nothing")
+        end
+
+        it("in a battleground, its preparation phase too (buffing there on), or where you are can't be read",
+            function()
+            boot()
+            ns.db.buffBack.bgPrepBuff = true
+            wow.enterBattleground({ "Ann-Vale", "Bob-Reed" })
+            wow.killUnit("raid1")
+            wow.advance(0)
+            assert.are.equal("preparation", ns.Battleground.Phase())
+            never("the preparation phase")
+            wow.loseBuff(wow.PREPARATION_ID)
+            assert.are.equal("battle", ns.Battleground.Phase())
+            never("the battle")
+            wow.state.instanceType = "none"
+            wow.state.inInstance = false
+            refresh()
+            assert.are.equal(rezMacro("raid1"), macro(), "outside: offered")
+            wow.state.inInstanceSecret = true
+            never("can't tell where you are")
+        end)
+
+        it("mounted, or on a flight path: hidden with the buff button; back once you dismount or land", function()
+            deadAnn()
+            wow.mount()
+            wow.advance(0)
+            never("mounted")
+            wow.dismount()
+            wow.advance(ns.ResurrectButton.RECHECK_SECONDS + 1)
+            assert.is_true(button:IsShown(), "back once you dismount")
+            wow.flightPath(true)
+            wow.advance(0)
+            never("on a flight path")
+            wow.flightPath(false)
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro())
+        end)
+
+        it("with nobody in range", function()
+            deadAnn()
+            wow.state.units.party1.outOfSpellRange = true
+            never("out of range")
+        end)
+
+        it("the mouse wheel never resurrects, and the buff button never offers it, buff mode on", function()
+            deadAnn({ buffMode = true, known = { [REZ.PRIEST] = true } })
+            assert.is_true(ns.BuffMode.IsOn())
+            for _ = 1, 5 do wow.pressKey("MOUSEWHEELUP") end
+            assert.are.equal(0, rezCasts())
+            local text = buffMacro()
+            assert.is_falsy(text and text:find("Resurrection", 1, true))
+            assert.are.equal(rezMacro("party1"), macro(), "only the resurrect button holds it")
+        end)
+
+        it("buff mode doesn't turn on for a death, before a pull, after one, or still dead as a fight ends", function()
+            boot({ autoBuffMode = true, known = { [REZ.PRIEST] = true } })
+            for _, field in ipairs({ "autoOnJoin", "autoOnBuffed", "autoOnMissing", "autoOnCampfire" }) do
+                ns.db.buffBack[field] = false
+            end
+            assert.is_true(ns.db.buffBack.autoOnDeath)
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            assert.is_false(ns.BuffMode.IsOn(), "a death out of combat")
+            assert.is_true(button:IsShown(), "the resurrect button shows anyway")
+            wow.enterCombat()
+            wow.leaveCombat()
+            assert.is_false(ns.BuffMode.IsOn(), "still dead as a fight ends")
         end)
     end)
 
@@ -179,6 +421,16 @@ describe("Resurrect with buff button (#599)", function()
             end)
         end
 
+        it("a druid with only Rebirth, the battle resurrection: never", function()
+            boot({ class = "DRUID", known = { [REBIRTH] = true } })
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            assert.is_false(button:IsShown())
+            assert.is_nil(macro())
+            assert.is_nil(ns.Resurrect.Spell())
+        end)
+
         it("raid members the same, never your own raid slot", function()
             boot()
             group("raid", { "Ann-Vale", "Bob-Reed" })
@@ -215,18 +467,25 @@ describe("Resurrect with buff button (#599)", function()
             assert.is_nil(ns.Resurrect.Next(), what)
         end
 
-        it("with the setting off (the default): no offer, and the buff is offered as before", function()
-            deadAnn({ off = true })
+        it("with the setting off (the default): no button, and the buff button offers its buff as before", function()
+            deadAnn({ off = true, buffMode = true })
             assert.is_false(ns.db.buffBack.resurrect, "off by default")
             notOffered("off")
-            assert.is_truthy(macro():find("/targetexact Bob Reed", 1, true))
+            assert.is_false(button:IsShown())
+            ns.BuffButton.Refresh()
+            assert.is_truthy(buffMacro():find("/targetexact Bob Reed", 1, true))
         end)
 
-        it("in combat: nothing armed in the fight; after it, offered", function()
+        it("in combat: emptied and hidden as the fight starts; after it, offered", function()
             deadAnn()
             assert.are.equal(rezMacro("party1"), macro())
+            assert.is_true(button:IsShown())
             wow.enterCombat()
             assert.is_nil(macro(), "the button empties as the fight starts")
+            assert.is_false(button:IsShown(), "and hides")
+            local before = #wow.casts
+            wow.press(button, "LeftButton")
+            assert.are.equal(before, #wow.casts, "a click in the fight casts nothing")
             assert.is_nil(ns.Resurrect.Next())
             wow.leaveCombat()
             refresh()
@@ -380,18 +639,29 @@ describe("Resurrect with buff button (#599)", function()
             assert.are.equal(rezMacro("party1"), macro(), "offered again once all can be read")
         end)
 
-        it("right-click leaves them for a while; a refusal about them holds them a moment", function()
+        it("a refusal about them holds them a moment, and says why", function()
             deadAnn()
-            wow.press(button, "RightButton")
-            assert.are.equal("Not resurrecting Ann Vale for 5 minutes.", button.result:GetText())
-            notOffered("skipped")
-            wow.advance(ns.Resurrect.SKIP_SECONDS + 1)
-            refresh()
-            assert.are.equal(rezMacro("party1"), macro())
             wow.state.castFailures["Ann-Vale"] = wow.OUT_OF_RANGE_ERROR
             press()
-            assert.are.equal("Couldn't resurrect Ann Vale: Out of range.", wow.lastResult(ns))
+            assert.are.equal("Couldn't resurrect Ann Vale: Out of range.", lastResult())
             notOffered("held back")
+            wow.state.castFailures["Ann-Vale"] = nil
+            wow.advance(ns.Resurrect.HELD_BACK_SECONDS + 1)
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro(), "offered again after the hold")
+        end)
+
+        it("a press the game casts nothing for holds them a moment, and the next press tries the next", function()
+            deadAnn()
+            wow.state.units.party2.dead = true
+            local was = wow.runMacro
+            wow.runMacro = function() end -- the game cast nothing (a ghost it won't aim at, say)
+            press()
+            wow.runMacro = was
+            wow.advance(ns.ResurrectButton.ANSWER_SECONDS + 1)
+            assert.are.equal("No answer: the game cast nothing on Ann Vale.", lastResult())
+            refresh()
+            assert.are.equal(rezMacro("party2"), macro(), "Bob next")
         end)
 
         it("once yours lands, not again while they may accept it, even when the game shows nothing on its way",
@@ -460,115 +730,52 @@ describe("Resurrect with buff button (#599)", function()
         end)
     end)
 
-    describe("buff mode's triggers", function()
-        -- Only the death trigger on; nothing missing. opts.fort: you know
-        -- Fortitude too, so a dead member also waits for your buff.
-        local function auto(opts)
-            boot({ off = opts.off, autoBuffMode = true, buffMode = false,
-                known = { [REZ.PRIEST] = true, [FORT] = opts.fort or nil } })
-            for _, field in ipairs({ "autoOnJoin", "autoOnBuffed", "autoOnMissing", "autoOnCampfire" }) do
-                ns.db.buffBack[field] = false
-            end
-            group("party", { "Ann-Vale" })
-            refresh()
-        end
-
-        it("(white) on: a death out of combat, before any pull, turns buff mode on and it offers the "
-            .. "resurrection; it stays on until they're up", function()
-            auto({})
-            assert.is_false(ns.BuffMode.IsOn())
-            wow.killUnit("party1")
-            assert.is_true(ns.BuffMode.IsAuto())
-            refresh()
-            assert.are.equal(rezMacro("party1"), macro())
-            for _ = 1, 3 do wow.advance(ns.BuffButton.RECHECK_SECONDS) end
-            assert.is_true(ns.BuffMode.IsOn(), "a resurrection still waits")
-            press()
-            wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
-            wow.acceptResurrect("party1")
-            refresh()
-            assert.is_false(ns.BuffMode.IsOn(), "done")
-        end)
-
-        it("(white) on: a member still dead as a fight ends turns it on", function()
-            auto({})
-            wow.state.units.party1.dead = true -- dead from before, not a new death
-            wow.enterCombat()
-            wow.leaveCombat()
-            assert.is_true(ns.BuffMode.IsAuto())
-        end)
-
-        it("(white) on: they accept, buff mode ends, and a second death inside the minute turns it on again "
-            .. "and is offered", function()
-            auto({})
-            wow.killUnit("party1")
-            assert.is_true(ns.BuffMode.IsAuto())
-            refresh()
-            press()
-            wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
-            refresh()
-            assert.is_false(ns.BuffMode.IsOn(), "yours landed: done")
-            wow.advance(2)
-            wow.acceptResurrect("party1")
-            wow.advance(1)
-            wow.enterCombat()
-            wow.killUnit("party1")
-            wow.leaveCombat()
-            assert.is_true(ns.BuffMode.IsAuto(), "the second death turned it on")
-            refresh()
-            assert.are.equal(rezMacro("party1"), macro())
-        end)
-
-        it("(black) on, but mounted or on a flight path: a death turns nothing on (#597)", function()
-            auto({})
-            wow.mount()
-            wow.killUnit("party1")
-            assert.is_false(ns.BuffMode.IsOn(), "mounted")
-            wow.dismount()
-            wow.state.units.party1.dead = false
-            wow.fire("UNIT_HEALTH", "party1")
-            wow.flightPath(true)
-            wow.killUnit("party1")
-            assert.is_false(ns.BuffMode.IsOn(), "on a flight path")
-            wow.flightPath(false)
-        end)
-
-        it("(black) off: the same death before any pull turns nothing on, a buff waiting for them or not", function()
-            auto({ off = true, fort = true })
-            wow.killUnit("party1")
-            assert.is_false(ns.BuffMode.IsOn(), "with a buff waiting for them too")
-            auto({ off = true })
-            wow.killUnit("party1")
-            assert.is_false(ns.BuffMode.IsOn())
-            wow.state.units.party1.dead = true
-            wow.enterCombat()
-            wow.leaveCombat()
-            assert.is_false(ns.BuffMode.IsOn())
-        end)
-    end)
 
     describe("the setting (white, black)", function()
-        local STEP = "Resurrect with the buff button"
+        local STEP = "The resurrect button"
+        local LABEL = "Resurrect button"
 
         it("is on the Buffs tab, unticked on a new install; ticking it turns it on; Find a setting finds it", function()
             ns = wow.boot({})
             assert.is_false(ns.db.buffBack.resurrect)
             ns.Options.OpenTab(ns.Options.BUFFS_TAB, "resurrect")
             local box = ns.Options.widgets.resurrect
-            assert.are.equal("Resurrect with buff button", box.label:GetText())
+            assert.are.equal(LABEL, box.label:GetText())
             assert.is_false(box:GetChecked())
             box:SetChecked(true) -- as a click ticks it
             wow.run(box, "OnClick")
             assert.is_true(ns.db.buffBack.resurrect)
             local found = ns.OptionsIndex.Find("rez")
-            assert.are.equal("Resurrect with buff button", found[1].name)
+            assert.are.equal(LABEL, found[1].name)
             assert.are.equal(1, #ns.OptionsIndex.Find("resurrect ghost"))
-            for _, word in ipairs({ "revive", "druid", "redemption", "ancestral", "res" }) do
+            for _, word in ipairs({ "revive", "druid", "redemption", "ancestral", "res", "dismiss" }) do
                 local hits = ns.OptionsIndex.Find(word)
                 local named = false
-                for _, hit in ipairs(hits) do named = named or hit.name == "Resurrect with buff button" end
+                for _, hit in ipairs(hits) do named = named or hit.name == LABEL end
                 assert.is_true(named, word)
             end
+        end)
+
+        it("ticked, a dead member shows the button at once; unticked, it goes", function()
+            ns = wow.boot({ before = function(state)
+                state.class, state.knownSpells, state.mana = "PRIEST", { [REZ.PRIEST] = true }, 5000
+            end })
+            button = ns.ResurrectButton.Frame()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            assert.is_false(button:IsShown(), "off by default")
+            ns.Options.OpenTab(ns.Options.BUFFS_TAB, "resurrect")
+            local box = ns.Options.widgets.resurrect
+            box:SetChecked(true)
+            wow.run(box, "OnClick")
+            wow.advance(0)
+            assert.is_true(button:IsShown())
+            box:SetChecked(false)
+            wow.run(box, "OnClick")
+            wow.advance(0)
+            assert.is_false(button:IsShown())
+            assert.is_nil(macro())
         end)
 
         it("a damaged value reads as off, and loading heals it", function()
@@ -587,10 +794,11 @@ describe("Resurrect with buff button (#599)", function()
             assert.are.equal("What's new: " .. STEP, tour.title:GetText())
             assert.are.equal(1, ns.Walkthrough.Count(), "only the new step")
             local text = tour.stepText:GetText()
-            assert.is_truthy(text:find("\"Resurrect with buff button\" on the Buffs tab is off.", 1, true), text)
-            assert.is_truthy(text:find("never in combat", 1, true))
+            assert.is_truthy(text:find("\"" .. LABEL .. "\" on the Buffs tab is off.", 1, true), text)
+            assert.is_truthy(text:find("just above the buff button", 1, true))
+            assert.is_truthy(text:find("Key Bindings > Friendly Forever", 1, true))
             assert.are.equal(ns.Options.BUFFS_TAB, ns.Options.CurrentType(), "it opens the Buffs tab at the box")
-            assert.are.equal("Turn on Resurrect with buff button", tour.action:GetText())
+            assert.are.equal("Turn on the resurrect button", tour.action:GetText())
             assert.is_true(tour.action:IsShown())
             wow.run(tour.action, "OnClick")
             assert.is_true(ns.db.buffBack.resurrect)
@@ -621,46 +829,49 @@ describe("Resurrect with buff button (#599)", function()
         end)
     end)
 
-    describe("after an update that adds Resurrect.lua and a /reload (no restart)", function()
-        it("asks for a restart instead of erroring, and sends nothing (black)", function()
-            wow.reset()
-            local loaded = {}
-            local _, files = wow.parseToc()
-            for _, file in ipairs(files) do
-                if file ~= "Resurrect.lua" then assert(loadfile(wow.ROOT .. file))(wow.ADDON_NAME, loaded) end
-            end
-            wow.fire("ADDON_LOADED", wow.ADDON_NAME)
-            wow.fire("PLAYER_ENTERING_WORLD", true, false)
-            wow.advance(60)
-            _G.SlashCmdList.FRIENDLYFOREVER("buffmode on")
-            _G.SlashCmdList.FRIENDLYFOREVER("status")
-            wow.keyDown()
-            assert.are.same({}, wow.errors)
-            assert.are.same({}, wow.sent)
-            assert.is_truthy(table.concat(wow.printed, "\n"):find(
-                "this update added files. Restart the game (not /reload) to finish updating.", 1, true))
+    for _, newFile in ipairs({ "Resurrect.lua", "ResurrectButton.lua" }) do
+        describe("after an update that adds " .. newFile .. " and a /reload (no restart)", function()
+            it("asks for a restart instead of erroring, and sends nothing (black)", function()
+                wow.reset()
+                local loaded = {}
+                local _, files = wow.parseToc()
+                for _, file in ipairs(files) do
+                    if file ~= newFile then assert(loadfile(wow.ROOT .. file))(wow.ADDON_NAME, loaded) end
+                end
+                wow.fire("ADDON_LOADED", wow.ADDON_NAME)
+                wow.fire("PLAYER_ENTERING_WORLD", true, false)
+                wow.advance(60)
+                _G.SlashCmdList.FRIENDLYFOREVER("buffmode on")
+                _G.SlashCmdList.FRIENDLYFOREVER("status")
+                wow.keyDown()
+                assert.are.same({}, wow.errors)
+                assert.are.same({}, wow.sent)
+                assert.is_truthy(table.concat(wow.printed, "\n"):find(
+                    "this update added files. Restart the game (not /reload) to finish updating.", 1, true))
+            end)
         end)
-    end)
+    end
 
     describe("chaos (red)", function()
-        local rezCasts, byClass, byGroup = 0, {}, {}
+        local counted, byClass, byGroup = 0, {}, {}
         for _, seed in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }) do
-            it("seed " .. seed .. ": nothing cast without a press, never in combat, never a battle resurrection, "
-                .. "never short of mana, never on the living or out of range", function()
+            it("seed " .. seed .. ": nothing cast without a click, never in combat lockdown, never a battle "
+                .. "resurrection, never in a battleground or riding, never on the living or out of range", function()
                 random.seed(seed)
                 local classes = { "PRIEST", "PALADIN", "SHAMAN", "DRUID" }
                 local class = classes[random.random(1, 4)]
                 local known = { [REZ[class]] = true, [FORT] = class == "PRIEST" or nil }
                 if class == "DRUID" then known[REBIRTH] = true end
-                boot({ class = class, known = known, mana = random.random(0, 3000), autoBuffMode = random.random(2) == 1 })
+                boot({ class = class, known = known, mana = random.random(0, 3000), autoBuffMode = random.random(2) == 1,
+                    buffMode = random.random(2) == 1 })
+                wow.state.bindings["F7"] = BINDING
                 local names = { "Ann-Vale", "Bob-Reed", "Cid-Rock", "Dot-Fern" }
                 local kind = random.random(2) == 1 and "party" or "raid"
                 group(kind, names)
-                local pressed
+                local function chance(n) return random.random(1, 100) <= n end
                 local function storm()
                     for token, u in pairs(wow.state.units) do
                         if u ~= wow.state.units.player and (token:find("^party") or token:find("^raid")) then
-                            local function chance(n) return random.random(1, 100) <= n end
                             u.dead = chance(60)
                             u.ghost = u.dead and chance(40) or nil
                             u.feigning = chance(8) or nil
@@ -670,54 +881,89 @@ describe("Resurrect with buff button (#599)", function()
                             u.incomingRez = chance(15) or nil
                             u.pvp = chance(5) or nil
                             u.secrets = chance(5) and { incomingRez = true } or nil
-                            if random.random(4) == 1 then wow.fire("UNIT_HEALTH", token) end
+                            u.class = classes[random.random(1, 4)]
+                            u.role = chance(20) and "TANK" or nil
+                            u.distance = chance(70) and random.random(0, 40) or nil
+                            if chance(25) then wow.fire("UNIT_HEALTH", token) end
                         end
+                    end
+                end
+                -- What a cast found as it went out: riding, in a battleground.
+                local wasRun = wow.runMacro
+                wow.runMacro = function(text)
+                    local before = #wow.casts
+                    wasRun(text)
+                    for i = before + 1, #wow.casts do
+                        wow.casts[i].riding = (wow.state.mounted or wow.state.onTaxi) or nil
+                        wow.casts[i].pvpInstance = (wow.state.inInstance and wow.state.instanceType == "pvp") or nil
                     end
                 end
                 for _ = 1, 300 do
                     local before = #wow.casts
-                    pressed = false
-                    local roll = random.random(1, 14)
+                    local clicked = false
+                    local roll = random.random(1, 16)
                     if roll <= 3 then storm()
                     elseif roll == 4 then wow.state.mana = random.random(0, 3000)
                     elseif roll == 5 then
-                        if wow.state.inCombat then wow.leaveCombat() elseif random.random(3) == 1 then wow.enterCombat() end
-                    elseif roll == 6 then if wow.state.mounted then wow.dismount() elseif random.random(3) == 1 then wow.mount() end
-                    elseif roll == 7 then wow.state.selfSecrets.mana = random.random(3) == 1 or nil
+                        if wow.state.inCombat then wow.leaveCombat() elseif chance(33) then wow.enterCombat() end
+                    elseif roll == 6 then if wow.state.mounted then wow.dismount() elseif chance(33) then wow.mount() end
+                    elseif roll == 7 then
+                        local pvp = not (wow.state.inInstance and wow.state.instanceType == "pvp") and chance(30)
+                        wow.state.inInstance, wow.state.instanceType = pvp or nil, pvp and "pvp" or nil
+                        wow.fire("ZONE_CHANGED_NEW_AREA")
                     elseif roll == 8 then
                         -- The setting, now and then off or damaged: only a plain true is on.
                         local values = { false, "yes", 1 }
-                        ns.db.buffBack.resurrect = random.random(3) == 1 and values[random.random(1, 3)] or true
+                        ns.db.buffBack.resurrect = chance(33) and values[random.random(1, 3)] or true
                     elseif roll == 9 then wow.advance(random.random(1, 12))
                     elseif roll == 10 then refresh()
+                    elseif roll == 11 then wow.press(button, "RightButton")
+                    elseif roll == 12 then
+                        -- Buff mode's key and the buff button: never a resurrection.
+                        if chance(50) then wow.pressKey("MOUSEWHEELUP") else wow.press(buffButton, "LeftButton") end
+                        for i = before + 1, #wow.casts do
+                            assert.is_nil(wow.casts[i].resurrect, "a resurrection by buff mode's key or the buff button")
+                        end
                     else
-                        pressed = true
-                        if random.random(2) == 1 then wow.pressKey("MOUSEWHEELUP")
-                        else wow.press(button, random.random(4) == 1 and "RightButton" or "LeftButton") end
+                        clicked = true
+                        if chance(50) then wow.pressKey("F7") else wow.press(button, "LeftButton") end
                     end
-                    -- Every cast came from a press (the sim records each as it goes out).
-                    assert.is_true(#wow.casts == before or pressed, "a cast without a press")
-                    for _, cast in ipairs(wow.casts) do
-                        if cast.resurrect and not cast.rezChecked then
-                            cast.rezChecked = true
-                            rezCasts = rezCasts + 1
+                    for i = before + 1, #wow.casts do
+                        local cast = wow.casts[i]
+                        if cast.resurrect then
+                            counted = counted + 1
                             byClass[class] = (byClass[class] or 0) + 1
                             byGroup[kind] = (byGroup[kind] or 0) + 1
+                            assert.is_true(clicked, "a resurrection without a click or its key")
                             assert.is_true(ns.db.buffBack.resurrect == true, "only with the setting on")
                             assert.is_nil(cast.inCombat, "never in combat")
                             assert.is_nil(cast.battle, "never a battle resurrection")
+                            assert.is_nil(cast.riding, "never while riding")
+                            assert.is_nil(cast.pvpInstance, "never in a battleground")
                             assert.is_true(cast.mana >= cast.cost, "never short of mana")
                             assert.is_true(cast.targetDead == true and not cast.targetFeigning, "never on the living")
                             assert.is_nil(cast.targetOutOfRange, "never out of range")
                             assert.is_nil(cast.targetIncoming, "never on one already on its way")
                         end
                     end
+                    -- Whom it holds, just after a look, is someone dead and in range, out of combat lockdown.
+                    if roll == 10 then
+                        local armed = ns.ResurrectButton.Armed()
+                        if armed then
+                            local u = wow.state.units[armed.unit]
+                            assert.is_falsy(wow.state.inCombat, "armed in combat")
+                            assert.is_true(u.dead == true and not u.feigning, "armed for the living")
+                            assert.is_falsy(u.outOfSpellRange or u.spellRangeUnknown, "armed for one out of range")
+                            assert.is_true(button:IsShown(), "armed but hidden")
+                        end
+                    end
                 end
+                wow.runMacro = wasRun
                 assert.are.same({}, wow.errors, "no Lua errors")
             end)
         end
         it("the storms did cast resurrections (the invariants weren't vacuous)", function()
-            assert.is_true(rezCasts >= 20, tostring(rezCasts))
+            assert.is_true(counted >= 20, tostring(counted))
             for _, class in ipairs({ "PRIEST", "PALADIN", "SHAMAN", "DRUID" }) do
                 assert.is_true((byClass[class] or 0) > 0, class .. " cast none")
             end

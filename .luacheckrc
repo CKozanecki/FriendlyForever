@@ -52,6 +52,8 @@ read_globals = {
     -- Resurrect with buff button (#599).
     "UnitPower", "UnitCastingInfo", "UnitIsFeignDeath", "UnitHasIncomingResurrection", "UnitIsGhost",
     "UnitIsDead",
+    -- The resurrect button's order (#606): how far a dead member is.
+    "UnitDistanceSquared",
     -- Not CreateSettingsListSectionHeaderInitializer or any other part of the
     -- Settings panel's shared list: what we'd add there taints it (#555).
     -- Weapon buffs (#45): your weapons, their enchants, and the items for them.

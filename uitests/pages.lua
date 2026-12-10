@@ -961,9 +961,9 @@ end
 -- weapon and food buffs graduating from experimental, with a button to
 -- their page, added in version 6 (#548; button: the step has its own button,
 -- in a row of its own above the window's), weapon and food buffs saving
--- again, for players updating only, added in version 7 (#574), and
--- resurrecting with the buff button, with a button to turn it on, added in
--- version 8 (#599; it comes before #574's: update-only steps come last).
+-- again, for players updating only, added in version 7 (#574), and the
+-- resurrect button, with a button to turn it on, added in version 8 (#599,
+-- #606; it comes before #574's: update-only steps come last).
 Pages.WALKTHROUGH_STEPS = {
     { name = "welcome", title = "Welcome" },
     { name = "buff-mode-key", title = "its key" },
@@ -974,7 +974,7 @@ Pages.WALKTHROUGH_STEPS = {
     { name = "whats-new-characters", title = "Each character's own buffs", whatsNew = true },
     { name = "whats-new-weapon-food", title = "Weapon and food buffs are here to stay", whatsNew = true,
         button = true },
-    { name = "whats-new-resurrect", title = "Resurrect with the buff button", whatsNew = true, button = true },
+    { name = "whats-new-resurrect", title = "The resurrect button", whatsNew = true, button = true },
     { name = "whats-new-saved", title = "Weapon and food buffs save again", whatsNew = true, button = true },
 }
 -- The walkthrough version a returning player last finished, for a What's new

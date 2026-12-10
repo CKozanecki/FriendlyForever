@@ -1,4 +1,4 @@
-<!-- The CurseForge description for 1.7, for the owner to paste. It isn't shipped: docs/ is in .pkgmeta's ignore list.
+<!-- The CurseForge description for 1.8, for the owner to paste. It isn't shipped: docs/ is in .pkgmeta's ignore list.
      Paste it with CurseForge's editor set to Markdown. Every list needs a blank line before it, or CurseForge loses the formatting (#522).
      It describes what the addon does. It never carries patch notes, "New in" lists or version history: the changelog has those.
      Update it only when a feature is added or changes (CONTRIBUTING.md's Releasing section). -->
@@ -47,7 +47,6 @@ One tab holds all of it: thanking players who buff you, offering your buff back,
 
 - **Lend it a key:** lend the button a key of your choice, the mouse wheel by default, and buff a whole raid by scrolling. The key is lent only while buff mode is on and goes back to normal when it ends, and during fights. Shift-click the minimap button to turn buff mode on or off. Both keys also have a Friendly Forever section in Key Bindings.
 - **Buffs your group:** fills in party and raid members missing your buffs, one per press, skipping anyone dead, out of range, out of sight or flagged for PvP. Group versions (Arcane Brilliance, Prayers, Gift of the Wild, Greater Blessings) are used when they cover enough of the group.
-- **Resurrect with buff button (off by default):** out of combat, buff mode offers your Resurrection, Redemption, Ancestral Spirit or a druid's Revive to a dead party or raid member in range, released ones too, before any buff, when you have the mana for it. One press casts it; never in combat, and never a battle resurrection.
 - **Buffs you, too:** solo, it keeps your own Fortitude, Intellect, Mark or Blessing up, and turns itself on when one is missing or running low.
 - **Your self-buffs:** Inner Fire, mage and warlock armors, Lightning Shield, Battle Shout, Aspects, Trueshot Aura, paladin auras and Righteous Fury, after everyone else is done.
 - **Weapon buffs (off by default):** pick a stone, oil or poison for each hand, or a shaman's imbue for the main hand, on the Weapon and food buffs page. Once everyone else is done, the button offers it for a hand with nothing on it, and one click puts it on. Anything that uses an item needs a click: buff mode's key never uses a stone, oil or poison, while a shaman's imbue is a spell and goes on with the key like any buff. While you're resting in a city, an inn or a town, weapon buffs wait until you leave.
@@ -63,8 +62,15 @@ One tab holds all of it: thanking players who buff you, offering your buff back,
 
 **Turns itself on and off:**
 
-- **On** when you join a group, when someone in your group is missing your buffs, when one of your own buffs is missing or low (solo too), after a death between pulls (any death out of combat, with resurrecting on), when someone buffs you, or at a campfire.
+- **On** when you join a group, when someone in your group is missing your buffs, when one of your own buffs is missing or low (solo too), after a death between pulls, when someone buffs you, or at a campfire.
 - **Off** again at the first pull, once everyone's buffed, or after a timeout.
+
+## Resurrect button
+
+- **Its own button (off by default):** priests, paladins, shamans and druids get a resurrect button just above the buff button whenever someone in your party or raid is dead and in range, and you have the mana. A click casts your Resurrection, Redemption, Ancestral Spirit or Revive on them, released ones too; never a battle resurrection.
+- **Click only:** it has its own key in Key Bindings, unbound until you set one. Buff mode's key never resurrects, and it works with buff mode off.
+- **The right person first:** those who can resurrect others, then the tank, then everyone else, the nearest first where the game says.
+- **Stays out of the way:** never in combat, in a battleground or while you ride. Right-click dismisses it for a few seconds.
 
 ## Friendly, not spammy
 
