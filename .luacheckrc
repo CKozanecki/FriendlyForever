@@ -49,6 +49,9 @@ read_globals = {
     "UnitGroupRolesAssigned", "GetPartyAssignment", "GetBattlefieldWinner",
     -- Passers-by (#39): whether you can help a stranger, and whether they're fighting.
     "UnitCanAssist", "UnitAffectingCombat",
+    -- Resurrect with buff button (#599).
+    "UnitPower", "UnitCastingInfo", "UnitIsFeignDeath", "UnitHasIncomingResurrection", "UnitIsGhost",
+    "UnitIsDead",
     -- Not CreateSettingsListSectionHeaderInitializer or any other part of the
     -- Settings panel's shared list: what we'd add there taints it (#555).
     -- Weapon buffs (#45): your weapons, their enchants, and the items for them.
@@ -94,5 +97,7 @@ files["uitests/**"] = {
         -- The simulator facts scenario (#160).
         "GetBuildInfo", "GetScreenWidth", "GetScreenHeight", "GetNumGroupMembers", "C_Map", "IsSpellKnown",
         "CreateFrame", "C_VoiceChat",
+        -- The resurrect state (#599) notes your mana to put it back.
+        "UnitPowerMax",
     },
 }

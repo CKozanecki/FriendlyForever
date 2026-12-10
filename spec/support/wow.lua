@@ -526,6 +526,25 @@ nameSpell("Travel Form", { 783 })
 nameSpell("Aquatic Form", { 1066 })
 nameSpell("Moonkin Form", { 24858 })
 nameSpell("Ghost Wolf", { 2645 })
+-- Resurrection spells (#599; see ASSUMPTIONS): [spell ID] = { cost } in
+-- mana, highest rank first, as Forever's spell data gives them
+-- (docs/forever-facts.md, "Resurrection"). Kept apart from the addon's
+-- own list (Resurrect.lua) so the specs check it rather than echo it.
+-- battle: a battle resurrection, which the addon never offers.
+M.RESURRECT = {}
+local function rezSpell(name, ids, costs, battle)
+    nameSpell(name, ids)
+    for i, id in ipairs(ids) do M.RESURRECT[id] = { cost = costs[i], battle = battle } end
+end
+rezSpell("Resurrection", { 20770, 10881, 10880, 2010, 2006 }, { 1000, 800, 600, 380, 125 })
+rezSpell("Redemption", { 20773, 20772, 10324, 10322, 7328 }, { 1000, 800, 600, 380, 125 })
+rezSpell("Ancestral Spirit", { 20777, 20776, 20610, 20609, 2008 }, { 1000, 800, 600, 380, 125 })
+rezSpell("Revive", { 1237951, 1237950, 1237949, 1237948, 437138 }, { 1000, 800, 600, 380, 125 })
+rezSpell("Rebirth", { 20748, 20747, 20742, 20739, 20484 }, { 1000, 800, 600, 380, 125 }, true)
+M.RESURRECT_CAST_SECONDS = 10
+M.NOT_DEAD_ERROR = "Target is not dead"
+M.NO_MANA_ERROR = "Not enough mana"
+M.IN_PROGRESS_ERROR = "Another action is in progress"
 -- The group versions (#41): each covers the target's party (in a raid, their
 -- subgroup) and uses one reagent, by item ID, as in Classic Era, and as
 -- Forever's own data has them (docs/forever-facts.md, #202). Kept apart from the addon's table (BuffData.lua).
@@ -1078,6 +1097,27 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         Where the game puts you among the raidN slots is
 --                         unconfirmed (#307); the last slot is a guess, and
 --                         addon code must not rely on it.
+--   Resurrection (#599; UNCONFIRMED in game, #600 says
+--                         how to check each): M.RESURRECT's spells, by
+--                         Forever's IDs (docs/forever-facts.md); a cast
+--                         needs a dead target (a ghost too, reached
+--                         through its slot with [@unit]: whether the game
+--                         measures to the ghost or the corpse is unknown, so
+--                         the unit's own range fields decide) and its cost
+--                         in state.mana, else fails with M.NOT_DEAD_ERROR or
+--                         M.NO_MANA_ERROR; then you cast for
+--                         M.RESURRECT_CAST_SECONDS (UnitCastingInfo answers),
+--                         it is on its way meanwhile and after
+--                         (UnitHasIncomingResurrection true, the pessimistic
+--                         reading: until they accept or decline,
+--                         M.acceptResurrect, M.declineResurrect), and the mana
+--                         is spent as it lands. While it is cast, any other
+--                         cast is refused with M.IN_PROGRESS_ERROR (Classic's
+--                         text). A hunter feigning death
+--                         (unit.feigning) reads as dead to UnitIsDeadOrGhost
+--                         (pessimistic), and UnitIsFeignDeath says so. The
+--                         costs are fixed numbers here; the game's are a
+--                         percent of base mana. [nocombat] holds out of a fight.
 --   Casts on members out of reach (#260): a cast on a unit that is hidden (out
 --                         of sight, or zoneOut) fails with "Target not in line
 --                         of sight", and one on a unit marked outOfRange with
@@ -1373,6 +1413,8 @@ end
 local CONDITIONS = {
     help = function(t) return t ~= nil and not t.hostile and not t.cantAssist end,
     nodead = function(t) return t ~= nil and not t.dead end,
+    -- Not in a fight (#599): about you, whatever the unit.
+    nocombat = function() return not M.state.inCombat end,
 }
 local function conditionsHold(list, unit)
     for cond in list:gmatch("[^,%s]+") do
@@ -1516,6 +1558,15 @@ local function cast(args)
         if target.hidden then failure = M.LINE_OF_SIGHT_ERROR
         elseif target.outOfRange or target.outOfSpellRange then failure = M.OUT_OF_RANGE_ERROR end
     end
+    -- A resurrection (#599; see ASSUMPTIONS): only on someone dead (a
+    -- ghost too), and only with its cost in mana. Then a cast time, during
+    -- which you're casting and it is on its way to them.
+    local rez = M.RESURRECT[id]
+    -- A cast under way (a resurrection's cast time) refuses any other
+    -- (#599; Classic's text, see ASSUMPTIONS).
+    if not failure and M.state.casting then failure = M.IN_PROGRESS_ERROR end
+    if rez and not failure and not target.dead then failure = M.NOT_DEAD_ERROR end
+    if rez and not failure and (M.state.mana or 0) < rez.cost then failure = M.NO_MANA_ERROR end
     -- A group version (#41) uses a reagent and covers the target's party.
     local reagent = M.GROUP_CASTS[id]
     if reagent and (M.state.items[reagent] or 0) < 1 then failure = failure or "Missing reagent" end
@@ -1534,7 +1585,11 @@ local function cast(args)
     M.fire("UNIT_SPELLCAST_SENT", "player", sentTo, guid, id)
     local record = { spell = name, id = id, target = target.id, failed = failure,
         targetDead = target.dead or nil, targetHostile = target.hostile or nil, bang = bang or nil,
-        toggledOff = toggledOff or nil, inCombat = M.state.inCombat or nil }
+        toggledOff = toggledOff or nil, inCombat = M.state.inCombat or nil,
+        resurrect = rez and true or nil, battle = rez and rez.battle or nil, targetGhost = target.ghost or nil,
+        targetFeigning = target.feigning or nil, targetIncoming = target.incomingRez or nil,
+        mana = rez and M.state.mana or nil, cost = rez and rez.cost or nil,
+        targetOutOfRange = (target.outOfRange or target.outOfSpellRange or target.hidden) or nil }
     if covered then
         -- Who it reaches, and what each wore before: for the specs' invariants.
         record.covered, record.before = {}, {}
@@ -1633,6 +1688,22 @@ local function cast(args)
         end
     end
     local latency = M.state.castLatency or 0
+    if rez and not failure then
+        -- Cast for RESURRECT_CAST_SECONDS: on its way to them meanwhile.
+        -- Then the mana is spent, and the request waits for them to accept
+        -- (M.acceptResurrect) or decline (M.declineResurrect).
+        local token = M.tokenFor(target)
+        M.state.casting = { name = name, id = id, guid = guid }
+        target.incomingRez = true
+        if token then M.fire("INCOMING_RESURRECT_CHANGED", token) end
+        M.gameAfter(M.RESURRECT_CAST_SECONDS + latency, function()
+            if not (M.state.casting and M.state.casting.guid == guid) then return end
+            M.state.casting = nil
+            M.state.mana = (M.state.mana or 0) - rez.cost
+            answer()
+        end)
+        return
+    end
     if latency > 0 then
         M.gameAfter(latency, answer)
     else
@@ -2974,8 +3045,66 @@ function M.reset()
     _G.IsUsableSpell = usable
     _G.UnitIsDeadOrGhost = restricted(function(unit)
         local u = M.state.units[unit]
-        return u ~= nil and u.dead == true
+        -- A hunter feigning death reads as dead (#599: the pessimistic side).
+        return u ~= nil and (u.dead == true or u.feigning == true)
     end)
+    -- Dead or released (#599; see ASSUMPTIONS): unit.dead, and unit.ghost
+    -- once released; unit.feigning (Feign Death), unit.incomingRez (a
+    -- resurrection on its way or waiting). unit.secrets.<field> makes that
+    -- answer a secret; state.noIncomingRezApi removes
+    -- UnitHasIncomingResurrection, state.feignError makes UnitIsFeignDeath fail.
+    local function unitFlag(field, fn)
+        return restricted(function(unit)
+            local u = M.state.units[unit]
+            local value = u ~= nil and fn(u) or false
+            if u and u.secrets and u.secrets[field] then return M.secret(value) end
+            return value
+        end)
+    end
+    _G.UnitIsDead = unitFlag("dead", function(u) return u.dead == true and u.ghost ~= true end)
+    _G.UnitIsGhost = unitFlag("ghost", function(u) return u.dead == true and u.ghost == true end)
+    local feign = unitFlag("feigning", function(u) return u.feigning == true end)
+    _G.UnitIsFeignDeath = function(unit)
+        if M.state.feignError then error("UnitIsFeignDeath failed") end
+        return feign(unit)
+    end
+    local incoming = unitFlag("incomingRez", function(u) return u.incomingRez == true end)
+    _G.UnitHasIncomingResurrection = function(unit)
+        if M.state.noIncomingRezApi then error("attempt to call a nil value") end
+        return incoming(unit)
+    end
+    -- Your mana (#599): state.mana, a secret with state.selfSecrets.mana.
+    -- Anyone else's, or another power, is 0.
+    _G.UnitPower = function(unit, powerType)
+        if unit ~= "player" or (powerType ~= nil and powerType ~= 0) then return 0 end
+        return selfRead("mana", M.state.mana or 0)
+    end
+    -- What you're casting (#599): state.casting = { name, id, guid } while a
+    -- cast with a cast time is under way, else nil. state.selfSecrets.casting
+    -- makes its name a secret, state.castingInfoError makes the call fail.
+    _G.UnitCastingInfo = function(unit)
+        if M.state.castingInfoError then error("UnitCastingInfo failed") end
+        local c = unit == "player" and M.state.casting
+        if not c then return nil end
+        return selfRead("casting", c.name), c.name, "icon:" .. c.id, 0, M.RESURRECT_CAST_SECONDS * 1000, false,
+            c.guid, false, c.id
+    end
+    -- A spell's cost (#599), by ID or (a spell you know) by name: a mana
+    -- cost for a resurrection spell (M.RESURRECT), nothing for the rest.
+    -- state.costError makes it fail, state.selfSecrets.cost makes the
+    -- cost a secret, state.costs[id] overrides it ({} for no cost at all,
+    -- or a list of entries as the game gives them).
+    _G.C_Spell.GetSpellPowerCost = function(spell)
+        if M.state.costError then error("GetSpellPowerCost failed") end
+        local id = spell
+        if type(spell) == "string" then id = knownRank(spell) end
+        if not id or not M.SPELL_NAMES[id] then return nil end
+        if M.state.costs and M.state.costs[id] then return M.state.costs[id] end
+        local rez = M.RESURRECT[id]
+        if not rez then return {} end
+        return { { type = 0, name = "MANA", cost = selfRead("cost", rez.cost), minCost = rez.cost, costPercent = 0,
+            costPerSec = 0, hasRequiredAura = false, requiredAuraID = 0 } }
+    end
     -- Group members: unit fields outOfRange (true: out of range), rangeUnknown
     -- (the game can't tell), offline and hidden (not in sight / not visible).
     -- unit.secrets.range makes UnitInRange's answers secrets (#256).
@@ -3964,6 +4093,34 @@ function M.resurrect(atSpiritHealer)
     M.state.units.player.dead = false
     M.fire(atSpiritHealer and "PLAYER_UNGHOST" or "PLAYER_ALIVE")
     M.gainBuff({ spellId = M.PREPARATION_ID, name = "Preparation" })
+end
+
+-- A group member dies (#599): UNIT_HEALTH fires for their slot.
+-- opts.ghost: already released.
+function M.killUnit(token, opts)
+    local u = M.state.units[token]
+    u.dead, u.ghost = true, (opts and opts.ghost) or nil
+    M.fire("UNIT_HEALTH", token)
+end
+
+-- They release their spirit (#599): a ghost now, still dead.
+function M.releaseSpirit(token)
+    M.state.units[token].ghost = true
+    M.fire("UNIT_HEALTH", token)
+end
+
+-- They accept a resurrection (#599): alive, nothing on its way.
+function M.acceptResurrect(token)
+    local u = M.state.units[token]
+    u.dead, u.ghost, u.incomingRez = false, nil, nil
+    M.fire("INCOMING_RESURRECT_CHANGED", token)
+    M.fire("UNIT_HEALTH", token)
+end
+
+-- They decline it, or it times out (#599): still dead, nothing on its way.
+function M.declineResurrect(token)
+    M.state.units[token].incomingRez = nil
+    M.fire("INCOMING_RESURRECT_CHANGED", token)
 end
 
 function M.endBattleground(winner)

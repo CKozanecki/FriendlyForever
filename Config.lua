@@ -258,6 +258,12 @@ Config.DEFAULTS = {
         -- for your buffs too, which takes you out of the form. Off by default (the owner): then only a click
         -- casts them in a form.
         fastCastInForm = false,
+        -- Resurrect with buff button (Resurrect.lua, #599): in buff mode,
+        -- out of combat, offer your resurrection spell to a dead party or
+        -- raid member in range, before any buff. Off by default (the owner,
+        -- 2026-12-09). Shared by every character: a class with no
+        -- resurrection spell is offered nothing.
+        resurrect = false,
         -- Weapon buffs (WeaponBuffs.lua, #45): in buff mode, after your
         -- self-buffs, offer a stone, oil, poison or imbue for a hand with
         -- none. Off by default (the owner). One kind per hand,
@@ -406,6 +412,7 @@ Config.FIELD_VALIDATORS = {
     selfBuffs = Bool,
     soloOwnBuffs = Bool,
     fastCastInForm = Bool,
+    resurrect = Bool,
     weaponBuffs = Bool,
     weaponMain = WeaponKind,
     weaponOff = WeaponKind,
@@ -720,7 +727,7 @@ end
 -- version as its `since` and raise the version to match: players who finished
 -- an older one then see only the new steps (#169). A spec checks that
 -- they agree (spec/walkthrough_spec.lua).
-Config.WALKTHROUGH_VERSION = 7
+Config.WALKTHROUGH_VERSION = 8
 
 -- A checked copy of the saved walkthrough state. None at all (settings from
 -- before it): seen 0, so every step shows once, and not a first run, so the

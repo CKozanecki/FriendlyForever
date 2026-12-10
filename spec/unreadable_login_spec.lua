@@ -1,4 +1,4 @@
--- Spec: #574
+-- Spec: #574, #599
 -- Weapon and food buff settings are lost after logging out (1.7.1, #574).
 -- The cause: Forever's GetRealmName() answers "" (the owner's in-game check,
 -- 1 Dec 2026), and the character's key needed it, so its own settings were
@@ -708,7 +708,12 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
                 state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true, level = 60 }
                 state.realm = ""
             end })
-            return ns.Walkthrough.Frame()
+            -- #599's step (version 8) comes first: update-only steps come last.
+            local tour = ns.Walkthrough.Frame()
+            if tour:IsShown() and tour.title:GetText() == "What's new: Resurrect with the buff button" then
+                wow.run(tour.next, "OnClick")
+            end
+            return tour
         end
         local function settings()
             local copy = ns.Util.DeepCopy(ns.db)
@@ -719,7 +724,8 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
         it("shows once after the update, saying this character kept the last session's settings", function()
             local tour = updated(true)
             assert.is_true(tour:IsShown())
-            assert.are.equal(1, ns.Walkthrough.Count(), "this step alone")
+            assert.are.equal(2, ns.Walkthrough.Count(), "this step, after #599's")
+            assert.are.equal(2, ns.Walkthrough.Step(), "the last")
             assert.are.equal("What's new: " .. TITLE, tour.title:GetText())
             local text = tour.stepText:GetText()
             assert.is_truthy(text:find("now save properly", 1, true))
@@ -737,7 +743,7 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             wow.run(tour.skip, "OnClick")
             assert.is_false(tour:IsShown())
             assert.are.same(before, settings(), "the button and Skip change no setting")
-            assert.are.equal(7, ns.db.walkthrough.seen)
+            assert.are.equal(ns.Config.WALKTHROUGH_VERSION, ns.db.walkthrough.seen)
             local again = wow.boot({ db = logout(), walkthrough = true, before = function(state)
                 state.units.player = { name = "Ann", surname = "Vale", id = "Ann-Vale", isPlayer = true, level = 60 }
             end })

@@ -1052,6 +1052,26 @@ test("the button says passers-by need friendly nameplates, inside it", function(
     end)
 end)
 
+-- A resurrection offered (#599): who on the first line, the spell and the
+-- whole name below, each inside the button at every size.
+test("the button offers a resurrection, its words inside it", function()
+    InState("resurrect", FriendlyForeverUIStates.Resurrect, function(button, States)
+        Expect(button:IsShown(), "the button isn't up in buff mode")
+        local want = "/cast [@party1,help,nocombat] " .. States.REZ.name
+        Expect(States.Macro() == want, ("the button holds %q, not %q"):format(tostring(States.Macro()), want))
+        local first = States.DEAD:match("^(%S+)")
+        Expect(button.title:GetText() == "Resurrect " .. first,
+            ("the title reads %q"):format(tostring(button.title:GetText())))
+        local line = States.REZ.name .. " on " .. States.DEAD
+        Expect(button.subtitle:GetText() == line, ("the line reads %q"):format(tostring(button.subtitle:GetText())))
+        TextInside(button, button.title, "resurrect title", 1)
+        local inside = TextInside(button, button.subtitle, "resurrect line")
+        Expect(not inside:find("cut short", 1, true), inside .. ": the line is cut short")
+        OnScreen(button, "buff-back button (resurrect)")
+        report("LAYOUT resurrect: " .. button.title:GetText() .. " / " .. line)
+    end)
+end)
+
 -- A group cast is one row in the list (#227): who it reaches, how many are
 -- missing, and the spell; the members it covers have no rows of their own.
 test("the list shows a group cast as one row, and its text stays inside", function()

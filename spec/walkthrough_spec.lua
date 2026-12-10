@@ -1,4 +1,4 @@
--- Spec: #47, #169, #330, #40, #408, #45, #491, #508, #537, #496, #544, #574
+-- Spec: #47, #169, #330, #40, #408, #45, #491, #508, #537, #496, #544, #574, #599
 -- The Start here page and the walkthrough: the page's controls change the
 -- same settings as their full pages, the walkthrough reaches buff mode's key
 -- and triggers, skipping or finishing it is remembered, it can be replayed,
@@ -304,13 +304,13 @@ describe("The walkthrough", function()
             end
             local weapon = select(3, ns.Options.Pages()).category:GetID()
             assert.are.same({ "buffs", "buffs", "buffs", "favours", "guildJoin", "favours", "buffs", "favours",
-                weapon, weapon, "Start here" }, seen)
+                weapon, weapon, "buffs", "Start here" }, seen, "#599's step opens the Buffs tab")
             assert.are.equal("buff", lines.thanks, "the Thanks step opens the thank-you lines")
             assert.are.equal("Finish", tour.next:GetText())
             assert.is_false(tour.skip:IsShown())
             wow.run(tour.back, "OnClick")
             assert.are.equal(#ns.Walkthrough.STEPS - 1, ns.Walkthrough.Step())
-            assert.are.equal("Weapon and food buffs are here to stay", tour.title:GetText(), "back on the weapon and food step")
+            assert.are.equal("Resurrect with the buff button", tour.title:GetText(), "back on #599's step")
         end)
 
         it("scrolls the panel to the step's rows, within its range, now and once laid out", function()
@@ -1121,7 +1121,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             boot(legacy())
             assert.is_true(tour:IsShown())
             assert.is_true(ns.Walkthrough.WhatsNew())
-            assert.are.equal(5, ns.Walkthrough.Count())
+            assert.are.equal(6, ns.Walkthrough.Count(), "with #599's step")
             assert.are.equal(1, ns.Walkthrough.Step())
             assert.are.equal("What's new: " .. STEP, tour.title:GetText())
             assert.is_true(choiceShown())
@@ -1143,7 +1143,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             local db = legacy()
             db.walkthrough.seen = 1
             boot(db)
-            assert.are.equal(6, ns.Walkthrough.Count())
+            assert.are.equal(7, ns.Walkthrough.Count(), "with #599's step")
             assert.is_false(choiceShown(), "not on the requests step")
             wow.run(tour.next, "OnClick")
             assert.are.equal("What's new: " .. STEP, tour.title:GetText())
@@ -1234,6 +1234,8 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             wow.run(tour.next, "OnClick")
             assert.are.equal("What's new: Weapon and food buffs are here to stay", tour.title:GetText(), "then #548's")
             wow.run(tour.next, "OnClick")
+            assert.are.equal("What's new: Resurrect with the buff button", tour.title:GetText(), "then #599's")
+            wow.run(tour.next, "OnClick")
             assert.are.equal("What's new: Weapon and food buffs save again", tour.title:GetText(), "then #574's")
             wow.run(tour.next, "OnClick")
             assert.is_false(tour:IsShown())
@@ -1258,6 +1260,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             assert.are.equal("What's new: " .. CHARACTERS_STEP, tour.title:GetText(), "then #508's step")
             wow.run(tour.next, "OnClick")
             wow.run(tour.next, "OnClick") -- #548's step
+            wow.run(tour.next, "OnClick") -- #599's step
             wow.run(tour.next, "OnClick") -- #574's step
             assert.is_false(tour:IsShown())
             assert.are.equal("new", ns.db.buffBack.whoChoice)
@@ -1316,6 +1319,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
                     assert.are.equal("What's new: " .. CHARACTERS_STEP, tour.title:GetText())
                     wow.run(tour.next, "OnClick")
                     wow.run(tour.next, "OnClick") -- #548's step
+                    wow.run(tour.next, "OnClick") -- #599's step
                     wow.run(tour.next, "OnClick") -- #574's step
                 end
                 assert.is_false(tour:IsShown(), how)
