@@ -854,21 +854,28 @@ end
 -- per death; a member is forgotten once the game plainly shows them alive.
 -- Not while you ride: nothing is counted then, so the first look after you
 -- dismount or land answers it. TurnOn refuses in a battleground's battle.
--- After a login the first look only notes who it can reach. Only the looks
--- call it, and they start once the login has finished.
+-- After a login the first look only notes who it can reach, riding or not,
+-- and only a whole look notes (Resurrect.Next's third answer): one that
+-- couldn't read the group or you leaves it to the next (#370's lesson).
+-- Only the looks call it, and they start once the login has finished.
 function CheckRaise()
-    if Cfg().autoOnDeath ~= true or ns.Util.Riding() then return end
+    if Cfg().autoOnDeath ~= true or (raised and ns.Util.Riding()) then return end
     for name, unit in pairs(raised and GroupUnitNames() or {}) do
         if ns.Util.ReadGameValues(UnitIsDeadOrGhost, unit) == false then raised[name] = nil end
     end
     local reachable = {}
-    ns.Resurrect.Next(reachable)
+    local _, _, whole = ns.Resurrect.Next(reachable)
+    if not raised then
+        if not whole then return end
+        raised = {}
+        for _, offer in ipairs(reachable) do raised[offer.name] = true end
+        return
+    end
     local first
     for _, offer in ipairs(reachable) do
-        if raised and not raised[offer.name] then first = first or offer end
+        if not raised[offer.name] then first = first or offer end
+        raised[offer.name] = true
     end
-    raised = raised or {}
-    for _, offer in ipairs(reachable) do raised[offer.name] = true end
     if first then TurnOn("your resurrection can reach " .. ns.Util.DisplayName(first.name)) end
 end
 

@@ -210,12 +210,15 @@ end
 -- { name, unit, spell, icon, castIds, ghost, resurrect = true } appended
 -- to out (when given). Returns the first, or nil and why not (nil when the
 -- setting is off, or you have no resurrection spell: then nothing is said).
+-- Third, true when out was given and the look was whole: solo, nobody
+-- dead, or every dead member looked at, the group and you read (#602:
+-- buff mode's first look after a login notes only from a whole one).
 function Resurrect.Next(out)
     if not Resurrect.On() then return nil end
     local spell = Resurrect.Spell()
     if not spell then return nil end
     local prefix, count = Slots()
-    if prefix == nil and count == 0 then return nil end
+    if prefix == nil and count == 0 then return nil, nil, true end
     if prefix == nil then return nil, "can't tell who is in your group" end
     -- Anyone dead at all, before reading anything about you. A member the
     -- game plainly says is alive is forgotten by the notes about a death of
@@ -235,7 +238,7 @@ function Resurrect.Next(out)
             end
         end
     end
-    if #units == 0 then return nil end
+    if #units == 0 then return nil, nil, true end
     local why = YouCant(spell)
     if why then return nil, "Resurrect: " .. why end
     local flaggedOk = ns.GroupBuffs.FlaggedMayBeBuffed()
@@ -253,8 +256,8 @@ function Resurrect.Next(out)
             out[#out + 1] = offer
         end
     end
-    if first then return first end
-    return nil, "Resurrect " .. firstWhy
+    if first then return first, nil, true end
+    return nil, "Resurrect " .. firstWhy, true
 end
 
 -- Whether a dead member is waiting for your resurrection now (buff mode's

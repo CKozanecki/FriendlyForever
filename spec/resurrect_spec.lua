@@ -789,6 +789,80 @@ describe("Resurrect with buff button (#599)", function()
             assert.is_false(ns.BuffMode.IsOn())
         end)
 
+        it("(white) a /reload while mounted: a death during the ride turns it on once you dismount", function()
+            auto()
+            wow.mount()
+            wow.reloadInPlace(false, { keepTimers = true })
+            look()
+            wow.killUnit("party1") -- in range, but riding: the death trigger skips it
+            look()
+            assert.is_false(ns.BuffMode.IsOn(), "mounted")
+            wow.dismount()
+            look()
+            assert.is_true(ns.BuffMode.IsAuto(), "off the mount")
+        end)
+
+        it("(black) after a /reload, a first look that can't read the group notes nothing: the next one notes", function()
+            auto()
+            ns.db.buffBack.autoOnDeath = false
+            wow.killUnit("party1")
+            ns.db.buffBack.autoOnDeath = true
+            wow.reloadInPlace(false, { keepTimers = true })
+            wow.state.inRaidUnreadable = true
+            look()
+            wow.state.inRaidUnreadable = nil
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn(), "dead and reachable since before the reload")
+        end)
+
+        it("(black) after a /reload, a first look while you're casting notes nothing: the next one notes", function()
+            auto()
+            ns.db.buffBack.autoOnDeath = false
+            wow.killUnit("party1")
+            ns.db.buffBack.autoOnDeath = true
+            wow.reloadInPlace(false, { keepTimers = true })
+            local real = _G.UnitCastingInfo
+            _G.UnitCastingInfo = function() return "Summon Felsteed" end
+            look()
+            _G.UnitCastingInfo = real
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn(), "dead and reachable since before the reload")
+        end)
+
+        it("(white) after a /reload, a member dead out of range then is new once reachable; so is another death "
+            .. "while the first stays reachable", function()
+            auto()
+            group("party", { "Ann-Vale", "Bob-Reed" })
+            wow.state.units.party1.outOfSpellRange = true
+            ns.db.buffBack.autoOnDeath = false
+            wow.killUnit("party1")
+            wow.killUnit("party2")
+            ns.db.buffBack.autoOnDeath = true
+            wow.reloadInPlace(false, { keepTimers = true })
+            look()
+            assert.is_false(ns.BuffMode.IsOn(), "the first look only notes Bob")
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto(), "Ann reachable now")
+        end)
+
+        it("(white) after a /reload with one member reachable, another death reachable later counts", function()
+            auto()
+            group("party", { "Ann-Vale", "Bob-Reed" })
+            ns.db.buffBack.autoOnDeath = false
+            wow.killUnit("party1")
+            ns.db.buffBack.autoOnDeath = true
+            wow.reloadInPlace(false, { keepTimers = true })
+            look()
+            wow.state.units.party2.outOfSpellRange = true
+            wow.state.units.party2.dead = true -- no UNIT_HEALTH: the death trigger doesn't see it
+            look()
+            assert.is_false(ns.BuffMode.IsOn())
+            wow.state.units.party2.outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto(), "Bob reachable now")
+        end)
+
         it("(black) after a login or /reload, the first look only notes who it can reach", function()
             auto()
             ns.db.buffBack.autoOnDeath = false
