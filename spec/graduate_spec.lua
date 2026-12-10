@@ -1,4 +1,4 @@
--- Spec: #548, #599
+-- Spec: #548, #599, #606
 -- Weapon and food buffs graduate from experimental: no player-facing text
 -- calls them experimental (raid assignments still do), they stay off, and
 -- one What's new step, seen once, has a button to their page.
@@ -77,7 +77,7 @@ describe("Weapon and food buffs after they graduate (#548)", function()
             assert.are.equal(270, tour.height)
             wow.run(tour.next, "OnClick")
             -- #599's step, next, has a button of its own, with its own words.
-            assert.are.equal("Turn on Resurrect with buff button", tour.action:GetText())
+            assert.are.equal("Turn on the resurrect button", tour.action:GetText())
             wow.run(tour.next, "OnClick")
             assert.is_false(tour.action:IsShown())
             assert.are.equal(240, tour.height, "back to its height on a step without a button")

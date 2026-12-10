@@ -258,11 +258,12 @@ Config.DEFAULTS = {
         -- for your buffs too, which takes you out of the form. Off by default (the owner): then only a click
         -- casts them in a form.
         fastCastInForm = false,
-        -- Resurrect with buff button (Resurrect.lua, #599): in buff mode,
-        -- out of combat, offer your resurrection spell to a dead party or
-        -- raid member in range, before any buff. Off by default (the owner,
-        -- 2026-12-09). Shared by every character: a class with no
-        -- resurrection spell is offered nothing.
+        -- The resurrect button (ResurrectButton.lua, #606; first #599's
+        -- "Resurrect with buff button"): out of combat, a button of its own
+        -- above the buff button resurrects a dead party or raid member in
+        -- range on your click, buff mode or not. Off by default (the owner,
+        -- 2026-12-09 and 2026-12-10). Shared by every character: a class
+        -- with no resurrection spell is never shown it.
         resurrect = false,
         -- Weapon buffs (WeaponBuffs.lua, #45): in buff mode, after your
         -- self-buffs, offer a stone, oil, poison or imbue for a hand with

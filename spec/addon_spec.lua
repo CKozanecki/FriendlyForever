@@ -1,4 +1,4 @@
--- Spec: #52, #65, #101, #491
+-- Spec: #52, #65, #101, #491, #606
 -- End-to-end: the addon as the game loads it, plus its UI and commands.
 local wow = require("spec.support.wow")
 
@@ -88,6 +88,9 @@ describe("Addon", function()
                 FriendlyForeverBuffButton = true, ["BINDING_NAME_CLICK FriendlyForeverBuffButton:LeftButton"] = true,
                 BINDING_NAME_FRIENDLYFOREVER_BUFFMODE = true, FriendlyForever_ToggleBuffMode = true,
                 BINDING_HEADER_FRIENDLYFOREVER = true,
+                -- The resurrect button and its key's text (#606).
+                FriendlyForeverResurrectButton = true,
+                ["BINDING_NAME_CLICK FriendlyForeverResurrectButton:LeftButton"] = true,
             }
             for k in pairs(_G) do
                 if not before[k] then assert.is_true(allowed[k], "unexpected global: " .. tostring(k)) end

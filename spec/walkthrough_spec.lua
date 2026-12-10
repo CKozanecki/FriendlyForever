@@ -1,4 +1,4 @@
--- Spec: #47, #169, #330, #40, #408, #45, #491, #508, #537, #496, #544, #574, #599
+-- Spec: #47, #169, #330, #40, #408, #45, #491, #508, #537, #496, #544, #574, #599, #606
 -- The Start here page and the walkthrough: the page's controls change the
 -- same settings as their full pages, the walkthrough reaches buff mode's key
 -- and triggers, skipping or finishing it is remembered, it can be replayed,
@@ -310,7 +310,7 @@ describe("The walkthrough", function()
             assert.is_false(tour.skip:IsShown())
             wow.run(tour.back, "OnClick")
             assert.are.equal(#ns.Walkthrough.STEPS - 1, ns.Walkthrough.Step())
-            assert.are.equal("Resurrect with the buff button", tour.title:GetText(), "back on #599's step")
+            assert.are.equal("The resurrect button", tour.title:GetText(), "back on #599's step")
         end)
 
         it("scrolls the panel to the step's rows, within its range, now and once laid out", function()
@@ -1234,7 +1234,7 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             wow.run(tour.next, "OnClick")
             assert.are.equal("What's new: Weapon and food buffs are here to stay", tour.title:GetText(), "then #548's")
             wow.run(tour.next, "OnClick")
-            assert.are.equal("What's new: Resurrect with the buff button", tour.title:GetText(), "then #599's")
+            assert.are.equal("What's new: The resurrect button", tour.title:GetText(), "then #599's")
             wow.run(tour.next, "OnClick")
             assert.are.equal("What's new: Weapon and food buffs save again", tour.title:GetText(), "then #574's")
             wow.run(tour.next, "OnClick")

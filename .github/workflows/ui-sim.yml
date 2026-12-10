@@ -206,8 +206,8 @@ jobs:
                 case "$file" in
                   .pkgmeta | *.toc | *.xml) hit=yes ;;
                   Battleground.lua | BuffButton.lua | BuffData.lua | BuffList.lua | BuffMode.lua | BuffModeAuto.lua | BuffRules.lua | BuffsTab.lua | ChatQueue.lua | Core.lua \
-                    | Colours.lua | GuildPanel.lua | Minimap.lua | Nameplates.lua | Options.lua | OptionsIndex.lua | RaidLead.lua | Walkthrough.lua | Water.lua \
-                    | Window.lua) hit=yes ;;
+                    | Colours.lua | GuildPanel.lua | Minimap.lua | Nameplates.lua | Options.lua | OptionsIndex.lua | RaidLead.lua | ResurrectButton.lua | Walkthrough.lua \
+                    | Water.lua | Window.lua) hit=yes ;;
                 esac ;;
             esac
             [ "$hit" = yes ] || continue
@@ -1185,7 +1185,7 @@ jobs:
             shoot button-formkey --exec-lua @/shot-lua/formkey.lua
             # Passers-by stopped for want of friendly nameplates (#521).
             shoot button-passersby --exec-lua @/shot-lua/passersby.lua
-            # A dead party member to resurrect (#599): "Resurrect <first name>" over the spell and the whole name.
+            # A dead party member to resurrect (#599, #606): the resurrect button above the buff button, "Resurrect <first name>" over the spell and the whole name.
             shoot button-resurrect --exec-lua @/shot-lua/resurrect.lua
             # The raid leader's assignments window (#497): read only, as /friendly raid opens it out of a raid,
             # filled at the longest names, as the leader's copy shows it, and as a member sees those lines, the

@@ -168,8 +168,6 @@ end
 -- refuses on a low-level player. A group version (GroupCasts.lua) and your
 -- self-buffs (SelfBuffs.lua) go on by name: no player's level limits them.
 function BuffButton.MacroFor(offer, hadTarget)
-    -- A resurrection (#599) is aimed at the member's slot (Resurrect.Macro).
-    if offer.resurrect then return ns.Resurrect.Macro(offer.unit, offer.spell) end
     if offer.weapon then return ns.WeaponBuffs.Macro(offer) end
     if offer.food then return ns.FoodBuffs.Macro(offer) end
     if offer.formReturn then return BuffButton.BuildFormMacro(offer.spell) end
@@ -645,16 +643,10 @@ local function NextOffer()
         offerList = {}
         return nil, "you're eating: Well Fed after 10 seconds"
     end
-    -- While your resurrection is cast (#599), nothing: the game refuses any
-    -- other cast then ("Another action is in progress").
-    local raising = ns.Resurrect.CastingNow()
-    if raising then
-        offerList = {}
-        return nil, "casting " .. raising
-    end
-    -- Collected apart, then put in order: resurrections (#599), favours,
-    -- your own and your group's (own), passers-by.
-    local raises, favours, own, passers = {}, {}, {}, {}
+    -- Collected apart, then put in order: favours, your own and your
+    -- group's (own), passers-by. A resurrection is never offered here: the
+    -- resurrect button has it (ResurrectButton.lua, #606).
+    local favours, own, passers = {}, {}, {}
     local reason, groupReason, everyoneLeft
     -- Nothing owed: skip the spellbook and aura reads entirely.
     if ns.Offers.Count() > 0 then
@@ -664,12 +656,8 @@ local function NextOffer()
         reason = "nobody is owed a buff"
     end
     if ns.BuffMode.LentKey() then
-        local _, selfReason, raiseReason
-        -- A dead member to resurrect (#599, the owner): before any buff.
-        -- Nothing while the setting is off.
-        _, raiseReason = ns.Resurrect.Next(raises)
+        local _, selfReason
         _, groupReason = ns.GroupBuffs.Next(own)
-        if raiseReason then groupReason = raiseReason .. (groupReason and ("; " .. groupReason) or "") end
         -- In a raid split (#70), say what's yours ("Your share: Divine Spirit").
         local share = groupReason and ns.RaidSplit.ShareText(false)
         if share then groupReason = groupReason .. ". " .. share end
@@ -702,7 +690,7 @@ local function NextOffer()
     -- else is offered.
     local returning = formReturn ~= nil
     local list, first, usual = {}, {}, {}
-    for _, part in ipairs({ raises, favours, own, passers }) do
+    for _, part in ipairs({ favours, own, passers }) do
         for _, offer in ipairs(part) do usual[#usual + 1] = offer end
     end
     if returning then
@@ -889,16 +877,10 @@ local function ArmButton()
         passerBy = offer.passerBy, cast = offer.cast, hint = offer.hint, self = offer.self, selfBuff = offer.selfBuff,
         macroText = macroText, weapon = offer.weapon, slot = offer.slot, hand = offer.hand, castIds = offer.castIds,
         weaponItem = offer.weaponItem, weaponKind = offer.weaponKind, food = offer.food, foodItem = offer.foodItem,
-        formReturn = offer.formReturn, formSpell = offer.formSpell, resurrect = offer.resurrect, unit = offer.unit }
+        formReturn = offer.formReturn, formSpell = offer.formSpell }
     notArmedReason = nil
     button.icon:SetTexture(offer.icon or (offer.buff and ns.BuffData.Icon(offer.buff)) or BuffButton.PLACEHOLDER_ICON)
-    if offer.resurrect then
-        -- A resurrection (#599): who and what. The first name on the first
-        -- line, as "Already done by Ann" (#264: the whole name is cut short
-        -- there), the whole name below; a ghost has released.
-        SetLabels("Resurrect " .. Util.FirstName(offer.name),
-            offer.spell .. " on " .. Util.DisplayName(offer.name) .. (offer.ghost and " (released)" or ""))
-    elseif offer.formReturn then
+    if offer.formReturn then
         -- The shift back into your form (#495).
         SetLabels("You", "shift back into " .. offer.spell)
     elseif offer.weapon then
@@ -946,7 +928,6 @@ function BuffButton.Refresh()
     ns.BuffMode.Apply()
     ns.GroupBuffs.Prune()
     ns.PassersBy.Prune()
-    ns.Resurrect.Prune()
     -- Your buffs or settings may have changed what you give in a raid.
     ns.RaidSplit.Check()
     ArmButton()
@@ -956,6 +937,9 @@ function BuffButton.Refresh()
     -- Buff mode on with its key handed back while you ride (#597): the
     -- re-check lends it again once you dismount or land.
     if ns.Offers.Count() > 0 or shownResult or ns.BuffMode.LentKey() or ns.BuffMode.IsOn() then ScheduleRecheck() end
+    -- The resurrect button above it (#606): a setting changed, the button
+    -- unlocked or locked, a fight ended. It keeps its own re-check.
+    ns.ResurrectButton.Refresh()
 end
 
 -- A fight is starting: empty the button while the game still allows it, so
@@ -1027,7 +1011,7 @@ local function Unanswered(press)
         RefuseReturn(press, why)
         ShowResult("Couldn't shift back into " .. press.spell .. ": " .. why .. ".", true, press.name)
     elseif press.failed then
-        ShowResult("Couldn't " .. (press.resurrect and "resurrect " or "buff ") .. who
+        ShowResult("Couldn't buff " .. who
             .. " (the game gave no reason).", true, press.name)
     elseif press.sent then
         -- A shift back with no word: the button offers it again (#495),
@@ -1050,8 +1034,6 @@ local function Unanswered(press)
                 ns.SelfBuffs.NoteRefused(press.buff)
             elseif press.group then
                 ns.GroupBuffs.NoteRefused(press.name)
-            elseif press.resurrect then
-                ns.Resurrect.NoteRefused(press.name)
             end
             if press.weapon then
                 ShowResult("No answer: nothing was put on your " .. press.hand .. ".", true, press.name)
@@ -1087,7 +1069,6 @@ local function TakeArmedOffer(press)
     press.weaponItem, press.weaponKind = armedOffer.weaponItem, armedOffer.weaponKind
     press.food, press.foodItem = armedOffer.food, armedOffer.foodItem
     press.formReturn, press.formSpell = armedOffer.formReturn, armedOffer.formSpell
-    press.resurrect = armedOffer.resurrect
     -- A held key or a wheel notch presses many times: repeats fold (#453).
     ns.Diag.LogFolded("press", "buffBack", "pressed: %s", armedOffer.macroText)
     return press
@@ -1191,12 +1172,7 @@ local function OnPostClick(_, mouseButton, isDown)
     -- Kept: changing a Never list re-arms the button.
     local offer = armedOffer
     local name = offer.name
-    if offer.resurrect then
-        -- A resurrection (#599): skipped for a while; Shift adds them to no list.
-        ns.Resurrect.Skip(name)
-        ShowResult(string.format("Not resurrecting %s for %d minutes.", Util.DisplayName(name),
-            ns.Resurrect.SKIP_SECONDS / 60), nil, name)
-    elseif offer.formReturn then
+    if offer.formReturn then
         -- The shift back (#495): you stay as you are.
         ForgetForm("you right-clicked it")
         ShowResult("Staying out of " .. offer.spell .. ".", nil, name)
@@ -1280,10 +1256,9 @@ local function NewestPressFor(unit, spellId, wanted)
         if press.formReturn then
             -- The shift back (#495) is answered by its form's spell.
             if spellId == press.formSpell and wanted(press) then return press end
-        elseif press.weapon or press.food or press.resurrect then
+        elseif press.weapon or press.food then
             -- A weapon buff (#45) is answered by its item's spell or its imbue's
-            -- ranks, your food (#544) by its item's spell, a resurrection
-            -- (#599) by a rank of your resurrection spell.
+            -- ranks, your food (#544) by its item's spell.
             if press.castIds[spellId] and wanted(press) then return press end
         -- A group version answers only a press of a group version (#41).
         elseif buff and press.buff == buff and (press.cast ~= nil) == (groupBuff ~= nil) and wanted(press) then
@@ -1406,12 +1381,6 @@ function BuffButton.OnSpellcastSucceeded(unit, castGUID, spellId)
         -- Your food (#544): you're eating. Well Fed comes after 10 seconds of it.
         ns.FoodBuffs.NoteEating(press.foodItem)
         ShowResult("Eating " .. press.spell .. ": Well Fed after 10 seconds.", nil, press.name)
-    elseif press.resurrect then
-        -- A resurrection (#599): no favour, no line, no thanks. Not offered
-        -- again while they may accept it, wherever the game says it went
-        -- (it names only the intended player or nobody).
-        ns.Resurrect.NoteGiven(press.name)
-        ShowResult("Cast " .. press.spell .. " on " .. who .. ": they can accept it now.", nil, press.name)
     elseif press.selfBuff then
         -- A self-buff (#44) can only be cast on you: no favour, no line, no
         -- thanks, and nobody else to note.
@@ -1515,8 +1484,8 @@ local function ReportRefusal(press, text)
     -- waits too, when the refusal is about it on you (a stronger copy
     -- worn). A refusal about you holds nobody: the button stays on them
     -- and shows why.
-    local line = "Couldn't " .. (press.resurrect and "resurrect " or "buff ")
-        .. (press.self and "you" or Util.DisplayName(press.name)) .. ": " .. Util.StripChat(text)
+    local line = "Couldn't buff " .. (press.self and "you" or Util.DisplayName(press.name))
+        .. ": " .. Util.StripChat(text)
     if press.formReturn then
         -- The shift back (#495): the key waits from now on, with the game's
         -- reason; a click tries again. Nobody is held. Once the return is
@@ -1531,9 +1500,7 @@ local function ReportRefusal(press, text)
         -- Your food (#544) keeps its own count, as a weapon buff does.
         ns.FoodBuffs.NoteRefused(press.foodItem)
     elseif kind == "target" then
-        if press.resurrect then
-            ns.Resurrect.NoteRefused(press.name)
-        elseif press.selfBuff then
+        if press.selfBuff then
             ns.SelfBuffs.NoteRefused(press.buff)
         elseif press.group then
             ns.GroupBuffs.NoteRefused(press.name)
@@ -1664,11 +1631,7 @@ local function ShowTooltip(self)
         r, g, b = ns.Colours.RGB("bright")
         local reach = armedOffer.cast and string.format(" (reaches %s, %d missing)", armedOffer.cast.label,
             armedOffer.cast.count) or ""
-        if armedOffer.resurrect then
-            -- (#599) Aimed at their slot: your target stays as it is.
-            GameTooltip:AddLine("Casts " .. armedOffer.spell .. " on " .. Util.DisplayName(armedOffer.name)
-                .. "; your target stays as it is. They choose whether to accept it.", r, g, b, true)
-        elseif armedOffer.formReturn then
+        if armedOffer.formReturn then
             GameTooltip:AddLine("Shifts you back into " .. armedOffer.spell .. ".", r, g, b, true)
         elseif armedOffer.weapon then
             GameTooltip:AddLine("Puts " .. armedOffer.spell .. " on your " .. armedOffer.hand .. ".", r, g, b, true)
@@ -1690,8 +1653,6 @@ local function ShowTooltip(self)
         rightClick = string.format("skip your food for %d minutes.", ns.FoodBuffs.SKIP_SECONDS / 60)
     elseif armedOffer and armedOffer.formReturn then
         rightClick = "stay out of the form."
-    elseif armedOffer and armedOffer.resurrect then
-        rightClick = string.format("leave them for %d minutes.", ns.Resurrect.SKIP_SECONDS / 60)
     elseif armedOffer and armedOffer.self then
         rightClick = "skip yourself for a while."
     end
@@ -1733,9 +1694,6 @@ local function CreateEventFrame()
         -- In buff mode, who's in your group decides whom to buff.
         GROUP_ROSTER_UPDATE = RefreshSoon,
         NAME_PLATE_UNIT_REMOVED = RefreshSoon,
-        -- A resurrection starts or ends on its way to a member (#599): the
-        -- re-check every few seconds is relied on, this makes it sooner.
-        INCOMING_RESURRECT_CHANGED = RefreshSoon,
         -- Into or out of a capital city, where the button may stay hidden.
         ZONE_CHANGED = RefreshSoon,
         ZONE_CHANGED_INDOORS = RefreshSoon,
@@ -1808,6 +1766,9 @@ function BuffButton.Create()
         self:StopMovingOrSizing()
         -- Our saved position is the one to use, not the game's layout cache.
         self:SetUserPlaced(false)
+        -- The resurrect button hangs from this one: above it, or below it
+        -- where the screen's top leaves no room (#606).
+        ns.ResurrectButton.Refresh()
     end)
     button:SetScript("OnEnter", ShowTooltip)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1840,6 +1801,8 @@ function BuffButton.Create()
     button:Hide()
 
     CreateEventFrame()
+    -- The resurrect button hangs from this one's top (#606).
+    ns.ResurrectButton.Create(button)
     ns.Offers.OnChange(BuffButton.Refresh)
     BuffButton.Refresh()
 end

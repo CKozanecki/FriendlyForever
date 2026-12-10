@@ -1,4 +1,4 @@
--- Spec: #491, #508, #574, #599
+-- Spec: #491, #508, #574, #599, #606
 -- Favours: one tab for thanking people who buff you and buffing them back.
 -- It replaces the Buff Thanks and Buff Back tabs, holds every control they
 -- had (passers-by and buff requests too) but buff mode's, which is
@@ -500,7 +500,7 @@ describe("Favours (#491)", function()
             end
             assert.are.same({ "What's new: Favours: thanking and buffing back",
                 "What's new: Each character's own buffs", "What's new: Weapon and food buffs are here to stay",
-                "What's new: Resurrect with the buff button", "What's new: Weapon and food buffs save again" },
+                "What's new: The resurrect button", "What's new: Weapon and food buffs save again" },
                 whatsNewTitles())
             assert.are.same({ seen = ns.Config.WALKTHROUGH_VERSION, firstRun = false }, ns.db.walkthrough)
         end)

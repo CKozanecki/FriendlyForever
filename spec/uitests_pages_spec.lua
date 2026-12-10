@@ -1,4 +1,4 @@
--- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561, #577, #574, #581, #599
+-- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561, #577, #574, #581, #599, #606
 -- The UI simulator's fill (uitests/pages.lua), loaded against the simulated
 -- client. The addon checks saved settings when it uses them and repairs what
 -- it can't trust, so a fill it would throw away leaves the simulator's
@@ -539,7 +539,7 @@ describe("the UI simulator's walkthrough steps", function()
         end
         assert.are.equal(7, whatsNew,
             "the What's new steps shot: buff requests, the Buffs tab, Favours, each character's own buffs (#508), "
-                .. "weapon and food buffs (#548), resurrecting (#599) and their saving again (#574)")
+                .. "weapon and food buffs (#548), the resurrect button (#599, #606) and their saving again (#574)")
         -- #599's step opens the Buffs tab at its box, and #574's after it opens nothing.
         assert.are.equal(4242, wow.settings.opened, "the last step shot leaves the main panel open (#599)")
         assert.are.equal(ns.Options.BUFFS_TAB, ns.Options.CurrentType(), "at the Buffs tab (#599)")

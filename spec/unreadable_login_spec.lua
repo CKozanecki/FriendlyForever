@@ -1,4 +1,4 @@
--- Spec: #574, #599
+-- Spec: #574, #599, #606
 -- Weapon and food buff settings are lost after logging out (1.7.1, #574).
 -- The cause: Forever's GetRealmName() answers "" (the owner's in-game check,
 -- 1 Dec 2026), and the character's key needed it, so its own settings were
@@ -710,7 +710,7 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             end })
             -- #599's step (version 8) comes first: update-only steps come last.
             local tour = ns.Walkthrough.Frame()
-            if tour:IsShown() and tour.title:GetText() == "What's new: Resurrect with the buff button" then
+            if tour:IsShown() and tour.title:GetText() == "What's new: The resurrect button" then
                 wow.run(tour.next, "OnClick")
             end
             return tour

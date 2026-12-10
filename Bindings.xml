@@ -10,4 +10,9 @@
     <!-- A key to turn buff mode on and off (BuffMode.lua); its text is
          BINDING_NAME_FRIENDLYFOREVER_BUFFMODE. -->
     <Binding name="FRIENDLYFOREVER_BUFFMODE" category="BINDING_HEADER_FRIENDLYFOREVER">FriendlyForever_ToggleBuffMode()</Binding>
+    <!-- A key for the resurrect button (#606), unbound by default: no
+         default key is given, and the addon never binds one. Its text is
+         BINDING_NAME_CLICK FriendlyForeverResurrectButton:LeftButton, set in
+         ResurrectButton.lua. Buff mode's key never presses it. -->
+    <Binding name="CLICK FriendlyForeverResurrectButton:LeftButton" category="BINDING_HEADER_FRIENDLYFOREVER"/>
 </Bindings>

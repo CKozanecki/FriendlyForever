@@ -58,12 +58,20 @@ BuffsTab.FAST_CAST_TOOLTIP = "For druid forms and Ghost Wolf. In a form, buff mo
     .. "so scrolling never takes you out of the form; a click on the button still does. On: the key casts them "
     .. "in a form too, and the game takes you out of the form; once everyone who needed a buff then is done, the "
     .. "button offers your form back, before anyone who turns up later. Weapon buffs always work with the key."
--- "Resurrect with buff button" (#599, the owner's words).
-BuffsTab.RESURRECT_TOOLTIP = "Priests, paladins, shamans and druids. In buff mode, out of combat, the button offers "
-    .. "your resurrection spell (Resurrection, Redemption, Ancestral Spirit or Revive, never Rebirth) to a dead party "
-    .. "or raid member in range, "
-    .. "released ones too, before any buff, when you have the mana for it. It casts only when you press it, and "
-    .. "never in combat. A death then turns buff mode on, with \"after a death in my group\" on. Off by default."
+-- "Resurrect button" (#606, the owner's decisions of 2026-12-10; first
+-- #599's "Resurrect with buff button").
+BuffsTab.RESURRECT_LABEL = "Resurrect button"
+-- Built when the tab is, so a file missing after an update (#606: restart
+-- the game) can't stop this one loading.
+function BuffsTab.ResurrectTooltip()
+    return "Priests, paladins, shamans and druids. Out of combat, a button of its own, just above the buff button, "
+        .. "offers your resurrection spell (Resurrection, Redemption, Ancestral Spirit or Revive, never Rebirth) to a "
+        .. "dead party or raid member in range, released ones too, when you have the mana for it, buff mode or not. "
+        .. "First those who can resurrect, then the tank, then everyone else, the nearest first where the game says. "
+        .. "It casts only when you click it or press its key (Key Bindings > Friendly Forever, none by default); buff "
+        .. "mode's key never does. Never in combat, in a battleground or while you ride. Right-click dismisses it for "
+        .. ns.ResurrectButton.DISMISS_SECONDS .. " seconds. Off by default."
+end
 -- The who-gets list's height, from the top: Everyone (6 + 32), the roles
 -- (2 + 32), "Classes:" (4 + 12), three rows of classes (3 x (2 + 32)), Off
 -- (4 + 22) and a margin of 8. Its shade covers all it holds (#408's review).
@@ -449,7 +457,7 @@ function BuffsTab.Create(content, tabsBottom)
         ns.Options.GROUP_VERSIONS_TOOLTIP)
     w.fastCastInForm = Check("fastCastInForm", "Fast-cast buffs in form", BuffsTab.FAST_CAST_TOOLTIP)
     w.fastCastInForm:SetPoint("TOPLEFT", w.breathNearWater, "BOTTOMLEFT", 0, -2)
-    w.resurrect = Check("resurrect", "Resurrect with buff button", BuffsTab.RESURRECT_TOOLTIP)
+    w.resurrect = Check("resurrect", BuffsTab.RESURRECT_LABEL, BuffsTab.ResurrectTooltip())
     w.resurrect:SetPoint("TOPLEFT", w.fastCastInForm, "BOTTOMLEFT", 0, -2)
     w.groupVersions:SetPoint("TOPLEFT", w.resurrect, "BOTTOMLEFT", 0, -2)
     local enough = ui.Stepper(area, "...when at least this many are missing the buff:", "groupEnough", "buffBack")

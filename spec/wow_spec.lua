@@ -1,4 +1,4 @@
--- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599
+-- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606
 -- The simulated client itself, where its test hooks could fool other specs.
 local wow = require("spec.support.wow")
 
@@ -2809,5 +2809,50 @@ describe("The simulated client's resurrection (#599)", function()
         wow.leaveCombat()
         wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
         assert.are.equal(1, #wow.casts)
+    end)
+end)
+
+-- #606: how far a member is, and a key bound to a button by name.
+describe("The simulated client's distance to a member and CLICK key bindings (#606)", function()
+    it("UnitDistanceSquared: the distance squared and true outside; 0 and false inside, for none, or for "
+        .. "nobody; secrets when the unit's distance is (white, black)", function()
+        wow.boot()
+        wow.setGroup("party", { "Ann-Vale", "Bob-Reed" })
+        wow.state.units.party1.distance = 12
+        local distance, checked = _G.UnitDistanceSquared("party1")
+        assert.are.equal(144, distance)
+        assert.is_true(checked)
+        assert.are.same({ 0, false }, { _G.UnitDistanceSquared("party2") }, "no distance set")
+        assert.are.same({ 0, false }, { _G.UnitDistanceSquared("party4") }, "nobody there")
+        wow.state.units.party1.secrets = { distance = true }
+        distance, checked = _G.UnitDistanceSquared("party1")
+        assert.is_true(_G.issecretvalue(distance))
+        assert.is_true(_G.issecretvalue(checked))
+        wow.state.units.party1.secrets = nil
+        wow.state.inInstance, wow.state.instanceType = true, "party"
+        assert.are.same({ 0, false }, { _G.UnitDistanceSquared("party1") }, "inside an instance")
+    end)
+
+    it("a key bound to CLICK <frame>:<button> presses that frame with that button; other keys keep their "
+        .. "own action (white, black)", function()
+        wow.boot()
+        local presses = {}
+        local frame = CreateFrame("Button", "SimClickTarget", UIParent)
+        frame:RegisterForClicks("AnyUp", "AnyDown")
+        frame:SetScript("PreClick", function(_, mouseButton, isDown) presses[#presses + 1] = { mouseButton, isDown } end)
+        wow.state.bindings["F7"] = "CLICK SimClickTarget:LeftButton"
+        wow.state.bindings["F8"] = "CLICK SimClickTarget:RightButton"
+        wow.state.bindings["F9"] = "CLICK NoSuchFrame:LeftButton"
+        wow.pressKey("F7")
+        wow.pressKey("F8")
+        assert.are.same({ { "LeftButton", true }, { "LeftButton", false }, { "RightButton", true },
+            { "RightButton", false } }, presses)
+        local actions = #wow.keyActions
+        wow.pressKey("F9")
+        assert.are.equal(4, #presses, "a frame that isn't there is pressed by nobody")
+        assert.are.equal(actions, #wow.keyActions)
+        wow.pressKey("F10")
+        assert.are.equal("default", wow.keyActions[#wow.keyActions].action, "an unbound key keeps its own action")
+        _G.SimClickTarget = nil
     end)
 end)
