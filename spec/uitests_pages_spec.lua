@@ -1,4 +1,4 @@
--- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561, #577, #574, #581, #599
+-- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561, #577, #574, #581, #599, #606
 -- The UI simulator's fill (uitests/pages.lua), loaded against the simulated
 -- client. The addon checks saved settings when it uses them and repairs what
 -- it can't trust, so a fill it would throw away leaves the simulator's

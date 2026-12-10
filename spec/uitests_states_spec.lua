@@ -1,4 +1,4 @@
--- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599
+-- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599, #606
 -- The UI scenarios' game-event helpers (uitests/button_states.lua), run here
 -- against a stand-in for the simulator's A_Admin that records each call and
 -- event in order. They follow what wow-ui-sim does itself (its admin.rs and

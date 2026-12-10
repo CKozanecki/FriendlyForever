@@ -1,4 +1,4 @@
--- Spec: #52, #65, #101, #491
+-- Spec: #52, #65, #101, #491, #606
 -- End-to-end: the addon as the game loads it, plus its UI and commands.
 local wow = require("spec.support.wow")
 

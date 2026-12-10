@@ -226,6 +226,8 @@ describe("The resurrect button (#606)", function()
             u(1).secrets = { distance = true }
             assert.are.same({ "Bob-Reed", "Cid-Rock", "Dot-Fern", "Ann-Vale" }, order(), "a secret distance is none")
             u(1).secrets = nil
+            u(1).distance, u(4).distance = 8, 3
+            assert.are.same({ "Bob-Reed", "Cid-Rock", "Dot-Fern", "Ann-Vale" }, order(), "outside: Dot nearer")
             wow.state.inInstance, wow.state.instanceType = true, "party"
             assert.are.same({ "Bob-Reed", "Cid-Rock", "Ann-Vale", "Dot-Fern" }, order(),
                 "inside, where the game gives no distance: the group's order")
@@ -240,22 +242,26 @@ describe("The resurrect button (#606)", function()
     end)
 
     describe("dismissing (white)", function()
-        it("right-click hides it; it comes back after the set delay while someone's still dead", function()
-            boot()
-            group("party", { "Ann-Vale" })
-            wow.killUnit("party1")
-            wow.advance(0)
-            assert.is_true(button:IsShown())
-            local before = #wow.casts
-            wow.press(button, "RightButton")
-            assert.are.equal(before, #wow.casts, "a right-click casts nothing")
-            assert.is_false(button:IsShown())
-            assert.is_nil(macro())
-            wow.advance(ns.ResurrectButton.DISMISS_SECONDS - 1)
-            assert.is_false(button:IsShown(), "not yet")
-            wow.advance(ns.ResurrectButton.RECHECK_SECONDS + 1)
-            assert.is_true(button:IsShown(), "back, with Ann still dead")
-            assert.are.equal(rezMacro("party1"), macro())
+        it("right-click hides it; it comes back 10 seconds later on the dot while someone's still dead, "
+            .. "whenever the click falls between the re-checks", function()
+            for _, offBeat in ipairs({ 0, 0.5, 1, 1.5 }) do
+                boot()
+                group("party", { "Ann-Vale" })
+                wow.killUnit("party1")
+                wow.advance(0)
+                assert.is_true(button:IsShown())
+                wow.advance(offBeat)
+                local before = #wow.casts
+                wow.press(button, "RightButton")
+                assert.are.equal(before, #wow.casts, "a right-click casts nothing")
+                assert.is_false(button:IsShown())
+                assert.is_nil(macro())
+                wow.advance(9.9)
+                assert.is_false(button:IsShown(), "not yet at 9.9 seconds, " .. offBeat .. " off the beat")
+                wow.advance(0.1)
+                assert.is_true(button:IsShown(), "back at 10 seconds, " .. offBeat .. " off the beat")
+                assert.are.equal(rezMacro("party1"), macro())
+            end
         end)
 
         it("with nobody left to resurrect by then, it stays away (black)", function()
@@ -269,11 +275,10 @@ describe("The resurrect button (#606)", function()
             assert.is_false(button:IsShown())
         end)
 
-        it("the delay is a few seconds, and the settings help gives it", function()
+        it("the delay is the owner's 10 seconds, and the settings help says so", function()
             boot()
-            local delay = ns.ResurrectButton.DISMISS_SECONDS
-            assert.is_true(delay >= 5 and delay <= 10)
-            assert.is_truthy(ns.BuffsTab.ResurrectTooltip():find("dismisses it for " .. delay .. " seconds", 1, true))
+            assert.are.equal(10, ns.ResurrectButton.DISMISS_SECONDS)
+            assert.is_truthy(ns.BuffsTab.ResurrectTooltip():find("dismisses it for 10 seconds", 1, true))
         end)
     end)
 
@@ -424,6 +429,100 @@ describe("The resurrect button (#606)", function()
             wow.killUnit("party1") -- and dead again, before any look
             wow.advance(0)
             assert.are.equal(rezMacro("party1"), macro(), "inside the minute: a new death")
+        end)
+    end)
+
+    describe("the notes and the game's refusals (black)", function()
+        it("a health event whose dead-or-alive can't be read doesn't clear \"yours reached them\"", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            press()
+            wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
+            wow.declineResurrect("party1") -- the game's answer gone: still dead
+            local was = _G.UnitIsDeadOrGhost
+            _G.UnitIsDeadOrGhost = function(unit) if unit == "party1" then return wow.secret(true) end return was(unit) end
+            wow.fire("UNIT_HEALTH", "party1")
+            _G.UnitIsDeadOrGhost = was
+            refresh()
+            assert.is_nil(macro(), "not offered again inside the accept window")
+        end)
+
+        it("a refusal about you (not about them) holds nobody: they're still offered", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            wow.state.castFailures["Ann-Vale"] = "You can't do that right now."
+            press()
+            assert.are.equal("Couldn't resurrect Ann Vale: You can't do that right now.", lastResult())
+            wow.state.castFailures["Ann-Vale"] = nil
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro())
+        end)
+    end)
+
+    describe("events look again at once, with no re-check (white, black)", function()
+        local function deadAnn(opts)
+            boot(opts)
+            group("party", { "Ann-Vale", "Bob-Reed" })
+            wow.killUnit("party1")
+            wow.advance(0)
+        end
+
+        it("onto a mount (PLAYER_MOUNT_DISPLAY_CHANGED): hidden; off it: back", function()
+            deadAnn()
+            assert.is_true(button:IsShown())
+            wow.state.mounted = true
+            wow.fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+            wow.advance(0)
+            assert.is_false(button:IsShown())
+            wow.state.mounted = false
+            wow.fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+            wow.advance(0)
+            assert.is_true(button:IsShown())
+        end)
+
+        it("onto a flight path (PLAYER_CONTROL_LOST): hidden; landed (PLAYER_CONTROL_GAINED): back", function()
+            deadAnn()
+            wow.state.onTaxi = true
+            wow.fire("PLAYER_CONTROL_LOST")
+            wow.advance(0)
+            assert.is_false(button:IsShown())
+            wow.state.onTaxi = false
+            wow.fire("PLAYER_CONTROL_GAINED")
+            wow.advance(0)
+            assert.is_true(button:IsShown())
+        end)
+
+        it("into a battleground's preparation phase, buffing there on (ZONE_CHANGED_NEW_AREA): hidden", function()
+            deadAnn()
+            ns.db.buffBack.bgPrepBuff = true
+            wow.state.inInstance, wow.state.instanceType = true, "pvp" -- no event yet
+            wow.startTimer(60) -- the gates' countdown: the preparation phase
+            assert.is_true(button:IsShown(), "nothing has looked yet")
+            wow.fire("ZONE_CHANGED_NEW_AREA")
+            wow.advance(0)
+            assert.are.equal("preparation", ns.Battleground.Phase())
+            assert.is_false(button:IsShown())
+        end)
+
+        it("someone else's resurrection on its way (INCOMING_RESURRECT_CHANGED): the next, or hidden", function()
+            deadAnn()
+            wow.state.units.party1.incomingRez = true
+            wow.fire("INCOMING_RESURRECT_CHANGED", "party1")
+            wow.advance(0)
+            assert.is_false(button:IsShown())
+        end)
+
+        it("the spell learned (SPELLS_CHANGED, through the buff button's refresh): shown", function()
+            deadAnn({ known = { [FORT] = true } })
+            assert.is_false(button:IsShown())
+            wow.state.knownSpells[REZ.PRIEST] = true
+            wow.fire("SPELLS_CHANGED")
+            wow.advance(0)
+            assert.is_true(button:IsShown())
         end)
     end)
 
@@ -1019,13 +1118,16 @@ describe("The resurrect button (#606)", function()
                         end
                     end
                 end
-                -- What a cast found as it went out: riding, in a battleground.
+                -- What a cast found as the press ran it: riding (read before the
+                -- macro runs, as the client takes you off your mount for it),
+                -- in a battleground.
                 local wasRun = wow.runMacro
                 wow.runMacro = function(text)
                     local before = #wow.casts
+                    local riding = (wow.state.mounted or wow.state.onTaxi) or nil
                     wasRun(text)
                     for i = before + 1, #wow.casts do
-                        wow.casts[i].riding = (wow.state.mounted or wow.state.onTaxi) or nil
+                        wow.casts[i].riding = riding
                         wow.casts[i].pvpInstance = (wow.state.inInstance and wow.state.instanceType == "pvp") or nil
                     end
                 end

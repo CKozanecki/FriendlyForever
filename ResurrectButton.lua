@@ -58,7 +58,7 @@ local button, eventFrame
 local armed           -- what it holds: { name, unit, spell, castIds, ghost, macroText }
 local appliedText     -- the macro last written to it
 local notArmedReason  -- why it's empty, for /friendly buffback
-local dismissedAt     -- GetTime() of the last right-click
+local dismissal       -- the last right-click's: { over } (its own timer ends it)
 local shownResult     -- { text, shownAt }
 local lastResultText = "nothing pressed yet"
 local recheckScheduled, refreshSoonScheduled = false, false
@@ -141,8 +141,7 @@ local function Empty(reason, keepShown)
 end
 
 local function Dismissed()
-    return dismissedAt ~= nil and GetTime() - dismissedAt >= 0
-        and GetTime() - dismissedAt < ResurrectButton.DISMISS_SECONDS
+    return dismissal ~= nil and not dismissal.over
 end
 
 -- The newest press whose cast went out: whom it's on.
@@ -333,7 +332,15 @@ local function OnPostClick(_, mouseButton, isDown)
     -- button's does. After the secure action, so the cast never waits.
     if isDown == true then ns.ChatQueue.OnHardwareEvent() end
     if mouseButton ~= "RightButton" or isDown == true then return end
-    dismissedAt = GetTime()
+    -- Its own timer brings it back at DISMISS_SECONDS on the dot (the
+    -- owner's 10 seconds, #606), not at the next re-check; comparing the
+    -- clock's difference with the time could fall short by a rounding error.
+    local this = { over = false }
+    dismissal = this
+    C_Timer.After(ResurrectButton.DISMISS_SECONDS, ns.Diag.Wrap(function()
+        this.over = true
+        ResurrectButton.Refresh()
+    end))
     ShowResult(string.format("Dismissed: back in %d seconds while anyone is still dead.",
         ResurrectButton.DISMISS_SECONDS))
     GameTooltip:Hide()
@@ -499,7 +506,8 @@ local function CreateEventFrame()
             RefreshSoon()
         end,
         INCOMING_RESURRECT_CHANGED = RefreshSoon,
-        SPELLS_CHANGED = RefreshSoon,
+        -- SPELLS_CHANGED needs nothing here: the buff button's handler
+        -- refreshes, and its Refresh refreshes this one.
         -- Into or out of a battleground, onto a mount or a flight path and
         -- off it: the re-check while anyone is dead is what's relied on
         -- (#594), these make it sooner.

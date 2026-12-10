@@ -1,4 +1,4 @@
--- Spec: #548, #599
+-- Spec: #548, #599, #606
 -- Weapon and food buffs graduate from experimental: no player-facing text
 -- calls them experimental (raid assignments still do), they stay off, and
 -- one What's new step, seen once, has a button to their page.
