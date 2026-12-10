@@ -97,5 +97,7 @@ files["uitests/**"] = {
         -- The simulator facts scenario (#160).
         "GetBuildInfo", "GetScreenWidth", "GetScreenHeight", "GetNumGroupMembers", "C_Map", "IsSpellKnown",
         "CreateFrame", "C_VoiceChat",
+        -- The resurrect state (#599) notes your mana to put it back.
+        "UnitPowerMax",
     },
 }
