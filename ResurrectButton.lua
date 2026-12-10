@@ -13,8 +13,9 @@
 --   and hides. A fight's start empties it while the game still allows it.
 --   Right-click dismisses it; it comes back after DISMISS_SECONDS while
 --   anyone is still there to resurrect.
---   It hangs from the buff button's top (above its "Buff mode:" line), so
---   moving the buff button moves it.
+--   It hangs from the buff button's top (above its "Buff mode:" line), or,
+--   where the screen's top leaves no room there, from its bottom (below its
+--   result line), so moving the buff button moves it (Place).
 --
 -- The game only lets an addon cast through a secure button the player
 -- presses, and secure buttons can't be changed in a fight: everything here

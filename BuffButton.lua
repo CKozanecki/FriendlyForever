@@ -1766,6 +1766,9 @@ function BuffButton.Create()
         self:StopMovingOrSizing()
         -- Our saved position is the one to use, not the game's layout cache.
         self:SetUserPlaced(false)
+        -- The resurrect button hangs from this one: above it, or below it
+        -- where the screen's top leaves no room (#606).
+        ns.ResurrectButton.Refresh()
     end)
     button:SetScript("OnEnter", ShowTooltip)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)

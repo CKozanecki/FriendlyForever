@@ -353,6 +353,18 @@ describe("The resurrect button (#606)", function()
             refresh()
             assert.are.equal("BOTTOM>TOP", anchor(), "an edge that can't be read keeps it above")
         end)
+
+        it("dragged against the screen's top while unlocked, its placeholder goes below at once", function()
+            boot()
+            slash("move")
+            assert.is_true(button:IsShown())
+            assert.are.equal("BOTTOM>TOP", anchor())
+            _G.UIParent.top, buffButton.top = 768, 738
+            wow.run(buffButton, "OnDragStop")
+            assert.are.equal("TOP>BOTTOM", anchor(), "where it will be once locked")
+            slash("move")
+            assert.are.equal("TOP>BOTTOM", anchor())
+        end)
     end)
 
     describe("never shown, even unlocked or with a result (black)", function()
