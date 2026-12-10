@@ -571,11 +571,18 @@ describe("Resurrect with buff button (#599)", function()
             assert.is_false(ns.BuffMode.IsOn(), "out of range: nothing to do yet")
         end
 
-        -- The test's own looks took the baseline (the trigger works on): Ann
-        -- alive, then a new death out of range, then in range, turns buff mode
-        -- on. No look in between, so one with no baseline yet would only note.
+        -- The test's own looks counted unit's old death, and the trigger works
+        -- on. First, still dead, out of range and back with a look each: a
+        -- missing baseline would show here, as the out-of-range look would
+        -- take an empty one and the next would turn buff mode on. Then alive,
+        -- a new death out of range, then in range, turns it on.
         local function laterDeathCounts(unit)
             unit = unit or "party1"
+            wow.state.units[unit].outOfSpellRange = true
+            look()
+            wow.state.units[unit].outOfSpellRange = nil
+            look()
+            assert.is_false(ns.BuffMode.IsOn(), "the old death was counted: back in range, it doesn't turn it on")
             wow.state.units[unit].outOfSpellRange = true
             wow.acceptResurrect(unit)
             wow.killUnit(unit)
