@@ -1062,7 +1062,7 @@ test("the button offers a resurrection, its words inside it", function()
         local first = States.DEAD:match("^(%S+)")
         Expect(button.title:GetText() == "Resurrect " .. first,
             ("the title reads %q"):format(tostring(button.title:GetText())))
-        local line = States.REZ.name .. " on " .. States.DEAD .. " (released)"
+        local line = States.REZ.name .. " on " .. States.DEAD
         Expect(button.subtitle:GetText() == line, ("the line reads %q"):format(tostring(button.subtitle:GetText())))
         TextInside(button, button.title, "resurrect title", 1)
         local inside = TextInside(button, button.subtitle, "resurrect line")

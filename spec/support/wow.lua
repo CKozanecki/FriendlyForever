@@ -544,6 +544,7 @@ rezSpell("Rebirth", { 20748, 20747, 20742, 20739, 20484 }, { 1000, 800, 600, 380
 M.RESURRECT_CAST_SECONDS = 10
 M.NOT_DEAD_ERROR = "Target is not dead"
 M.NO_MANA_ERROR = "Not enough mana"
+M.IN_PROGRESS_ERROR = "Another action is in progress"
 -- The group versions (#41): each covers the target's party (in a raid, their
 -- subgroup) and uses one reagent, by item ID, as in Classic Era, and as
 -- Forever's own data has them (docs/forever-facts.md, #202). Kept apart from the addon's table (BuffData.lua).
@@ -1110,7 +1111,9 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         (UnitHasIncomingResurrection true, the pessimistic
 --                         reading: until they accept or decline,
 --                         M.acceptResurrect, M.declineResurrect), and the mana
---                         is spent as it lands. A hunter feigning death
+--                         is spent as it lands. While it is cast, any other
+--                         cast is refused with M.IN_PROGRESS_ERROR (Classic's
+--                         text). A hunter feigning death
 --                         (unit.feigning) reads as dead to UnitIsDeadOrGhost
 --                         (pessimistic), and UnitIsFeignDeath says so. The
 --                         costs are fixed numbers here; the game's are a
@@ -1559,6 +1562,9 @@ local function cast(args)
     -- ghost too), and only with its cost in mana. Then a cast time, during
     -- which you're casting and it is on its way to them.
     local rez = M.RESURRECT[id]
+    -- A cast under way (a resurrection's cast time) refuses any other
+    -- (#599; Classic's text, see ASSUMPTIONS).
+    if not failure and M.state.casting then failure = M.IN_PROGRESS_ERROR end
     if rez and not failure and not target.dead then failure = M.NOT_DEAD_ERROR end
     if rez and not failure and (M.state.mana or 0) < rez.cost then failure = M.NO_MANA_ERROR end
     -- A group version (#41) uses a reagent and covers the target's party.

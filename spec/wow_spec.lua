@@ -2788,6 +2788,18 @@ describe("The simulated client's resurrection (#599)", function()
         assert.are.same({ "party1", "party1", "party1" }, fired)
     end)
 
+    it("refuses any other cast while one is under way, as the game does (black)", function()
+        boot()
+        wow.state.knownSpells[10938] = true
+        wow.killUnit("party1")
+        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        wow.runMacro("/cast [@party2,help] Power Word: Fortitude")
+        assert.are.equal(wow.IN_PROGRESS_ERROR, wow.casts[2].failed)
+        wow.advance(wow.RESURRECT_CAST_SECONDS + 0.1)
+        wow.runMacro("/cast [@party2,help] Power Word: Fortitude")
+        assert.is_nil(wow.casts[3].failed, "once it has landed")
+    end)
+
     it("[nocombat] casts nothing in a fight (black)", function()
         boot()
         wow.killUnit("party1")

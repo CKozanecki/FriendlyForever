@@ -65,9 +65,14 @@ describe("Resurrect with buff button (#599)", function()
             assert.is_true(cast.resurrect)
             assert.is_nil(cast.inCombat)
             assert.is_nil(cast.failed)
-            -- While it's cast (10 seconds), nobody is offered it again.
+            -- While it's cast (10 seconds) the button holds every offer: the
+            -- game would refuse any press then.
             refresh()
-            assert.are_not.equal(rezMacro("party2"), macro(), "you're casting, and it's on its way")
+            assert.is_nil(macro(), "nothing armed while you cast it")
+            assert.are.equal("casting Resurrection", button.subtitle:GetText())
+            local casts = #wow.casts
+            wow.pressKey("MOUSEWHEELUP")
+            assert.are.equal(casts, #wow.casts, "a scroll meanwhile casts nothing")
             wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
             assert.are.equal(1, #wow.landed)
             assert.are.equal("Cast Resurrection on Bob Reed: they can accept it now.", wow.lastResult(ns))
@@ -143,6 +148,34 @@ describe("Resurrect with buff button (#599)", function()
                 local cast = press()
                 assert.are.equal(REZ[class], cast.id)
                 assert.is_nil(cast.failed)
+            end)
+        end
+
+        -- A lower rank only (#599: "all ranks"): offered and cast by name,
+        -- the game casting the rank you know, whose cost decides.
+        local LOW = { PRIEST = { 2010, 2006 }, PALADIN = { 10322, 7328 }, SHAMAN = { 20609, 2008 },
+            DRUID = { 1237948, 437138 } }
+        for _, class in ipairs({ "PRIEST", "PALADIN", "SHAMAN", "DRUID" }) do
+            it(class:lower() .. ": knowing only lower ranks, the highest of them is offered, with its own cost", function()
+                local high, low = LOW[class][1], LOW[class][2]
+                local cost = wow.RESURRECT[high].cost
+                boot({ class = class, known = { [high] = true, [low] = true }, mana = cost })
+                group("party", { "Ann-Vale" })
+                wow.state.units.party1.dead = true
+                refresh()
+                assert.are.equal(rezMacro("party1", NAME[class]), macro(), "the rank 5 cost isn't asked")
+                local cast = press()
+                assert.are.equal(high, cast.id)
+                assert.is_nil(cast.failed)
+                -- They decline it; after the window, one short of that rank's cost.
+                wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
+                wow.declineResurrect("party1")
+                wow.advance(ns.Resurrect.ACCEPT_SECONDS)
+                wow.state.mana = cost - 1
+                refresh()
+                assert.is_nil(ns.Resurrect.Next(), "one short of that rank's cost")
+                wow.state.mana = cost
+                assert.is_truthy(ns.Resurrect.Next(), "exactly that rank's cost")
             end)
         end
 
@@ -333,6 +366,18 @@ describe("Resurrect with buff button (#599)", function()
             wow.state.castingInfoError = nil
             wow.state.units.party1.pvp = true
             notOffered("flagged for PvP, you aren't")
+            wow.state.units.party1.pvp = nil
+            wow.state.units.party1.secrets = { pvp = true }
+            notOffered("their PvP flag can't be read")
+            wow.state.units.party1.secrets = { offline = true }
+            notOffered("whether they're online can't be read")
+            wow.state.units.party1.secrets = nil
+            wow.state.casting = { name = "Heal", id = 6064, guid = "x" }
+            wow.state.selfSecrets.casting = true
+            notOffered("what you're casting can't be read")
+            wow.state.casting, wow.state.selfSecrets.casting = nil, nil
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro(), "offered again once all can be read")
         end)
 
         it("right-click leaves them for a while; a refusal about them holds them a moment", function()
@@ -598,7 +643,7 @@ describe("Resurrect with buff button (#599)", function()
     end)
 
     describe("chaos (red)", function()
-        local rezCasts = 0
+        local rezCasts, byClass, byGroup = 0, {}, {}
         for _, seed in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }) do
             it("seed " .. seed .. ": nothing cast without a press, never in combat, never a battle resurrection, "
                 .. "never short of mana, never on the living or out of range", function()
@@ -609,7 +654,8 @@ describe("Resurrect with buff button (#599)", function()
                 if class == "DRUID" then known[REBIRTH] = true end
                 boot({ class = class, known = known, mana = random.random(0, 3000), autoBuffMode = random.random(2) == 1 })
                 local names = { "Ann-Vale", "Bob-Reed", "Cid-Rock", "Dot-Fern" }
-                group(random.random(2) == 1 and "party" or "raid", names)
+                local kind = random.random(2) == 1 and "party" or "raid"
+                group(kind, names)
                 local pressed
                 local function storm()
                     for token, u in pairs(wow.state.units) do
@@ -655,6 +701,8 @@ describe("Resurrect with buff button (#599)", function()
                         if cast.resurrect and not cast.rezChecked then
                             cast.rezChecked = true
                             rezCasts = rezCasts + 1
+                            byClass[class] = (byClass[class] or 0) + 1
+                            byGroup[kind] = (byGroup[kind] or 0) + 1
                             assert.is_true(ns.db.buffBack.resurrect == true, "only with the setting on")
                             assert.is_nil(cast.inCombat, "never in combat")
                             assert.is_nil(cast.battle, "never a battle resurrection")
@@ -670,6 +718,10 @@ describe("Resurrect with buff button (#599)", function()
         end
         it("the storms did cast resurrections (the invariants weren't vacuous)", function()
             assert.is_true(rezCasts >= 20, tostring(rezCasts))
+            for _, class in ipairs({ "PRIEST", "PALADIN", "SHAMAN", "DRUID" }) do
+                assert.is_true((byClass[class] or 0) > 0, class .. " cast none")
+            end
+            assert.is_true((byGroup.party or 0) > 0 and (byGroup.raid or 0) > 0, "a party and a raid each")
         end)
     end)
 end)

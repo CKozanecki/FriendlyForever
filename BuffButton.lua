@@ -645,6 +645,13 @@ local function NextOffer()
         offerList = {}
         return nil, "you're eating: Well Fed after 10 seconds"
     end
+    -- While your resurrection is cast (#599), nothing: the game refuses any
+    -- other cast then ("Another action is in progress").
+    local raising = ns.Resurrect.CastingNow()
+    if raising then
+        offerList = {}
+        return nil, "casting " .. raising
+    end
     -- Collected apart, then put in order: resurrections (#599), favours,
     -- your own and your group's (own), passers-by.
     local raises, favours, own, passers = {}, {}, {}, {}

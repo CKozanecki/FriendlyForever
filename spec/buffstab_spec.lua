@@ -1,4 +1,4 @@
--- Spec: #408, #39, #452, #491
+-- Spec: #408, #39, #452, #491, #599
 -- The Buffs tab (#408): the buff order and options for every place, then a
 -- sub-tab for each place (Strangers, Party, Raid, PvP) with a "who gets it"
 -- row per buff, its list of ticks, its Always and Never names, and the

@@ -94,7 +94,8 @@ local function NameOf(id)
     return name
 end
 
--- Your resurrection spell: { name, ids = { [rank ID] = true }, icon }, or
+-- Your resurrection spell: { name, rank (the highest rank you know, which
+-- "/cast <name>" casts), ids = { [rank ID] = true }, icon }, or
 -- nil when your class has none or you know no rank of it. A rank counts
 -- only when the client names it as the spell (as a hand-listed buff, #350):
 -- "/cast <name>" never casts another spell.
@@ -109,16 +110,16 @@ function Resurrect.Spell()
     end
     if not known then return nil end
     local icon = Read(C_Spell and C_Spell.GetSpellTexture, known) or Read(GetSpellTexture, known)
-    return { name = spell.name, ids = ids, icon = icon }
+    return { name = spell.name, rank = known, ids = ids, icon = icon }
 end
 
--- Its mana cost as the game gives it for what "/cast <name>" casts, or nil
--- when that can't be read: the game's cost entry in mana (its full cost),
--- a plain number.
-local function Cost(name)
+-- Its mana cost as the game gives it for the rank "/cast <name>" casts (by
+-- its ID, which the game and the UI simulator both take), or nil when that
+-- can't be read: the game's cost entry in mana (its full cost), a plain number.
+local function Cost(rank)
     local fn = C_Spell and C_Spell.GetSpellPowerCost
     if type(fn) ~= "function" then return nil end
-    local ok, costs = pcall(fn, name)
+    local ok, costs = pcall(fn, rank)
     if not ok or Util.IsSecret(costs) or type(costs) ~= "table" then return nil end
     for _, entry in ipairs(costs) do
         if Util.IsSecret(entry) or type(entry) ~= "table" then return nil end
@@ -149,6 +150,22 @@ local function Casting()
     return name ~= nil
 end
 
+-- The resurrection spell's name while you're casting a rank of it (the
+-- game's own answer, UnitCastingInfo's spell ID), or nil: the button holds
+-- every offer meanwhile (BuffButton.lua), as the game would refuse any
+-- press with "Another action is in progress". An answer that can't be read
+-- holds nothing: a press then is only refused.
+function Resurrect.CastingNow()
+    if type(UnitCastingInfo) ~= "function" then return nil end
+    local ok, _, _, _, _, _, _, _, _, id = pcall(UnitCastingInfo, "player")
+    if not ok or Util.IsSecret(id) or type(id) ~= "number" then return nil end
+    for _, spell in pairs(Resurrect.SPELLS) do
+        for _, rank in ipairs(spell.ranks) do
+            if rank == id then return spell.name end
+        end
+    end
+end
+
 -- Why you can't resurrect anyone now, or nil. Each answer about you that
 -- can't be read is a reason too.
 local function YouCant(spell)
@@ -159,7 +176,7 @@ local function YouCant(spell)
     if dead ~= false then return dead and "you're dead" or "can't tell whether you're alive" end
     local casting = Casting()
     if casting ~= false then return casting and "you're casting" or "can't tell whether you're casting" end
-    local cost, mana = Cost(spell.name), Mana()
+    local cost, mana = Cost(spell.rank), Mana()
     if not cost or not mana then return "can't read your mana or " .. spell.name .. "'s cost" end
     if mana < cost then return string.format("not enough mana for %s (%d of %d)", spell.name, mana, cost) end
 end
@@ -175,7 +192,7 @@ local function TheyCant(unit, name, spell, flaggedOk)
     if Recently(skipped[name], Resurrect.SKIP_SECONDS) then return "skipped for now (you right-clicked them)" end
     if Recently(heldBack[name], Resurrect.HELD_BACK_SECONDS) then return "the game refused your last cast" end
     if not flaggedOk and Read(UnitIsPVP, unit) ~= false then return "flagged for PvP" end
-    if Util.InSpellRange(spell.name, unit) ~= true then return "out of range" end
+    if Util.InSpellRange(spell.rank, unit) ~= true then return "out of range" end
 end
 
 -- The group's slots: raid1..40 in a raid, party1..4 in a party, none
