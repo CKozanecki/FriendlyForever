@@ -76,6 +76,37 @@ local function SetMacro(text)
     appliedText = text
 end
 
+-- Just above the buff button (the owner, #606); where the screen's top
+-- leaves no room for it there, just below it instead, under the buff
+-- button's result line, so the two never overlap (the clamp to the screen
+-- would push it onto the buff button: #606's architecture review). Out of
+-- combat only, as every caller is. An edge that can't be read keeps it above.
+ResurrectButton.BELOW_GAP = 20 -- the buff button's result line is about one small line tall
+local placedBelow -- nil until placed: true below, false above
+local function Measured(frame, method)
+    local ok, value = pcall(frame[method], frame)
+    if not ok or Util.IsSecret(value) or type(value) ~= "number" or value ~= value then return nil end
+    return value
+end
+local function Place()
+    local buffButton = ns.BuffButton.Frame()
+    if not buffButton then return end
+    local top, screenTop = Measured(buffButton, "GetTop"), Measured(UIParent, "GetTop")
+    local height = Measured(button, "GetHeight") or ns.BuffButton.MIN_HEIGHT
+    local below = top ~= nil and screenTop ~= nil and top + ResurrectButton.GAP + height > screenTop
+    if below == placedBelow then return end
+    placedBelow = below
+    button:ClearAllPoints()
+    button.result:ClearAllPoints()
+    if below then
+        button:SetPoint("TOP", buffButton, "BOTTOM", 0, -ResurrectButton.BELOW_GAP)
+        button.result:SetPoint("TOP", button, "BOTTOM", 0, -2)
+    else
+        button:SetPoint("BOTTOM", buffButton, "TOP", 0, ResurrectButton.GAP)
+        button.result:SetPoint("BOTTOM", button, "TOP", 0, 2)
+    end
+end
+
 local function SetLabels(title, subtitle)
     button.title:SetText(title or "")
     button.subtitle:SetText(subtitle or "")
@@ -129,6 +160,10 @@ local function Arm()
     if not ns.Resurrect.On() then return Empty("the resurrect button is off") end
     local never = ns.Resurrect.Never()
     if never then return Empty(never) end
+    -- The setting is every character's: one with no resurrection spell
+    -- never sees the button, not even where it would go.
+    if not ns.Resurrect.Spell() then return Empty("you have no resurrection spell") end
+    Place()
     -- The buff button unlocked for moving (#606: this one moves with it):
     -- shown, so you see where it goes, with nothing to press.
     local buffBack = ns.db.buffBack
@@ -488,7 +523,6 @@ function ResurrectButton.Create(buffButton)
     if button or not buffButton or InCombatLockdown() then return end
     button = CreateFrame("Button", ResurrectButton.FRAME_NAME, UIParent, "SecureActionButtonTemplate")
     button:SetSize(ns.BuffButton.WIDTH, ns.BuffButton.MIN_HEIGHT)
-    button:SetPoint("BOTTOM", buffButton, "TOP", 0, ResurrectButton.GAP)
     button:SetFrameStrata("MEDIUM")
     button:SetClampedToScreen(true)
     -- Both halves of a press arrive; the secure template acts on the one
@@ -516,9 +550,9 @@ function ResurrectButton.Create(buffButton)
     button.subtitle:SetJustifyH("LEFT")
     button.subtitle:SetJustifyV("TOP")
     button.subtitle:SetWordWrap(true)
-    -- A result goes above it: below is the buff button.
+    -- A result goes on the side away from the buff button (Place).
     button.result = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    button.result:SetPoint("BOTTOM", button, "TOP", 0, 2)
+    Place()
     button:Hide()
 
     CreateEventFrame()

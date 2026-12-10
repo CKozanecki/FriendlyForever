@@ -1,4 +1,4 @@
--- Spec: #510, #507, #509
+-- Spec: #510, #507, #509, #606
 -- The buff button in 1.5.1 (the owner's decisions of 19 Nov):
 --   #510: the shift back into a form (#495) comes straight after your own
 --         buffs and your group's, and before passers-by and strangers'
@@ -614,7 +614,8 @@ describe("The idle buff button's icon (#507)", function()
 end)
 
 describe("Key Bindings and buff mode's key (#509)", function()
-    it("the bindings are in a Friendly Forever section of their own, the buff button first (white)", function()
+    it("the bindings are in a Friendly Forever section of their own, the buff button first, the resurrect button "
+        .. "(#606) last (white)", function()
         wow.boot()
         local xml = wow.readFile("Bindings.xml")
         local order = {}
@@ -622,7 +623,8 @@ describe("Key Bindings and buff mode's key (#509)", function()
             order[#order + 1] = name
             assert.are.equal("BINDING_HEADER_FRIENDLYFOREVER", category, name)
         end
-        assert.are.same({ "CLICK FriendlyForeverBuffButton:LeftButton", "FRIENDLYFOREVER_BUFFMODE" }, order)
+        assert.are.same({ "CLICK FriendlyForeverBuffButton:LeftButton", "FRIENDLYFOREVER_BUFFMODE",
+            "CLICK FriendlyForeverResurrectButton:LeftButton" }, order)
         assert.are.equal("Friendly Forever", _G.BINDING_HEADER_FRIENDLYFOREVER)
     end)
 

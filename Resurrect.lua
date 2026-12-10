@@ -76,10 +76,12 @@ local function Recently(at, seconds)
     return at ~= nil and GetTime() - at >= 0 and GetTime() - at < seconds
 end
 
--- The setting; a section lost mid-session reads as off (#387).
+-- The setting, while the addon is on (/friendly off, or the minimap
+-- button's right-click, turns everything off: #606's architecture review);
+-- a section lost mid-session reads as off (#387).
 function Resurrect.On()
     local cfg = ns.db and ns.db.buffBack
-    return type(cfg) == "table" and cfg.resurrect == true
+    return ns.db ~= nil and ns.db.enabled == true and type(cfg) == "table" and cfg.resurrect == true
 end
 
 -- Whether you know spell id: any of the client's answers that says yes
