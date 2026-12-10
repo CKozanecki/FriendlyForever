@@ -571,6 +571,21 @@ describe("Resurrect with buff button (#599)", function()
             assert.is_false(ns.BuffMode.IsOn(), "out of range: nothing to do yet")
         end
 
+        -- The look took its baseline (the trigger works on): Ann alive, then a
+        -- new death out of range, then in range, turns buff mode on.
+        local function laterDeathCounts(unit)
+            unit = unit or "party1"
+            wow.state.units[unit].outOfSpellRange = true
+            wow.acceptResurrect(unit)
+            look()
+            wow.killUnit(unit)
+            look()
+            assert.is_false(ns.BuffMode.IsOn(), "the new death, out of range")
+            wow.state.units[unit].outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto(), "a later look noted: the new death counts")
+        end
+
         it("(white) walking into range of a dead member's corpse turns buff mode on and offers them", function()
             auto()
             deadOutOfRange()
@@ -580,6 +595,38 @@ describe("Resurrect with buff button (#599)", function()
             refresh()
             assert.are.equal(rezMacro("party1"), macro())
             assert.are.equal("Resurrect Ann", button.title:GetText())
+        end)
+
+        it("(white) a raid member: walking into range turns buff mode on, your own raid slot read as yours", function()
+            auto()
+            group("raid", { "Ann-Vale", "Bob-Reed" })
+            assert.are.equal("Ann-Vale", ns.Util.UnitFullName("raid1"))
+            assert.is_true(UnitIsUnit("raid3", "player"), "your own raid slot")
+            wow.reloadInPlace(false, { keepTimers = true })
+            look()
+            ns.db.buffBack.autoOnDeath = false -- only the look, not the death trigger
+            wow.state.units.raid1.outOfSpellRange = true
+            wow.killUnit("raid1")
+            ns.db.buffBack.autoOnDeath = true
+            look()
+            assert.is_false(ns.BuffMode.IsOn(), "out of range")
+            wow.state.units.raid1.outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto(), "Ann reachable now")
+            refresh()
+            assert.are.equal(rezMacro("raid1"), macro())
+        end)
+
+        it("(black) a raid member dead and reachable since before a /reload doesn't turn it on", function()
+            auto()
+            group("raid", { "Ann-Vale", "Bob-Reed" })
+            ns.db.buffBack.autoOnDeath = false
+            wow.killUnit("raid1")
+            ns.db.buffBack.autoOnDeath = true
+            wow.reloadInPlace(false, { keepTimers = true })
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn())
+            laterDeathCounts("raid1")
         end)
 
         it("(white) a released ghost who runs back into range: the same", function()
@@ -815,6 +862,7 @@ describe("Resurrect with buff button (#599)", function()
             wow.state.inRaidUnreadable = nil
             for _ = 1, 3 do look() end
             assert.is_false(ns.BuffMode.IsOn(), "dead and reachable since before the reload")
+            laterDeathCounts()
         end)
 
         it("(black) after a /reload, a first look while you're casting notes nothing: the next one notes", function()
@@ -829,6 +877,7 @@ describe("Resurrect with buff button (#599)", function()
             _G.UnitCastingInfo = real
             for _ = 1, 3 do look() end
             assert.is_false(ns.BuffMode.IsOn(), "dead and reachable since before the reload")
+            laterDeathCounts()
         end)
 
         it("(white) after a /reload, a member dead out of range then is new once reachable; so is another death "
@@ -876,6 +925,7 @@ describe("Resurrect with buff button (#599)", function()
                 unreadable(api, "party1", look)
                 for _ = 1, 3 do look() end
                 assert.is_false(ns.BuffMode.IsOn(), "dead and reachable since before the reload")
+                laterDeathCounts()
             end)
         end
 
