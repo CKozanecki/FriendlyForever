@@ -1,4 +1,4 @@
--- Spec: #599
+-- Spec: #599, #602
 -- Resurrect with buff button (the owner's decisions of 2026-12-09): off by
 -- default; on, buff mode offers your out-of-combat resurrection spell to a
 -- dead party or raid member in range (released ones too), before any buff,
@@ -544,6 +544,267 @@ describe("Resurrect with buff button (#599)", function()
             wow.enterCombat()
             wow.leaveCombat()
             assert.is_false(ns.BuffMode.IsOn())
+        end)
+    end)
+
+    -- #602: buff mode's regular look (every WATCH_SECONDS out of combat)
+    -- turns it on when a dead member first becomes one your resurrection
+    -- can reach. Once per death; not again after you turn it off yourself.
+    describe("a dead member reachable later (#602)", function()
+        local function look() wow.advance(ns.BuffModeAuto.WATCH_SECONDS) end
+        -- The death trigger alone on, Ann in the party, nothing missing.
+        local function auto(opts)
+            opts = opts or {}
+            boot({ off = opts.off, autoBuffMode = true, buffMode = false,
+                known = { [REZ.PRIEST] = true, [FORT] = opts.fort or nil } })
+            for _, field in ipairs({ "autoOnJoin", "autoOnBuffed", "autoOnMissing", "autoOnCampfire" }) do
+                ns.db.buffBack[field] = false
+            end
+            group("party", { "Ann-Vale" })
+            refresh()
+        end
+        -- Ann dies where your resurrection can't reach her: nothing turns on.
+        local function deadOutOfRange(opts)
+            wow.state.units.party1.outOfSpellRange = true
+            wow.killUnit("party1", opts)
+            look()
+            assert.is_false(ns.BuffMode.IsOn(), "out of range: nothing to do yet")
+        end
+
+        it("(white) walking into range of a dead member's corpse turns buff mode on and offers them", function()
+            auto()
+            deadOutOfRange()
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto())
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro())
+            assert.are.equal("Resurrect Ann", button.title:GetText())
+        end)
+
+        it("(white) a released ghost who runs back into range: the same", function()
+            auto()
+            deadOutOfRange({ ghost = true })
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto())
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro())
+        end)
+
+        it("(white) mana regenerating past the cost does the same", function()
+            auto()
+            local cost = wow.RESURRECT[REZ.PRIEST].cost
+            wow.state.mana = 0
+            wow.killUnit("party1")
+            look()
+            assert.is_false(ns.BuffMode.IsOn(), "not enough mana")
+            wow.state.mana = cost - 1
+            look()
+            assert.is_false(ns.BuffMode.IsOn(), "one short")
+            wow.state.mana = 5000
+            look()
+            assert.is_true(ns.BuffMode.IsAuto())
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro())
+        end)
+
+        it("(black) turned off by you: it stays off for that death, until they're alive and die again", function()
+            auto()
+            deadOutOfRange()
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto())
+            slash("buffmode off")
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn(), "still reachable, still off")
+            wow.state.units.party1.outOfSpellRange = true
+            look()
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            assert.is_false(ns.BuffMode.IsOn(), "out of range and back: the same death")
+            -- Alive (UNIT_HEALTH says so), then dead again before any look:
+            -- a new death counts.
+            wow.acceptResurrect("party1")
+            deadOutOfRange()
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto(), "the second death counts")
+        end)
+
+        it("(black) alive again with no UNIT_HEALTH: a look that sees them alive forgets the death", function()
+            auto()
+            deadOutOfRange()
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            slash("buffmode off")
+            wow.state.units.party1.dead = false -- the game sends no event
+            look()
+            wow.state.units.party1.outOfSpellRange = true
+            wow.killUnit("party1")
+            look()
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto(), "the second death counts")
+        end)
+
+        it("(black) turned off by you before they could be reached: it stays off for that death", function()
+            auto()
+            deadOutOfRange()
+            slash("buffmode on")
+            slash("buffmode off")
+            wow.state.units.party1.outOfSpellRange = nil
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn())
+        end)
+
+        it("(black) turned off by you: a death the game never announced counts as seen too", function()
+            auto()
+            wow.state.units.party1.outOfSpellRange = true
+            wow.state.units.party1.dead = true -- no UNIT_HEALTH
+            slash("buffmode on")
+            slash("buffmode off")
+            wow.state.units.party1.outOfSpellRange = nil
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn())
+        end)
+
+        -- UnitIsDeadOrGhost answers a secret for unit while fn runs.
+        local function deathUnreadable(unit, fn)
+            local real = _G.UnitIsDeadOrGhost
+            _G.UnitIsDeadOrGhost = function(u)
+                if u == unit then return wow.secret(real(u)) end
+                return real(u)
+            end
+            local ok, err = pcall(fn)
+            _G.UnitIsDeadOrGhost = real
+            assert(ok, err)
+        end
+
+        it("(black) turned off by you while their death can't be read, and never announced: it counts", function()
+            auto()
+            wow.state.units.party1.outOfSpellRange = true
+            wow.state.units.party1.dead = true -- no UNIT_HEALTH
+            slash("buffmode on")
+            deathUnreadable("party1", function() slash("buffmode off") end)
+            wow.state.units.party1.outOfSpellRange = nil
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn())
+        end)
+
+        it("(black) a look that can't read whether they're dead doesn't forget the death", function()
+            auto()
+            deadOutOfRange()
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            slash("buffmode off")
+            deathUnreadable("party1", look)
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn())
+        end)
+
+        it("(black) turned off by you while the group's slots can't be told: the dead last seen count", function()
+            auto()
+            deadOutOfRange()
+            slash("buffmode on")
+            wow.state.inRaidUnreadable = true
+            slash("buffmode off")
+            wow.state.inRaidUnreadable = nil
+            wow.state.units.party1.outOfSpellRange = nil
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn())
+        end)
+
+        it("(black) a timeout ends it: the same death doesn't turn it on again", function()
+            auto()
+            ns.db.buffBack.autoOffMinutes = 1
+            deadOutOfRange()
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto())
+            wow.advance(61)
+            assert.is_false(ns.BuffMode.IsOn(), "the timeout")
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn(), "counted once")
+        end)
+
+        it("(black) setting off: nothing changes", function()
+            auto({ off = true })
+            deadOutOfRange()
+            wow.state.units.party1.outOfSpellRange = nil
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn(), "in range")
+            wow.state.mana = 0
+            look()
+            wow.state.mana = 5000
+            look()
+            assert.is_false(ns.BuffMode.IsOn(), "mana back")
+        end)
+
+        it("(black) \"after a death in my group\" off: nothing changes", function()
+            auto()
+            ns.db.buffBack.autoOnDeath = false
+            deadOutOfRange()
+            wow.state.units.party1.outOfSpellRange = nil
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn())
+        end)
+
+        it("(black) never while riding: the first look once you dismount or land turns it on", function()
+            for _, ride in ipairs({ "mount", "flight path" }) do
+                auto()
+                deadOutOfRange()
+                if ride == "mount" then wow.mount() else wow.flightPath(true) end
+                wow.state.units.party1.outOfSpellRange = nil
+                for _ = 1, 3 do look() end
+                assert.is_false(ns.BuffMode.IsOn(), ride)
+                if ride == "mount" then wow.dismount() else wow.flightPath(false) end
+                look()
+                assert.is_true(ns.BuffMode.IsAuto(), ride .. ": off it")
+            end
+        end)
+
+        it("(black) never in a fight", function()
+            auto()
+            deadOutOfRange()
+            wow.enterCombat()
+            wow.state.units.party1.outOfSpellRange = nil
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn())
+            wow.leaveCombat()
+        end)
+
+        it("(black) never in a battleground's battle", function()
+            auto({ fort = true })
+            -- A buff given there, so only the battle holds it back (#408).
+            ns.db.buffBack.whoPvP.fortitude = { everyone = true }
+            wow.enterBattleground({ "Ann-Vale" }, { preparation = false })
+            assert.is_true(ns.Battleground.Quiet())
+            wow.state.units.raid1.outOfSpellRange = true
+            wow.killUnit("raid1")
+            look()
+            wow.state.units.raid1.outOfSpellRange = nil
+            assert.is_truthy(ns.Resurrect.Next(), "your resurrection reaches her")
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn())
+        end)
+
+        it("(black) after a login or /reload, the first look only notes who it can reach", function()
+            auto()
+            ns.db.buffBack.autoOnDeath = false
+            wow.killUnit("party1")
+            ns.db.buffBack.autoOnDeath = true
+            -- The addon's state goes with a real reload; its looks go on.
+            wow.reloadInPlace(false, { keepTimers = true })
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn(), "reachable before the reload")
+            wow.state.units.party1.outOfSpellRange = true
+            wow.acceptResurrect("party1")
+            look()
+            deadOutOfRange()
+            wow.state.units.party1.outOfSpellRange = nil
+            look()
+            assert.is_true(ns.BuffMode.IsAuto(), "a death after it counts")
         end)
     end)
 

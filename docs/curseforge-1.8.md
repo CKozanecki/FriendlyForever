@@ -63,7 +63,7 @@ One tab holds all of it: thanking players who buff you, offering your buff back,
 
 **Turns itself on and off:**
 
-- **On** when you join a group, when someone in your group is missing your buffs, when one of your own buffs is missing or low (solo too), after a death between pulls (any death out of combat, with resurrecting on), when someone buffs you, or at a campfire.
+- **On** when you join a group, when someone in your group is missing your buffs, when one of your own buffs is missing or low (solo too), after a death between pulls (with resurrecting on, any death out of combat, or a dead member you can now reach), when someone buffs you, or at a campfire.
 - **Off** again at the first pull, once everyone's buffed, or after a timeout.
 
 ## Friendly, not spammy

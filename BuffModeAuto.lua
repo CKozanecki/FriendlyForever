@@ -11,7 +11,12 @@
 --   a group member dying, after the group's first pull (until the next one);
 --   with "Resurrect with buff button" on (#599) and a resurrection spell
 --   known, any death out of combat, or a member still dead your
---   resurrection can reach as a fight ends (under the same switch);
+--   resurrection can reach as a fight ends (under the same switch), or
+--   (#602) at a look out of combat (every WATCH_SECONDS, below), a dead
+--   member it can reach that it couldn't before: you walked into range of
+--   their corpse, your mana came back past the spell's cost, or they ran
+--   back as a ghost. Once per death: not again after you turn buff mode
+--   off yourself, until they're seen alive and die again;
 --   someone outside your group buffing you (a group member's buff isn't a
 --   favour, so it doesn't count), except where quiet mode holds in a capital
 --   city: there it would end quiet mode at the first stranger's buff (#34);
@@ -121,6 +126,9 @@ local groupUnsure = false -- a roster update couldn't read IsInGroup() (#373): t
 local pendingFire         -- the trigger that waits for a fight is the campfire's
 local passersByOff = false -- you turned buff mode off yourself: passers-by don't turn it
                            -- back on until you change zone (#484)
+local raised              -- [name] = true: a dead member already counted for the look's
+                          -- resurrection trigger (#602), until seen alive; nil after a
+                          -- login: the first look only notes who is
 -- The campfire auras you wear (#39), as the updates and reads saw them:
 -- { [auraInstanceID] = spell ID }. unsure: an update couldn't be read (in a
 -- fight they come restricted), so the next look reads your aura list once:
@@ -379,6 +387,25 @@ local function RosterNames()
     return names
 end
 
+-- The other members in the slots prefix1..count by name: { [name] = unit }.
+local function NamesIn(prefix, count)
+    local out = {}
+    for i = 1, count do
+        local unit = prefix .. i
+        local name = ns.Util.UnitFullName(unit)
+        if name then out[name] = unit end
+    end
+    return out
+end
+
+-- The other members by name: { [name] = unit }; nil when the group's slots
+-- can't be told (GroupSlots).
+local function GroupUnitNames()
+    local prefix, count = GroupSlots()
+    if not prefix then return nil end
+    return NamesIn(prefix, count)
+end
+
 -- A member missing a buff of yours outright (#272), if that trigger is on:
 -- any one as a fight ends, otherwise one who wasn't missing it before.
 -- Who was is remembered until they're seen wearing it or leave the group:
@@ -519,14 +546,29 @@ local function DismissNow()
     end
 end
 
+-- Every member dead now, or whose death can't be read, as the look's
+-- resurrection trigger (#602) counts them: buff mode you turned off stays
+-- off for their death. When the group's slots can't be told, those last
+-- seen dead (dead) are noted anyway.
+local function NoteRaisedNow()
+    raised = raised or {}
+    for name in pairs(dead) do raised[name] = true end
+    for name, unit in pairs(GroupUnitNames() or {}) do
+        if ns.Util.ReadGameValues(UnitIsDeadOrGhost, unit) ~= false then raised[name] = true end
+    end
+end
+
 function Auto.OnTurnedOffByYou()
     -- Passers-by don't turn it back on until you change zone (#484).
     passersByOff = true
+    -- Nor does the death of anyone dead now (#602).
+    ns.Diag.Call(NoteRaisedNow)
     for key, was in pairs(lastMissing or {}) do dismissed[key] = was end
     ns.Diag.Call(DismissNow)
 end
 
 local GroupChanged -- below: a join or a leave, as a roster update read it
+local CheckRaise   -- below: the look's resurrection trigger (#602)
 
 -- Whether the looks go on: in a group, while it isn't known whether you're
 -- in one (#370, #373), and solo only while the missing-buff trigger is on
@@ -567,6 +609,7 @@ function Watch()
         if not WatchWanted() then return end
         Watch()
         CheckMissing(false)
+        CheckRaise()
     end))
 end
 
@@ -585,25 +628,6 @@ local function InsideWithGroup()
     -- done by" note too), not at the next recheck.
     if inside then ns.BuffButton.Refresh() end
     return inside
-end
-
--- The other members in the slots prefix1..count by name: { [name] = unit }.
-local function NamesIn(prefix, count)
-    local out = {}
-    for i = 1, count do
-        local unit = prefix .. i
-        local name = ns.Util.UnitFullName(unit)
-        if name then out[name] = unit end
-    end
-    return out
-end
-
--- The other members by name: { [name] = unit }; nil when the group's slots
--- can't be told (GroupSlots).
-local function GroupUnitNames()
-    local prefix, count = GroupSlots()
-    if not prefix then return nil end
-    return NamesIn(prefix, count)
 end
 
 -- Who in the group is dead now, so only a death from here on counts (a
@@ -737,7 +761,7 @@ function Auto.OnEnteringWorld(isLogin, isReload)
     ready = true
     inGroup = GroupAnswer()
     pulled, deathSeen, pendingWhy, pendingInside, insideWait, joinedAt = false, false, nil, nil, false, nil
-    lastMissing, groupUnsure, pendingFire, unnoted = nil, false, nil, nil
+    lastMissing, groupUnsure, pendingFire, unnoted, raised = nil, false, nil, nil, nil
     -- What you wear at a login was there already: noted, not added.
     fireSeen.auras, fireSeen.unsure, fireSeen.known = {}, true, false
     Resync(false)
@@ -807,6 +831,8 @@ function Auto.OnUnitHealth(unit)
     local isDead = ns.Util.ReadGameValues(UnitIsDeadOrGhost, unit)
     if isDead == false then
         dead[name] = nil
+        -- Alive: their next death counts for the look again (#602).
+        if raised then raised[name] = nil end
         -- Alive again: an old resurrection or refusal note doesn't hold their
         -- next death (#599).
         ns.Resurrect.Forget(name)
@@ -818,6 +844,32 @@ function Auto.OnUnitHealth(unit)
     else
         OnDeath()
     end
+end
+
+-- The look's resurrection trigger (#602): while "after a death in my
+-- group" is on, a dead member your resurrection can reach now
+-- (Resurrect.Next: the setting on, in range, enough mana, none on its way;
+-- nobody in a fight) who wasn't counted turns buff mode on. Every one it
+-- can reach is counted, whether buff mode is on or not, so it counts once
+-- per death; a member is forgotten once the game plainly shows them alive.
+-- Not while you ride: nothing is counted then, so the first look after you
+-- dismount or land answers it. TurnOn refuses in a battleground's battle.
+-- After a login the first look only notes who it can reach. Only the looks
+-- call it, and they start once the login has finished.
+function CheckRaise()
+    if Cfg().autoOnDeath ~= true or ns.Util.Riding() then return end
+    for name, unit in pairs(raised and GroupUnitNames() or {}) do
+        if ns.Util.ReadGameValues(UnitIsDeadOrGhost, unit) == false then raised[name] = nil end
+    end
+    local reachable = {}
+    ns.Resurrect.Next(reachable)
+    local first
+    for _, offer in ipairs(reachable) do
+        if raised and not raised[offer.name] then first = first or offer end
+    end
+    raised = raised or {}
+    for _, offer in ipairs(reachable) do raised[offer.name] = true end
+    if first then TurnOn("your resurrection can reach " .. ns.Util.DisplayName(first.name)) end
 end
 
 -- A battleground stopped being quiet (Battleground.Update): a trigger it
