@@ -669,17 +669,19 @@ describe("Resurrect with buff button (#599)", function()
             assert.is_false(ns.BuffMode.IsOn())
         end)
 
-        -- UnitIsDeadOrGhost answers a secret for unit while fn runs.
-        local function deathUnreadable(unit, fn)
-            local real = _G.UnitIsDeadOrGhost
-            _G.UnitIsDeadOrGhost = function(u)
-                if u == unit then return wow.secret(real(u)) end
-                return real(u)
+        -- The game function api answers secrets for unit while fn runs.
+        local function unreadable(api, unit, fn)
+            local real = _G[api]
+            _G[api] = function(u, ...)
+                if u ~= unit then return real(u, ...) end
+                local a, b = real(u, ...)
+                return wow.secret(a), b ~= nil and wow.secret(b) or nil
             end
             local ok, err = pcall(fn)
-            _G.UnitIsDeadOrGhost = real
+            _G[api] = real
             assert(ok, err)
         end
+        local function deathUnreadable(unit, fn) unreadable("UnitIsDeadOrGhost", unit, fn) end
 
         it("(black) turned off by you while their death can't be read, and never announced: it counts", function()
             auto()
@@ -861,6 +863,46 @@ describe("Resurrect with buff button (#599)", function()
             wow.state.units.party2.outOfSpellRange = nil
             look()
             assert.is_true(ns.BuffMode.IsAuto(), "Bob reachable now")
+        end)
+
+        for _, api in ipairs({ "UnitExists", "UnitIsUnit", "UnitIsDeadOrGhost", "UnitName" }) do
+            it("(black) after a /reload, a first look that can't read one member's " .. api .. " notes nothing: "
+                .. "the next one notes", function()
+                auto()
+                ns.db.buffBack.autoOnDeath = false
+                wow.killUnit("party1")
+                ns.db.buffBack.autoOnDeath = true
+                wow.reloadInPlace(false, { keepTimers = true })
+                unreadable(api, "party1", look)
+                for _ = 1, 3 do look() end
+                assert.is_false(ns.BuffMode.IsOn(), "dead and reachable since before the reload")
+            end)
+        end
+
+        it("(black) after a /reload, a first look that reaches Bob but can't read Ann's slot notes nothing", function()
+            auto()
+            group("party", { "Ann-Vale", "Bob-Reed" })
+            ns.db.buffBack.autoOnDeath = false
+            wow.killUnit("party1")
+            wow.killUnit("party2")
+            ns.db.buffBack.autoOnDeath = true
+            wow.reloadInPlace(false, { keepTimers = true })
+            unreadable("UnitExists", "party1", look)
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn(), "both dead and reachable since before the reload")
+        end)
+
+        it("(black) counted while buff mode is on: after #599's trigger and its timeout, the look doesn't "
+            .. "turn it on again for that death", function()
+            auto()
+            ns.db.buffBack.autoOffMinutes = 1
+            look()
+            wow.killUnit("party1") -- in range: the death trigger turns it on
+            assert.is_true(ns.BuffMode.IsAuto())
+            wow.advance(61)
+            assert.is_false(ns.BuffMode.IsOn(), "the timeout")
+            for _ = 1, 3 do look() end
+            assert.is_false(ns.BuffMode.IsOn(), "counted once")
         end)
 
         it("(black) after a login or /reload, the first look only notes who it can reach", function()

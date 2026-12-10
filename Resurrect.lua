@@ -210,8 +210,9 @@ end
 -- { name, unit, spell, icon, castIds, ghost, resurrect = true } appended
 -- to out (when given). Returns the first, or nil and why not (nil when the
 -- setting is off, or you have no resurrection spell: then nothing is said).
--- Third, true when the look was whole: solo, nobody dead, or (with out
--- given) every dead member looked at, the group and you read (#602: buff
+-- Third, true when the look was whole: solo, or the group and you read,
+-- every slot's member, whether it's you and whether they're dead read, and
+-- (with out given) every dead member's name read and looked at (#602: buff
 -- mode's first look after a login notes only from a whole one).
 function Resurrect.Next(out)
     if not Resurrect.On() then return nil end
@@ -225,26 +226,34 @@ function Resurrect.Next(out)
     -- theirs: a second death after they accepted, or after a refusal, is a
     -- new one, offered at once.
     local noted = next(given) ~= nil or next(heldBack) ~= nil
-    local units = {}
+    local units, whole = {}, true
     for i = 1, count do
         local unit = prefix .. i
-        if Read(UnitExists, unit) == true and Read(UnitIsUnit, unit, "player") == false then
+        local exists = Read(UnitExists, unit)
+        local me = exists == true and Read(UnitIsUnit, unit, "player")
+        if exists == true and me == false then
             local dead = Read(UnitIsDeadOrGhost, unit)
             if dead == true then
                 units[#units + 1] = unit
-            elseif dead == false and noted then
-                local name = Util.UnitFullName(unit)
+            elseif dead == false then
+                local name = noted and Util.UnitFullName(unit)
                 if name then Resurrect.Forget(name) end
+            else
+                whole = false
             end
+        elseif exists ~= false and me ~= true then
+            -- Whether the slot holds someone else can't be read.
+            whole = false
         end
     end
-    if #units == 0 then return nil, nil, true end
+    if #units == 0 then return nil, nil, whole end
     local why = YouCant(spell)
     if why then return nil, "Resurrect: " .. why end
     local flaggedOk = ns.GroupBuffs.FlaggedMayBeBuffed()
     local first, firstWhy
     for _, unit in ipairs(units) do
         local name = Util.UnitFullName(unit)
+        if name == nil then whole = false end
         local cant = name == nil and "a name can't be read" or TheyCant(unit, name, spell, flaggedOk)
         if cant then
             firstWhy = firstWhy or ((name and Util.DisplayName(name) or "a dead member") .. ": " .. cant)
@@ -256,8 +265,8 @@ function Resurrect.Next(out)
             out[#out + 1] = offer
         end
     end
-    if first then return first, nil, true end
-    return nil, "Resurrect " .. firstWhy, true
+    if first then return first, nil, whole end
+    return nil, "Resurrect " .. firstWhy, whole
 end
 
 -- Whether a dead member is waiting for your resurrection now (buff mode's
