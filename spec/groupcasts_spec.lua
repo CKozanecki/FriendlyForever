@@ -1,8 +1,8 @@
--- Spec: #41, #256, #302, #165, #408, #461, #459, #491
+-- Spec: #41, #256, #302, #165, #408, #461, #459, #491, #611
 -- Group versions in buff mode: Arcane Brilliance, the Prayers and Gift of the
 -- Wild are offered before the single buff when you know them, carry the
--- reagent, and enough of the party (in a raid, the subgroup) is missing the
--- buff. Never aimed at a member the safety rules skip, never flagging you for
+-- reagent, and enough of the party (in a raid, the whole raid: #611) is
+-- missing the buff. Never aimed at a member the safety rules skip, never flagging you for
 -- PvP, never against your rules; anything unreadable gives single buffs.
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")
@@ -205,27 +205,27 @@ describe("Group versions in buff mode (#41)", function()
             assert.is_nil(button.subtitle:GetText():find("buffing one at a time"), "off is the player's choice: no note")
         end)
 
-        it("in a raid, aims at the subgroup with the most members missing it", function()
+        it("in a raid, is aimed at and counts every raid member it would cover, whatever their subgroup (#611)", function()
             boot()
             raid({ "Ann-Vale", "Bo-Fern", "Cid-Rock", "Dot-Moss", "Eve-Hill", "Fay-Reed", "Gus-Lane" })
             local groups = { 1, 3, 3, 3, 3, 1, 1 }
             for i, g in ipairs(groups) do wow.state.units["raid" .. i].subgroup = g end
-            assert.are.equal("Bo Fern: Arcane Brilliance", armed())
-            assert.are.equal("Group 3 (4 missing)", button.title:GetText())
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            assert.are.equal("Raid (7 missing)", button.title:GetText())
             assert.are.equal("Arcane Brilliance", button.subtitle:GetText())
             wow.pressKey("MOUSEWHEELUP")
-            assert.are.same({ "Bo-Fern", "Cid-Rock", "Dot-Moss", "Eve-Hill" }, wow.casts[1].covered)
-            -- Group 1 has 3 missing: its turn next.
-            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
-            assert.are.equal("Group 1 (3 missing)", button.title:GetText())
+            -- One cast reaches the whole raid, you (your own raid slot) included.
+            assert.are.same({ "Ann-Vale", "Bo-Fern", "Cid-Rock", "Dot-Moss", "Eve-Hill", "Fay-Reed", "Gus-Lane", "Me" },
+                wow.casts[1].covered)
+            assert.is_nil(armed(), "nobody is left to buff")
         end)
 
-        it("in a raid, never counts members of other subgroups together", function()
+        it("in a raid, counts members of every subgroup together (#611)", function()
             boot()
             raid({ "Ann-Vale", "Bo-Fern", "Cid-Rock", "Dot-Moss" })
             for i = 1, 4 do wow.state.units["raid" .. i].subgroup = i end
-            assert.are.equal("Ann Vale: Arcane Intellect", armed())
-            assert.are.equal("Not enough in one group: buffing one at a time", button.subtitle:GetText())
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            assert.are.equal("Raid (4 missing)", button.title:GetText())
         end)
 
         it("knowing both ranks of a Prayer or Gift: the highest rank's reagent is the one that counts", function()
@@ -291,7 +291,7 @@ describe("Group versions in buff mode (#41)", function()
             assert.are.equal("Dot Moss: Arcane Intellect", armed())
         end)
 
-        it("a press whose group moves between its halves says the group the up half cast on", function()
+        it("a press whose members change subgroup between its halves still casts on the raid (#611)", function()
             boot()
             raid({ "Ann-Vale", "Bo-Fern", "Cid-Rock" })
             armed()
@@ -303,7 +303,7 @@ describe("Group versions in buff mode (#41)", function()
             wow.runMacro(button:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText))
             wow.run(button, "PostClick", "LeftButton", false)
             wow.hardware = false
-            assert.are.equal("Cast Arcane Brilliance on Group 2.", button.result:GetText())
+            assert.are.equal("Cast Arcane Brilliance on Raid.", button.result:GetText())
         end)
 
         it("right-click says what it skipped", function()
@@ -313,12 +313,14 @@ describe("Group versions in buff mode (#41)", function()
             assert.are.equal("Skipping Arcane Brilliance on your party for 5 minutes.", button.result:GetText())
         end)
 
-        it("with two groups equally short, takes the first in group order", function()
+        it("in a raid, two subgroups' members are one cast, aimed at the first in raid order (#611)", function()
             boot()
             raid({ "Ann-Vale", "Bo-Fern", "Cid-Rock", "Dot-Moss", "Eve-Hill", "Fay-Reed" })
             for i, g in ipairs({ 2, 2, 2, 1, 1, 1 }) do wow.state.units["raid" .. i].subgroup = g end
             assert.are.equal("Ann Vale: Arcane Brilliance", armed())
-            assert.are.equal("Group 2 (3 missing)", button.title:GetText(), "the first member's group, not the lowest number")
+            assert.are.equal("Raid (6 missing)", button.title:GetText())
+            wow.press(button, "RightButton")
+            assert.are.equal("Skipping Arcane Brilliance on Raid for 5 minutes.", button.result:GetText())
         end)
 
         it("right-click leaves that group out for 5 minutes, singles still offered", function()
@@ -381,19 +383,15 @@ describe("Group versions in buff mode (#41)", function()
             assert.is_nil(armed())
         end)
 
-        it("when the group version does not cover you, you come first, then the group", function()
+        it("in a raid the group version covers you too, whatever your subgroup (#611)", function()
             boot({ buffSelf = true })
             raid({ "Ann-Vale", "Bo-Fern", "Cid-Rock" })
-            wow.addUnit("raid4", wow.state.units.player)
             wow.state.units.player.subgroup = 2
             wow.fire("GROUP_ROSTER_UPDATE")
-            assert.are.equal("me: Arcane Intellect", armed(), "you first (#204)")
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "it covers you: no single cast on you first")
+            assert.are.equal("Raid (4 missing)", button.title:GetText())
             wow.pressKey("MOUSEWHEELUP")
-            wow.gainBuff({ spellId = INTELLECT, sourceUnit = "player" })
-            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
-            assert.are.equal("Group 1 (3 missing)", button.title:GetText())
-            wow.pressKey("MOUSEWHEELUP")
-            for _, id in ipairs(wow.casts[2].covered) do assert.are_not.equal("Me", id) end
+            assert.are.same({ "Ann-Vale", "Bo-Fern", "Cid-Rock", "Me" }, wow.casts[1].covered)
         end)
 
         it("never aims a group cast at you, even when you are the only one missing", function()
@@ -433,7 +431,7 @@ describe("Group versions in buff mode (#41)", function()
             end
         end)
 
-        it("an unreadable subgroup in a raid gives single buffs, saying so", function()
+        it("in a raid, no subgroup is read: an unreadable one changes nothing (#611)", function()
             local names = { "Ann-Vale", "Bo-Fern", "Cid-Rock", "Dot-Moss" }
             for label, setup in pairs({
                 secret = function() wow.state.units.raid2.secrets = { subgroup = true } end,
@@ -447,9 +445,9 @@ describe("Group versions in buff mode (#41)", function()
                 boot()
                 raid(names)
                 setup()
-                assert.are.equal("Ann Vale: Arcane Intellect", armed(), label)
-                assert.are.equal("can't read the raid's subgroups: buffing one at a time",
-                    button.subtitle:GetText(), label)
+                assert.are.equal("Ann Vale: Arcane Brilliance", armed(), label)
+                assert.are.equal("Raid (4 missing)", button.title:GetText(), label)
+                assert.are.same({}, wow.errors, label)
             end
         end)
 
@@ -678,7 +676,7 @@ describe("Group versions in buff mode (#41)", function()
             assert.are.same({}, wow.errors)
         end)
 
-        it("in a raid, a slot that can't be read stops every subgroup's group version: its subgroup can't be told (#302)", function()
+        it("in a raid, a slot that can't be read stops the raid's group version: whom it covers can't be told (#302)", function()
             local names = { "Ann-Vale", "Bo-Fern", "Cid-Rock", "Dot-Moss", "Eve-Hill", "Fay-Reed" }
             -- raid6 is Fay, in the other subgroup; raid7 holds nobody the
             -- client knows of, but the game won't say so.
@@ -689,7 +687,7 @@ describe("Group versions in buff mode (#41)", function()
                     raid(names)
                     for i = 4, 6 do wow.state.units["raid" .. i].subgroup = 2 end
                     assert.are.equal("Ann Vale: Arcane Brilliance", armed(), where .. ": readable, as before")
-                    assert.are.equal("Group 1 (3 missing)", button.title:GetText(), where)
+                    assert.are.equal("Raid (6 missing)", button.title:GetText(), where)
                     answerFor(token, answer)
                     assert.are.equal("Ann Vale: Arcane Intellect", armed(), where)
                     assert.are.equal("can't read a group member: buffing one at a time",
@@ -752,9 +750,10 @@ describe("Group versions in buff mode (#41)", function()
             wow.state.units.player.role = "TANK"
             ns.db.buffBack.whoGets = { fortitude = { rule = "notTanks" } }
             assert.are.equal("Ann Vale: Power Word: Fortitude", armed())
-            -- In another subgroup you are not covered.
+            -- In another subgroup you are covered all the same (#611): your rule still stops it.
             wow.state.units.player.subgroup = 2
-            assert.are.equal("Ann Vale: Prayer of Fortitude", armed())
+            assert.are.equal("Ann Vale: Power Word: Fortitude", armed())
+            assert.is_truthy(button.subtitle:GetText():find("your rules leave you out", 1, true), button.subtitle:GetText())
         end)
 
         it("buff back to a stranger is unchanged: the single buff", function()
@@ -1096,7 +1095,7 @@ describe("Group versions in buff mode (#41)", function()
 
                 -- Which hazards a group stands behind, read from the simulated
                 -- client's state alone (never from what the button holds): a
-                -- subgroup (or the party) where at least the threshold of
+                -- raid (or the party: #611, the whole raid is one group) where at least the threshold of
                 -- members who can be buffed lack Fortitude, and exactly one
                 -- thing would make a group cast harmful. Returns the hazard
                 -- names of such groups, or an empty list. While a slot is
@@ -1112,11 +1111,11 @@ describe("Group versions in buff mode (#41)", function()
                     end
                     local hidden = hiddenSlot and wow.state.units[hiddenSlot]
                     if (wow.state.items[ITEM.holyCandle] or 0) < 1 then return found end
-                    local inRaid = wow.state.groupType == "raid"
                     local byGroup = {}
                     for _, token in ipairs(tokens()) do
                         local u = wow.state.units[token]
-                        local key = inRaid and (u.subgroup or 1) or 1
+                        -- One group: the party, or the whole raid (#611).
+                        local key = 1
                         byGroup[key] = byGroup[key] or {}
                         table.insert(byGroup[key], u)
                     end

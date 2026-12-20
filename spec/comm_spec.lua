@@ -1,4 +1,4 @@
--- Spec: #32, #46, #70, #325, #497
+-- Spec: #32, #46, #70, #325, #497, #611
 -- The hidden channel between copies of the addon: addon messages over the
 -- game's own routes, with every incoming message treated as untrusted.
 local wow = require("spec.support.wow")
@@ -115,8 +115,9 @@ describe("Hidden channel", function()
                 assert.are.equal("1;HELLO;Ann-Vale;" .. TOC_VERSION .. ";0", sentBy(a)[1].text)
                 -- B answers on the same route and A learns of it too. Each
                 -- received one hello (in a raid, each also hears the other's
-                -- raid split share, #70, and its raid assignments check-in, #497).
-                local shares = case.route == "RAID" and 2 or 0
+                -- raid assignments check-in, #497; only paladins share out
+                -- Blessings, #70, #611, and these two aren't).
+                local shares = case.route == "RAID" and 1 or 0
                 sayHelloFrom(b, case.route)
                 knows(a, b)
                 wow.use(b); assert.are.equal(1 + shares, count(b.ns, "commReceived"))

@@ -1,5 +1,5 @@
--- Spec: #372, #443, #497
--- The raid buff split reads the raid as buff mode does (#372):
+-- Spec: #372, #443, #497, #611
+-- The raid Blessing split reads the raid as buff mode does (#372):
 -- GroupBuffs.RaidAnswer, which believes IsInRaid() only when the raid's
 -- slots agree. Only a believable "not in a raid" ends the split or forgets
 -- its peers; one roster update whose answer is a secret, or false in a raid,
@@ -8,9 +8,9 @@
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")
 
-local FORT, SPIRIT, SHADOW = 10938, 27841, 10958
-local PRIEST_SPELLS = { [FORT] = true, [SPIRIT] = true, [SHADOW] = true }
-local ORDER = { "fortitude", "spirit", "shadow" }
+local KINGS, WISDOM_1, MIGHT_1 = 20217, 19742, 19740
+local PALADIN_SPELLS = { [KINGS] = true, [WISDOM_1] = true, [MIGHT_1] = true }
+local ORDER = { "kings", "wisdom", "might" }
 
 local function keysOf(share)
     local out = {}
@@ -60,9 +60,9 @@ describe("The raid buff split reads the raid as buff mode does (#372)", function
         end
         names[#names + 1] = "Tor-Axe"
         wow.setGroup("raid", names)
-        for i = 1, #names - 1 do wow.state.units["raid" .. i].class = "PRIEST" end
+        for i = 1, #names - 1 do wow.state.units["raid" .. i].class = "PALADIN" end
         wow.state.units["raid" .. #names].class = "WARRIOR"
-        wow.addUnit("raid" .. (#names + 1), { name = c.name, surname = c.surname, id = c.full, class = "PRIEST" })
+        wow.addUnit("raid" .. (#names + 1), { name = c.name, surname = c.surname, id = c.full, class = "PALADIN" })
         wow.fire("GROUP_ROSTER_UPDATE")
     end
 
@@ -77,9 +77,9 @@ describe("The raid buff split reads the raid as buff mode does (#372)", function
         for _, p in ipairs({ { "Ann", "Vale" }, { "Bob", "Lake" } }) do
             local c = wow.newClient({ name = p[1], surname = p[2], db = { buffBack = { buffOrder = ORDER } },
                 before = function(state)
-                    state.class = "PRIEST"
+                    state.class = "PALADIN"
                     state.knownSpells = {}
-                    for id in pairs(PRIEST_SPELLS) do state.knownSpells[id] = true end
+                    for id in pairs(PALADIN_SPELLS) do state.knownSpells[id] = true end
                 end })
             c.ns.BuffMode.Set(true)
             clients[#clients + 1] = c
@@ -106,8 +106,8 @@ describe("The raid buff split reads the raid as buff mode does (#372)", function
     end
 
     it("in a real raid the split works as before (white)", function()
-        -- Two priests, three buffs: one gives one, the other two.
-        assert.are.equal("fortitude,shadow,spirit", share(clients[1]) .. "," .. share(clients[2]))
+        -- Two paladins, three Blessings: one gives one, the other two.
+        assert.are.equal("kings,might,wisdom", share(clients[1]) .. "," .. share(clients[2]))
         wow.use(clients[1])
         assert.are.equal(1, clients[1].ns.RaidSplit.PeerCount())
     end)
@@ -239,7 +239,7 @@ describe("The raid buff split reads the raid as buff mode does (#372)", function
         assert.are.equal(1, clients[1].ns.RaidSplit.PeerCount(), "Ann hears Bob")
         wow.use(clients[2])
         assert.are.equal(1, clients[2].ns.RaidSplit.PeerCount(), "Bob hears Ann")
-        assert.are.equal("fortitude,shadow,spirit", share(clients[1]) .. "," .. share(clients[2]))
+        assert.are.equal("kings,might,wisdom", share(clients[1]) .. "," .. share(clients[2]))
         local before = raidSends(clients[1])
         local BEATS = 5
         wow.advanceAll(net, split.HEARTBEAT * BEATS, 0.5)
@@ -349,7 +349,7 @@ describe("The raid buff split reads the raid as buff mode does (#372)", function
                     wow.setGroup(nil)
                 elseif roll == 3 then
                     wow.setGroup("raid", { "Bob-Lake", "Tor-Axe" })
-                    wow.addUnit("raid3", { name = "Ann", surname = "Vale", id = "Ann-Vale", class = "PRIEST" })
+                    wow.addUnit("raid3", { name = "Ann", surname = "Vale", id = "Ann-Vale", class = "PALADIN" })
                 end
                 local how = HOWS[random.random(#HOWS)]
                 answer(how)

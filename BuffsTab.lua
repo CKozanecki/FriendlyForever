@@ -554,7 +554,8 @@ function BuffsTab.Create(content, tabsBottom)
     end)
     w.soloOwnBuffs = Check("soloOwnBuffs", "Offer my own buffs when I'm not in a group",
         ns.Options.SOLO_OWN_BUFFS_TOOLTIP)
-    w.raidSplit = Check("raidSplit", "Share buffs with other copies in raids", ns.Options.RAID_SPLIT_TOOLTIP)
+    w.raidSplit = Check("raidSplit", "Share out Blessings with other paladins in raids",
+        ns.Options.RAID_SPLIT_TOOLTIP)
     who.raidHeader = ui.Label(area, "", "GameFontNormalSmall")
     local mostBlessings = 0
     for _, list in pairs(ns.BuffData.CLASSES) do

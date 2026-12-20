@@ -1,4 +1,4 @@
--- Spec: #350, #408, #419, #491
+-- Spec: #350, #408, #419, #491, #611
 -- The shaman's Water Walking is offered only when someone asks for it in
 -- chat (#40; the owner's decision on #350): "water walking", "ww" or "walk
 -- on water". Buff back and buff mode never offer it unasked, and the water
@@ -217,7 +217,7 @@ describe("Water Walking, offered only on request", function()
             assert.are.same({}, offeredKeys())
         end)
 
-        it("a raid's buff split never shares it, even when a copy says it gives it", function()
+        it("a raid's Blessing split never shares it, even when a copy says it gives it (#611)", function()
             -- Two shamans' copies in a raid, both knowing both buffs, buff mode on.
             local clients = {}
             for _, p in ipairs({ { "Ann", "Vale" }, { "Bob", "Lake" } }) do
@@ -240,17 +240,21 @@ describe("Water Walking, offered only on request", function()
             wow.advanceAll(net, 30, 0.5)
             local ann = clients[1]
             wow.use(ann)
-            local mine, shares = ann.ns.RaidSplit.Current()
-            assert.is_truthy(mine, "a split: " .. tostring(shares))
-            -- Bob's copy says it gives Water Walking: it's no buff the split shares.
+            -- Only Blessings are shared out (#611): shamans have none, so no split.
+            local walking = ann.ns.BuffData.ByKey("waterwalking")
+            assert.is_false(ann.ns.RaidSplit.Shared(walking))
+            local mine, why = ann.ns.RaidSplit.Current()
+            assert.is_nil(mine)
+            assert.are.equal("your class has no Blessings to share", why)
+            -- Bob's copy says it gives Water Walking: still no split, and
+            -- it's still offered only when asked for.
             ann.ns.RaidSplit.OnShare("Bob-Lake", "waterwalking,waterbreathing", "", false)
-            mine, shares = ann.ns.RaidSplit.Current()
-            assert.is_truthy(mine)
-            for name, share in pairs(shares) do
-                assert.is_nil(share.waterwalking, name .. " is given Water Walking")
-            end
-            assert.is_nil(mine.waterwalking)
-            assert.is_false(ann.ns.RaidSplit.Covers(ann.ns.BuffData.ByKey("waterwalking")))
+            assert.is_nil((ann.ns.RaidSplit.Current()))
+            assert.is_true(ann.ns.RaidSplit.Covers(walking))
+            local list = {}
+            ann.ns.GroupBuffs.Next(list)
+            for _, offer in ipairs(list) do assert.are_not.equal("waterwalking", offer.buff.key) end
+            assert.are.same({}, wow.errors)
         end)
     end)
 

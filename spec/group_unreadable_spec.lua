@@ -1,4 +1,4 @@
--- Spec: #322
+-- Spec: #322, #611
 -- Buff mode's group look when the game won't say whether you're in a raid or
 -- a group: GroupBuffs.Next is never settled then, and offers no group
 -- version, since a raid taken for a party is only your own subgroup.
@@ -45,8 +45,10 @@ describe("Buff mode when IsInRaid() or IsInGroup() can't be read (#322)", functi
         _G[fn] = UNREADABLE[answer]
     end
 
-    it("readable, a raid behaves as before: the subgroup missing it is offered, and it settles once all have it (black)", function()
+    it("readable, a raid behaves as before: those missing it are offered, and it settles once all have it (black)", function()
         bootRaid()
+        -- Two missing are enough, so the raid's group version isn't held back (#611).
+        ns.db.buffBack.groupEnough = 2
         subgroupOneBuffed()
         local offer = ns.GroupBuffs.Next()
         assert.are.equal("Cid", offer and offer.name:match("^[^%-]+"))

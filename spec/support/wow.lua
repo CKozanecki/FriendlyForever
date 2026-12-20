@@ -554,8 +554,9 @@ M.RESURRECT_CAST_SECONDS = 10
 M.NOT_DEAD_ERROR = "Target is not dead"
 M.NO_MANA_ERROR = "Not enough mana"
 M.IN_PROGRESS_ERROR = "Another action is in progress"
--- The group versions (#41): each covers the target's party (in a raid, their
--- subgroup) and uses one reagent, by item ID, as in Classic Era, and as
+-- The group versions (#41): each covers the target's party (in a raid, the
+-- whole raid: WoW Forever's, the owner, 2026-12-20, #611) and uses one
+-- reagent, by item ID, as in Classic Era, and as
 -- Forever's own data has them (docs/forever-facts.md, #202). Kept apart from the addon's table (BuffData.lua).
 M.ITEM = { arcanePowder = 17020, holyCandle = 17028, sacredCandle = 17029, wildBerries = 17021,
     wildThornroot = 17026, symbolOfKings = 21177 }
@@ -1241,7 +1242,9 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         state.items[id] (0 when unset); GetRaidRosterInfo(i)
 --                         answers for the unit "raid"..i, its subgroup third
 --                         (unit.subgroup, 1 unless set). A group cast covers
---                         the target's party (a raid's subgroup) less anyone
+--                         the target's party (in a raid, the whole raid,
+--                         every subgroup: a fact, the owner, 2026-12-20,
+--                         #611) less anyone
 --                         offline, dead, out of range or sight, uses one
 --                         reagent, and fails with none: the reagents are
 --                         Classic's, and as Forever's own data has them
@@ -1445,8 +1448,10 @@ local function conditionsHold(list, unit)
 end
 
 -- The group members a group version cast on target reaches (#41): the
--- target's party, in a raid their subgroup (unit.subgroup, 1 unless set),
--- less anyone offline, dead, out of range or out of sight. Unit tokens.
+-- target's party, in a raid the whole raid whatever the subgroup (#611, the
+-- owner: WoW Forever's group buffs cover the raid), less anyone offline,
+-- dead, out of range or out of sight; a Greater Blessing, the target's
+-- class. Unit tokens.
 local function groupCovered(target, byClass)
     local inRaid = M.state.groupType == "raid" or M.state.raidSized
     -- A unit's class: yours is the client's.
@@ -1458,11 +1463,9 @@ local function groupCovered(target, byClass)
     for token, u in pairs(M.state.units) do
         if (token:find("^party%d") or token:find("^raid%d"))
             and not u.offline and not u.dead and not u.outOfRange and not u.hidden then
-            local same
+            local same = true
             if byClass then
                 same = classOf(u) ~= nil and classOf(u) == classOf(target)
-            else
-                same = not inRaid or (u.subgroup or 1) == (target.subgroup or 1)
             end
             if same then out[#out + 1] = token end
         end

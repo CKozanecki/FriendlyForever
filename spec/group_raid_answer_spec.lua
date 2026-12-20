@@ -1,4 +1,4 @@
--- Spec: #346, #370
+-- Spec: #346, #370, #611
 -- Buff mode's group look believes IsInRaid() only when the group's slots
 -- agree with it, as the PvP rule's EveryoneInside does (#335): not a raid
 -- means raid1 is empty, a raid means one of raid1..40 is you. An answer the
@@ -84,14 +84,22 @@ describe("Buff mode's group look believes IsInRaid() only when the slots agree (
         assert.are.same({}, wow.errors)
     end)
 
-    it("a real raid behaves as before: each subgroup's group version, then settled once all have it (white)", function()
+    it("a real raid: the raid's group version, then settled once all have it (white, #611)", function()
         bootRaid()
         local offer = ns.GroupBuffs.Next()
         assert.are.equal("Arcane Brilliance", offer and offer.spell)
-        assert.are.equal("Group 1", offer.cast.label)
+        assert.are.equal("Raid", offer.cast.label)
+        assert.are.equal(5, offer.cast.count, "both subgroups")
         buff(SUBGROUP_ONE)
+        -- Two missing, fewer than 3: the group version waits, and no single buff goes (#611).
+        local held, heldWhy, heldSettled = ns.GroupBuffs.Next()
+        assert.is_nil(held)
+        assert.are.equal("Only 2 in range missing it, Arcane Brilliance waits for 3", heldWhy)
+        assert.is_true(heldSettled)
+        ns.db.buffBack.groupEnough = 2
         offer = ns.GroupBuffs.Next()
         assert.are.equal("Cid", first(offer and offer.name), "subgroup 2 is still missing it")
+        assert.are.equal("Raid", offer.cast.label)
         buff(SUBGROUP_TWO)
         local none, why, settled = ns.GroupBuffs.Next()
         assert.is_nil(none)
@@ -233,11 +241,10 @@ describe("Buff mode's group look believes IsInRaid() only when the slots agree (
         for _, entry in ipairs(list) do
             if entry.cast then
                 labels[#labels + 1] = entry.cast.label
-                assert.is_true(entry.cast.count <= 4, entry.cast.label .. ": no more than your subgroup")
+                assert.are.equal(5, entry.cast.count, entry.cast.label .. ": the whole raid (#611)")
             end
         end
-        -- Subgroup 2's two members are too few for a group version.
-        assert.are.same({ "Group 1" }, labels, "read as one party, it would be \"your party\"")
+        assert.are.same({ "Raid" }, labels, "read as one party, it would be \"your party\"")
         assert.are.same({}, wow.errors)
     end)
 
@@ -246,6 +253,8 @@ describe("Buff mode's group look believes IsInRaid() only when the slots agree (
         local button = ns.BuffButton.Frame()
         raid()
         assert.is_true(ns.BuffMode.IsAuto(), "joining with someone close by turned it on")
+        -- Two missing are enough, so the raid's group version isn't held back (#611).
+        ns.db.buffBack.groupEnough = 2
         buff(SUBGROUP_ONE)
         lie(false)
         ns.BuffButton.Refresh()
@@ -281,6 +290,10 @@ describe("Buff mode's group look believes IsInRaid() only when the slots agree (
             for _ = 1, 5 do random.random() end
             ns = mage({ autoBuffMode = true })
             wow.state.items[wow.ITEM.arcanePowder] = 1000
+            -- With 1 enough, the raid's group version never holds single
+            -- buffs back (#611), so "settled" still means everyone in reach
+            -- wears it; the hold has its own spec (spec/raidwide_spec.lua).
+            ns.db.buffBack.groupEnough = 1
             ns.BuffButton.Frame()
             local mode, lieState = "truth", seed
             local realRaid = _G.IsInRaid

@@ -143,7 +143,7 @@ function handlers.ADDON_LOADED(name)
         -- Forget this raid's Blessings as you leave it, so they can't carry
         -- into the next raid (BuffRules.lua).
         ns.BuffRules.CheckRaid()
-        -- Who shares out the raid's buffs (RaidSplit.lua, #70).
+        -- Who shares out the raid's Blessings (RaidSplit.lua, #70).
         ns.RaidSplit.OnRosterUpdate()
         -- The raid leader's assignments (#497): forgotten as you leave, cleared by a new leader.
         ns.RaidLead.OnRosterUpdate()
@@ -679,7 +679,7 @@ local commands = {
         ns.Print("/friendly move - unlock or lock the buff button to drag it")
         ns.Print("/friendly buffmode [on | off | key <key>] - lend a key (the mouse wheel) to the buff button")
         ns.Print("/friendly blessings [all | might wisdom ...] - paladins: the Blessings you give in this raid")
-        ns.Print("/friendly raid - the raid leader's buff assignments (experimental)")
+        ns.Print("/friendly raid - the raid leader's Blessing assignments (experimental)")
     end,
     profile = ProfileCommand,
     export = function() ns.ShowExport() end,

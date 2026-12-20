@@ -1116,7 +1116,7 @@ test("the list shows a group cast as one row, and its text stays inside", functi
         local region = shown[1].text
         for _, worst in ipairs({
             "> Party (4): Prayer of Shadow Protection",
-            "> Group 3 (5): Prayer of Shadow Protection",
+            "> Raid (40): Prayer of Shadow Protection",
             "> Warlocks (12): Greater Blessing of Wisdom",
             "> Warriors (40): Greater Blessing of Wisdom",
         }) do

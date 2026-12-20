@@ -1,10 +1,15 @@
--- The raid buff split (#70): copies of the addon in the same raid share out
--- the buffs their class has in common, so three priests give Fortitude,
--- Spirit and Shadow Protection between them instead of all racing to give
--- Fortitude, and two paladins give different Blessings.
+-- The raid Blessing split (#70): paladins' copies of the addon in the same
+-- raid share out their Blessings, so two paladins give different Blessings
+-- (a player keeps only one Blessing from each paladin).
+--
+-- Only Blessings (#611, the owner, 2026-12-20): in WoW Forever every other
+-- group buff covers the whole raid, so priests', mages' and druids' buffs
+-- (and every other buff that isn't a Blessing) need no sharing out. Copies
+-- of those classes say nothing here, and keys that aren't Blessings are
+-- dropped from what anyone says.
 --
 -- Each copy announces over the hidden channel (Comm.lua, SHARE on the RAID
--- route) the buffs it can give, in its buff order, and the Blessings set by
+-- route) the Blessings it can give, in its buff order, and those set by
 -- hand for this raid ("My Blessings in this raid", BuffRules.lua, #68).
 -- Every copy then runs the same deterministic split on the same list, with
 -- no leader and no voting (Split, below), and buff mode offers you only
@@ -15,7 +20,7 @@
 -- already checked its form and that its sender is its subject; here a
 -- sender who isn't in your raid now, isn't your class (read from the game,
 -- never from the message) or is offline is ignored, and keys that aren't
--- your class's buffs are dropped. A message can only put its own sender
+-- your class's Blessings are dropped. A message can only put its own sender
 -- into the split, or change their own list; there is one entry per raid
 -- member at most. Anything that can't be read leaves you offered every
 -- buff, as without the split.
@@ -25,14 +30,13 @@
 -- GRACE seconds after it goes off; a copy that isn't says so once ("-").
 -- Copies re-announce every HEARTBEAT seconds; one not heard for SILENT
 -- seconds, or that leaves the raid or goes offline, drops out, and its
--- share goes back into the split. When there are more players than buffs,
--- priests, mages and druids holding the same buff split the raid's groups
--- 1-8; an extra paladin is a backup.
+-- share goes back into the split. A paladin left over when every Blessing
+-- is held is a backup.
 --
--- The raid leader and assistants can assign buffs by hand (#497,
--- RaidLead.lua): an assignment that can be met decides who offers that buff
--- to the groups it covers, over the split and over Blessings set by hand;
--- the split shares out the rest.
+-- The raid leader and assistants can assign Blessings by hand (#497,
+-- RaidLead.lua): an assignment that can be met decides who offers that
+-- Blessing to the groups it covers, over the split and over Blessings set
+-- by hand; the split shares out the rest.
 --
 -- Raids only: in a party, or alone, nothing changes.
 local _, ns = ...
@@ -52,7 +56,7 @@ RaidSplit.MIN_GAP = 10
 RaidSplit.HEARTBEAT = 60
 RaidSplit.SILENT = 180
 RaidSplit.GRACE = 300
--- The raid's groups, split between players holding the same buff.
+-- The raid's groups, as the leader's assignments name them (#497).
 RaidSplit.GROUPS = 8
 
 local RAID_UNITS = {}
@@ -72,8 +76,9 @@ local sendPending = false
 
 -- The deterministic split. players: a list of { name, keys = { key, ... }
 -- in that player's buff order, fixed = { [key] = true } or nil }. Returns
--- [name] = { [key] = true or { [group] = true } }, every player's share: a
--- buff for the whole raid, or for those groups of it.
+-- [name] = { [key] = true }, every player's share: each Blessing for the
+-- whole raid (only the leader's assignments give some groups of one:
+-- Compute).
 --
 -- 1. A player who set their Blessings by hand holds exactly those, and
 --    takes nothing else.
@@ -122,49 +127,9 @@ function RaidSplit.Split(players)
         if not took then break end
         forward = not forward
     end
-    -- 3. More players than buffs: a player still holding nothing takes, in
-    --    name order, the buff in their order that the fewest hold, Blessings
-    --    left out (a player keeps one Blessing per paladin: a spare paladin
-    --    is a backup). Then the holders of each such buff split the raid's
-    --    groups in name order: two mages get groups 1-4 and 5-8.
-    local holders = {}
-    for _, p in ipairs(list) do
-        for key in pairs(shares[p.name]) do holders[key] = (holders[key] or 0) + 1 end
-    end
-    local spread = {}
-    for _, p in ipairs(drafting) do
-        if next(shares[p.name]) == nil then
-            local best
-            for _, key in ipairs(p.keys) do
-                local buff = ns.BuffData.ByKey(key)
-                if buff and buff.family ~= "blessing" and (not best or (holders[key] or 0) < (holders[best] or 0)) then
-                    best = key
-                end
-            end
-            if best then
-                shares[p.name][best] = true
-                holders[best] = (holders[best] or 0) + 1
-                spread[best] = true
-            end
-        end
-    end
-    for key in pairs(spread) do
-        local names = {}
-        for _, p in ipairs(list) do
-            if shares[p.name][key] then names[#names + 1] = p.name end
-        end
-        local n = #names
-        for i, name in ipairs(names) do
-            local from, to = math.floor((i - 1) * RaidSplit.GROUPS / n) + 1, math.floor(i * RaidSplit.GROUPS / n)
-            if from > to then
-                shares[name][key] = nil -- more holders than groups: a backup
-            else
-                local groups = {}
-                for g = from, to do groups[g] = true end
-                shares[name][key] = groups
-            end
-        end
-    end
+    -- 3. More players than Blessings: a player still holding nothing is a
+    --    backup (a player keeps one Blessing per paladin). (Before #611 a
+    --    priest, mage or druid left over split the raid's groups here.)
     return shares
 end
 
@@ -187,14 +152,15 @@ local function MyClass()
     if type(class) == "string" and ns.BuffData.CLASSES[class] then return class end
 end
 
--- Whether buff is one the split shares: your class's, not cast on
--- yourself (Battle Shout reaches only your party: never shared), and not
--- one offered only when asked for (Water Walking, #350).
+-- Whether buff is one the split shares: a Blessing (#611: every other
+-- group buff covers the whole raid), not cast on yourself, and not one
+-- offered only when asked for (#350).
 local function Shared(buff)
-    return buff ~= nil and not buff.selfCast and not buff.requestOnly
+    return buff ~= nil and buff.family == "blessing" and not buff.selfCast and not buff.requestOnly
 end
+RaidSplit.Shared = Shared
 
--- [key] = buff for your class's shared buffs.
+-- [key] = buff for your class's shared buffs (its Blessings).
 local function ClassKeys(class)
     local out = {}
     for _, buff in ipairs(ns.BuffData.CLASSES[class] or {}) do
@@ -288,7 +254,7 @@ local function Players()
     if not class then return nil, "can't read your class" end
     local me = Util.UnitFullName("player")
     if not me then return nil, "can't read your name" end
-    if next(ClassKeys(class)) == nil then return nil, "your class has no buffs to share" end
+    if next(ClassKeys(class)) == nil then return nil, "your class has no Blessings to share" end
     if not TakingPart() then return nil, "you take part while buff mode is on" end
     local mine = MyEntry(class)
     local list = { { name = me, keys = mine.keys, fixed = mine.fixed, me = true } }
@@ -465,10 +431,9 @@ function RaidSplit.Assigned(buff)
 end
 
 -- Whether buff mode may offer buff (it's yours to give in this raid): every
--- buff when there's no split, else your share (a buff the split doesn't
--- share, such as Battle Shout, is never in it; buff mode never offers those
--- to the group). Without the split, the assignments decide only the buffs
--- they cover.
+-- buff that isn't a Blessing (#611: the split shares only Blessings), and
+-- every Blessing when there's no split, else your share. Without the
+-- split, the assignments decide only the Blessings they cover.
 function RaidSplit.Covers(buff)
     local c = Now()
     if not c.mine then return true end
@@ -752,9 +717,9 @@ local function ShareList(share)
     return table.concat(out, ", ")
 end
 
--- "Your share: Divine Spirit", and with others, "; Ann Vale has Fortitude,
--- Cid Rock has Shadow Protection"; nil when there's no split. An empty
--- share is a backup's.
+-- "Your share: Blessing of Wisdom", and with others, "; Ann Vale has
+-- Blessing of Kings, Cid Rock has Blessing of Might"; nil when there's no
+-- split. An empty share is a backup's.
 function RaidSplit.ShareText(withOthers)
     local mine, shares = RaidSplit.Current()
     if not mine then return nil end

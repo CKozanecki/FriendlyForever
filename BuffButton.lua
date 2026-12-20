@@ -658,7 +658,7 @@ local function NextOffer()
     if ns.BuffMode.LentKey() then
         local _, selfReason
         _, groupReason = ns.GroupBuffs.Next(own)
-        -- In a raid split (#70), say what's yours ("Your share: Divine Spirit").
+        -- In a raid split (#70), say what's yours ("Your share: Blessing of Wisdom").
         local share = groupReason and ns.RaidSplit.ShareText(false)
         if share then groupReason = groupReason .. ". " .. share end
         -- Your self-buffs (#44) come after everyone else, so after the group's
@@ -892,7 +892,7 @@ local function ArmButton()
     elseif offer.cast then
         -- A group version (GroupCasts.lua): who it reaches on the first line,
         -- which spell on the second (the whole sentence, "Prayer of
-        -- Fortitude on Group 3 (4 missing)", is too wide for the title); the
+        -- Fortitude on Raid (12 missing)", is too wide for the title); the
         -- tooltip says whom it's aimed at.
         SetLabels(string.format("%s (%d missing)", offer.cast.label, offer.cast.count), offer.spell)
     elseif offer.note then
@@ -1398,9 +1398,11 @@ function BuffButton.OnSpellcastSucceeded(unit, castGUID, spellId)
         end
         ShowResult("Cast " .. press.spell .. ", but the game didn't say it reached " .. who .. ".", nil, press.name)
     elseif press.cast then
-        -- A group version reached the target's party: everyone it covered
-        -- counts as just given (the game updates their buffs a moment
-        -- later); those out of range are filled in one by one afterwards.
+        -- A group version reached the target's party (in a raid, the whole
+        -- raid, #611): everyone it covered counts as just given (the game
+        -- updates their buffs a moment later). In a party those out of range
+        -- are filled in one by one afterwards; in a raid the group version
+        -- waits for enough of them instead (GroupCasts.lua).
         for _, covered in ipairs(press.cast.covers) do ns.GroupBuffs.NoteGiven(covered, press.buff) end
         ShowResult(string.format("Cast %s on %s.", press.spell, press.cast.label), nil, press.name)
     elseif press.group then

@@ -607,12 +607,13 @@ Comm.RegisterType("GREET", {
 
 
 ------------------------------------------------------------------------
--- SHARE: "these are the buffs I give in this raid" (#70)
+-- SHARE: "these are the Blessings I give in this raid" (#70)
 ------------------------------------------------------------------------
 
--- Sent to the raid by each copy (RaidSplit.lua) when it joins, when the
--- roster changes, and when what it gives changes. Fields: the buff keys it
--- can give, in its buff order ("-": none), its Blessings set by hand for
+-- Sent to the raid by each paladin's copy (RaidSplit.lua; only Blessings
+-- are shared out since #611, so other classes send none) when it joins,
+-- when the roster changes, and when what it gives changes. Fields: the
+-- Blessing keys it can give, in its buff order ("-": none), its Blessings set by hand for
 -- this raid ("-": none), and "1" when it asks to hear the others' (its
 -- first since joining or a reload). Never names or free text. It can only
 -- put its own sender into the receiver's split, among raid members of the

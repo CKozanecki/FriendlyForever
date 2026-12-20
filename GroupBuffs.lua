@@ -60,7 +60,8 @@
 -- Never over anything stronger than a rank you know
 -- (BuffData.CanReplace: #41's rule, and the game would refuse it), and the
 -- one-Blessing rule stands. In a raid, the raid buff split (#70) still
--- decides which buffs are yours to give.
+-- decides which Blessings are yours to give (#611: only Blessings are
+-- shared out; the other group versions cover the whole raid, GroupCasts.lua).
 local _, ns = ...
 local Util = ns.Util
 local Read = Util.ReadGameValues
@@ -670,13 +671,13 @@ local function Look(out, units, groupKnown, inRaid)
             -- the group is missing it (GroupCasts.lua); if not, the single
             -- buff carries the reason. You still come first (#198) unless
             -- the group version covers you too.
-            local note, quiet
+            local note, quiet, waits
             -- Solo, single versions only (#329): never a group version.
             if spell and groupKnown and not solo then
                 groupCtx.Needs = function(member) return Needs(buff, member) end
                 groupCtx.Blocked = function(entry, equals) return CoverBlocked(entry, buff, units, equals) end
                 local groupOffer
-                groupOffer, note, quiet = ns.GroupCasts.Offer(buff, list, groupCtx)
+                groupOffer, note, quiet, waits = ns.GroupCasts.Offer(buff, list, groupCtx)
                 if groupOffer then
                     local mineFirst = list[1] and list[1].self and not groupOffer.cast.coversSelf
                         and Needs(buff, list[1])
@@ -693,8 +694,18 @@ local function Look(out, units, groupKnown, inRaid)
                     if Found(groupOffer) then return groupOffer end
                 end
             end
+            -- In a raid, while the group version could go to the whole raid
+            -- but too few are missing it (#611, the owner): no single buff
+            -- for anyone else, so nobody is put on a timer of their own; the
+            -- group version comes again once enough are missing it. Said,
+            -- but settled: nothing to do until then. Your own copy is still
+            -- offered (you're never out of your own reach).
+            if waits then
+                firstReason = firstReason or note
+                note = nil
+            end
             for _, member in ipairs(spell and list or {}) do
-                if Needs(buff, member) then
+                if not (waits and not member.self) and Needs(buff, member) then
                     -- Range is about other people: you are always in reach of yourself.
                     -- The rank their level allows (#459): your highest by its
                     -- plain name, a lower one by name and rank.

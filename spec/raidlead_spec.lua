@@ -1,23 +1,23 @@
--- Spec: #497
+-- Spec: #497, #611
 -- The raid leader's buff assignments (experimental): the raid leader and
 -- raid assistants, checked against the raid roster on every message, say
--- who gives which buff to which groups. That overrides the automatic raid
--- split for those buffs only; an assignment that can't be met falls back to
--- the split for that buff; leaving the raid or a new leader clears them.
+-- who gives which Blessing to which groups. That overrides the automatic raid
+-- split for those Blessings only; an assignment that can't be met falls back
+-- to the split for that Blessing; leaving the raid or a new leader clears
+-- them. Only Blessings (#611): every other group buff covers the whole raid
+-- in WoW Forever, so a list naming any other buff is refused whole.
 -- Every incoming message is untrusted, and nothing here ever casts.
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")
 
 local PREFIX = "FriendlyFvr"
-local FORT, SPIRIT, SHADOW = 10938, 27841, 10958
 local KINGS, WISDOM_1, MIGHT_1 = 20217, 19742, 19740
-local PRIEST_SPELLS = { [FORT] = true, [SPIRIT] = true, [SHADOW] = true }
 local PALADIN_SPELLS = { [KINGS] = true, [WISDOM_1] = true, [MIGHT_1] = true }
-local KEY_OF = { [FORT] = "fortitude", [SPIRIT] = "spirit", [SHADOW] = "shadow" }
+local KEY_OF = { [KINGS] = "kings", [WISDOM_1] = "wisdom", [MIGHT_1] = "might" }
 
 local LEADER, ANN, BOB, CID = "Lea-Dorn", "Ann-Vale", "Bob-Lake", "Cid-Rock"
 -- Raid members without the addon: { full name, class, group }.
-local EXTRAS = { { "Tor-Axe", "WARRIOR", 3 }, { "Mia-Fire", "MAGE", 6 }, { "Pip-Holt", "PRIEST", 7 } }
+local EXTRAS = { { "Tor-Axe", "WARRIOR", 3 }, { "Mia-Fire", "MAGE", 6 }, { "Pip-Holt", "PALADIN", 7 } }
 
 local function count(ns, key)
     return ns.Diag.Counters()[key] or 0
@@ -158,14 +158,14 @@ describe("The raid leader's buff assignments (#497)", function()
         net = wow.network(clients)
     end
 
-    -- The usual raid: a warrior leading, three priests, and the extras.
+    -- The usual raid: a warrior leading, three paladins, and the extras.
     local function usual(opts)
         opts = opts or {}
         copies({
             { name = "Lea", surname = "Dorn", class = "WARRIOR", group = 1 },
-            { name = "Ann", surname = "Vale", class = "PRIEST", known = opts.annKnows or PRIEST_SPELLS, group = 1 },
-            { name = "Bob", surname = "Lake", class = "PRIEST", known = PRIEST_SPELLS, group = 5 },
-            { name = "Cid", surname = "Rock", class = "PRIEST", known = PRIEST_SPELLS, group = 2 },
+            { name = "Ann", surname = "Vale", class = "PALADIN", known = opts.annKnows or PALADIN_SPELLS, group = 1 },
+            { name = "Bob", surname = "Lake", class = "PALADIN", known = PALADIN_SPELLS, group = 5 },
+            { name = "Cid", surname = "Rock", class = "PALADIN", known = PALADIN_SPELLS, group = 2 },
         })
     end
 
@@ -217,8 +217,8 @@ describe("The raid leader's buff assignments (#497)", function()
         wow.advanceAll(net, 30, 0.5)
     end
 
-    -- Fortitude: Ann for groups 1-4, Bob for 5-8.
-    local FORT_SPLIT = { item("fortitude", groups(1, 4), ANN), item("fortitude", groups(5, 8), BOB) }
+    -- Kings: Ann for groups 1-4, Bob for 5-8.
+    local KINGS_SPLIT = { item("kings", groups(1, 4), ANN), item("kings", groups(5, 8), BOB) }
 
     local function assign(c, items)
         local ok, why = on(c, function(ns) return ns.RaidLead.Set(items) end)
@@ -231,23 +231,23 @@ describe("The raid leader's buff assignments (#497)", function()
             .. "the others don't offer it there", function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
-            assert.equal("1,2,3,4", shareOf(byName[ANN], "fortitude"))
-            assert.equal("5,6,7,8", shareOf(byName[BOB], "fortitude"))
-            assert.equal("none", shareOf(byName[CID], "fortitude"))
+            assign(byName[LEADER], KINGS_SPLIT)
+            assert.equal("1,2,3,4", shareOf(byName[ANN], "kings"))
+            assert.equal("5,6,7,8", shareOf(byName[BOB], "kings"))
+            assert.equal("none", shareOf(byName[CID], "kings"))
             -- Groups 1-4 hold Lea, Ann (1), Cid (2) and Tor (3); 5-8 Bob (5), Mia (6), Pip (7).
             -- Neither buffs themselves (their buff-self setting is off).
-            assert.same({ CID, LEADER, "Tor-Axe" }, offeredTo(byName[ANN], "fortitude"))
-            assert.same({ "Mia-Fire", "Pip-Holt" }, offeredTo(byName[BOB], "fortitude"))
-            assert.same({}, offeredTo(byName[CID], "fortitude"))
+            assert.same({ CID, LEADER, "Tor-Axe" }, offeredTo(byName[ANN], "kings"))
+            assert.same({ "Mia-Fire", "Pip-Holt" }, offeredTo(byName[BOB], "kings"))
+            assert.same({}, offeredTo(byName[CID], "kings"))
         end)
 
-        it("each priest's presses cast Fortitude only on their assigned groups, and the raid gets it once each",
+        it("each paladin's presses cast Kings only on their assigned groups, and the raid gets it once each",
             function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
-            local by = {} -- [target] = who gave Fortitude
+            assign(byName[LEADER], KINGS_SPLIT)
+            local by = {} -- [target] = who gave Kings
             for _, c in ipairs({ byName[ANN], byName[BOB], byName[CID] }) do
                 wow.use(c)
                 for _ = 1, 12 do
@@ -255,8 +255,8 @@ describe("The raid leader's buff assignments (#497)", function()
                     wow.pressKey("MOUSEWHEELUP")
                     local cast = wow.casts[before + 1]
                     if not cast then break end
-                    if KEY_OF[cast.id] == "fortitude" then
-                        assert.is_nil(by[cast.target], cast.target .. " got Fortitude twice")
+                    if KEY_OF[cast.id] == "kings" then
+                        assert.is_nil(by[cast.target], cast.target .. " got Kings twice")
                         by[cast.target] = c.full
                     end
                     local u = unitOf(cast.target)
@@ -278,17 +278,26 @@ describe("The raid leader's buff assignments (#497)", function()
             form()
             local before = {}
             for _, c in ipairs({ byName[ANN], byName[BOB], byName[CID] }) do
-                before[c.full] = shareOf(c, "spirit") .. "/" .. shareOf(c, "shadow")
+                before[c.full] = shareOf(c, "wisdom") .. "/" .. shareOf(c, "might")
             end
-            -- Without assignments: Ann Fortitude, Bob Spirit, Cid Shadow Protection.
+            -- Without assignments: Ann Kings, Bob Wisdom, Cid Might.
             assert.same({ [ANN] = "none/none", [BOB] = "all/none", [CID] = "none/all" }, before)
-            assign(byName[LEADER], FORT_SPLIT)
-            -- Fortitude is assigned for every group, so the others draft
-            -- Spirit and Shadow Protection among the three of them: Ann
-            -- Spirit, Bob Shadow, and Cid, with nothing left, half of Spirit.
-            assert.equal("1,2,3,4", shareOf(byName[ANN], "spirit"))
-            assert.equal("all", shareOf(byName[BOB], "shadow"))
-            assert.equal("5,6,7,8", shareOf(byName[CID], "spirit"))
+            assign(byName[LEADER], KINGS_SPLIT)
+            -- Kings is assigned for every group, so the split shares out
+            -- Wisdom and Might: each goes to the whole raid from one copy,
+            -- and nobody drafts Kings over the assignment.
+            local holders = { wisdom = {}, might = {} }
+            for _, c in ipairs({ byName[ANN], byName[BOB], byName[CID] }) do
+                for key in pairs(holders) do
+                    local text = shareOf(c, key)
+                    if text ~= "none" then holders[key][#holders[key] + 1] = text end
+                end
+            end
+            assert.same({ "all" }, holders.wisdom)
+            assert.same({ "all" }, holders.might)
+            assert.equal("1,2,3,4", shareOf(byName[ANN], "kings"))
+            assert.equal("5,6,7,8", shareOf(byName[BOB], "kings"))
+            assert.equal("none", shareOf(byName[CID], "kings"))
             -- Every copy works out the same whole split.
             local seen
             for _, c in ipairs({ byName[ANN], byName[BOB], byName[CID] }) do
@@ -309,17 +318,17 @@ describe("The raid leader's buff assignments (#497)", function()
         it("a buff assigned for some groups only: the split's holder keeps the groups nobody was given", function()
             usual()
             form()
-            -- Without assignments Ann holds Fortitude for the whole raid.
-            assign(byName[LEADER], { item("fortitude", groups(5, 8), BOB) })
-            assert.equal("1,2,3,4", shareOf(byName[ANN], "fortitude"))
-            assert.equal("5,6,7,8", shareOf(byName[BOB], "fortitude"))
-            assert.equal("none", shareOf(byName[CID], "fortitude"))
+            -- Without assignments Ann holds Kings for the whole raid.
+            assign(byName[LEADER], { item("kings", groups(5, 8), BOB) })
+            assert.equal("1,2,3,4", shareOf(byName[ANN], "kings"))
+            assert.equal("5,6,7,8", shareOf(byName[BOB], "kings"))
+            assert.equal("none", shareOf(byName[CID], "kings"))
         end)
 
         it("an assistant can assign, and every copy, the leader's included, takes it", function()
             usual()
             form({ assistants = { [CID] = true } })
-            assign(byName[CID], FORT_SPLIT)
+            assign(byName[CID], KINGS_SPLIT)
             for _, c in ipairs(clients) do
                 assert.equal(2, #on(c, function(ns) return ns.RaidLead.Assignments() end), c.full)
             end
@@ -328,14 +337,14 @@ describe("The raid leader's buff assignments (#497)", function()
         it("a copy that joins later, or reloads, catches up from a leader's copy", function()
             usual()
             form({ members = { byName[LEADER], byName[ANN], byName[BOB] } })
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             assert.equal(0, on(byName[CID], function(ns) return ns.RaidLead.Version() end))
             form()
             -- The leader's copy waits out SEND_GAP since its last send (the edit).
             wow.advanceAll(net, 60, 0.5)
             assert.equal(on(byName[LEADER], function(ns) return ns.RaidLead.Version() end),
                 on(byName[CID], function(ns) return ns.RaidLead.Version() end))
-            assert.equal("none", shareOf(byName[CID], "fortitude"))
+            assert.equal("none", shareOf(byName[CID], "kings"))
         end)
 
         it("the window shows the assignments by name and saves what the leader types", function()
@@ -346,21 +355,26 @@ describe("The raid leader's buff assignments (#497)", function()
             ns.RaidLead.Open()
             local frame = ns.RaidLead.Frame()
             assert.is_true(frame:IsShown())
-            local rows = {}
-            for _, row in ipairs(frame.rows) do rows[row.key] = row end
-            rows.fortitude.box:SetText("ann 1-4, Bob Lake 5 6 7 8")
-            rows.kings.box:SetText("")
+            local rows, keys = {}, {}
+            for _, row in ipairs(frame.rows) do
+                rows[row.key] = row
+                keys[#keys + 1] = row.key
+            end
+            -- A row for each Blessing the raid shares, and nothing else (#611).
+            assert.same({ "kings", "wisdom", "might" }, keys)
+            rows.kings.box:SetText("ann 1-4, Bob Lake 5 6 7 8")
+            rows.wisdom.box:SetText("")
             frame.save:Click()
             wow.advanceAll(net, 15, 0.5)
-            assert.equal("1,2,3,4", shareOf(byName[ANN], "fortitude"))
-            assert.equal("5,6,7,8", shareOf(byName[BOB], "fortitude"))
+            assert.equal("1,2,3,4", shareOf(byName[ANN], "kings"))
+            assert.equal("5,6,7,8", shareOf(byName[BOB], "kings"))
             wow.use(byName[LEADER])
             ns.RaidLead.Open()
-            assert.equal("Ann Vale 1-4, Bob Lake 5-8", rows.fortitude.box:GetText())
+            assert.equal("Ann Vale 1-4, Bob Lake 5-8", rows.kings.box:GetText())
             -- Clear all: the split again everywhere.
             frame.clear:Click()
             wow.advanceAll(net, 15, 0.5)
-            assert.equal("all", shareOf(byName[ANN], "fortitude"))
+            assert.equal("all", shareOf(byName[ANN], "kings"))
             assert.equal(0, #on(byName[CID], function(n) return n.RaidLead.Assignments() end))
         end)
     end)
@@ -370,62 +384,83 @@ describe("The raid leader's buff assignments (#497)", function()
             function()
             usual()
             form()
-            assign(byName[LEADER], { item("fortitude", groups(1, 4), ANN), item("fortitude", groups(1, 4), BOB) })
-            -- Groups 5-8 are nobody's: Ann, who drafts Fortitude, keeps them.
-            assert.equal("all", shareOf(byName[ANN], "fortitude"))
-            assert.equal("1,2,3,4", shareOf(byName[BOB], "fortitude"))
+            assign(byName[LEADER], { item("kings", groups(1, 4), ANN), item("kings", groups(1, 4), BOB) })
+            -- Groups 5-8 are nobody's: Ann, who drafts Kings, keeps them.
+            assert.equal("all", shareOf(byName[ANN], "kings"))
+            assert.equal("1,2,3,4", shareOf(byName[BOB], "kings"))
             -- Ann offers it to groups 5-8 too (Mia in 6, Pip in 7).
-            local names = offeredTo(byName[ANN], "fortitude")
+            local names = offeredTo(byName[ANN], "kings")
             assert.truthy(table.concat(names, ","):find("Mia-Fire,Pip-Holt", 1, true))
         end)
 
-        it("a split that shares out groups keeps its groups less the assigned ones", function()
+        it("only Blessings are assigned: a list naming another buff is refused whole, and its window has no row "
+            .. "for it (#611)", function()
             copies({
                 { name = "Lea", surname = "Dorn", class = "WARRIOR", group = 1 },
                 { name = "Ann", surname = "Vale", class = "MAGE", known = { [INTELLECT] = true }, group = 1 },
                 { name = "Bob", surname = "Lake", class = "MAGE", known = { [INTELLECT] = true }, group = 5 },
+                { name = "Cid", surname = "Rock", class = "PALADIN", known = PALADIN_SPELLS, group = 2 },
             })
             form()
-            -- Two mages: Ann groups 1-4, Bob 5-8.
-            assert.equal("1,2,3,4", shareOf(byName[ANN], "intellect"))
-            assign(byName[LEADER], { item("intellect", groups(8), BOB) })
-            assert.equal("1,2,3,4", shareOf(byName[ANN], "intellect"))
-            assert.equal("5,6,7,8", shareOf(byName[BOB], "intellect"))
+            -- Arcane Brilliance covers the whole raid: nobody's share holds it.
+            assert.equal("none", shareOf(byName[ANN], "intellect"))
+            assert.equal("none", shareOf(byName[BOB], "intellect"))
+            wow.use(byName[LEADER])
+            local ns = byName[LEADER].ns
+            local roster = ns.RaidLead.Roster()
+            for _, key in ipairs({ "intellect", "fortitude", "motw", "spirit", "shadow" }) do
+                assert.is_false((ns.RaidLead.Set({ item(key, groups(8), BOB) })), key)
+                local items, why = ns.RaidLead.ParseLine(key, "Bob 1-8", roster)
+                assert.is_nil(items, key)
+                assert.equal("not a Blessing the raid shares", why)
+                assert.is_nil(ns.RaidLead.SHARED[key], key)
+            end
+            -- With a Blessing beside it, the whole list is refused, the Blessing too.
+            assert.is_false((ns.RaidLead.Set({ item("kings", groups(1, 8), CID), item("intellect", groups(8), BOB) })))
+            assert.equal(0, ns.RaidLead.Version())
+            -- And from the wire: no copy takes a list with one in it.
+            wow.use(byName[CID])
+            receive(part(LEADER, 7, { item("kings", groups(1, 8), CID), item("fortitude", groups(1, 8), CID) }), LEADER)
+            assert.equal(0, #byName[CID].ns.RaidLead.Items())
+            receive(part(LEADER, 8, { item("kings", groups(1, 8), CID) }), LEADER)
+            assert.equal(1, #byName[CID].ns.RaidLead.Items(), "the control: the Blessing alone is taken")
+            wow.use(byName[LEADER])
+            assert.is_true(ns.RaidLead.Set({ item("kings", groups(1, 8), CID) }), "the control: the leader may")
         end)
 
         it("with the split switched off, the assignments still narrow your copy's offers (#497 question 1)", function()
             copies({
                 { name = "Lea", surname = "Dorn", class = "WARRIOR", group = 1 },
-                { name = "Ann", surname = "Vale", class = "PRIEST", known = PRIEST_SPELLS, group = 1,
+                { name = "Ann", surname = "Vale", class = "PALADIN", known = PALADIN_SPELLS, group = 1,
                     db = { buffBack = { raidSplit = false } } },
-                { name = "Bob", surname = "Lake", class = "PRIEST", known = PRIEST_SPELLS, group = 5 },
+                { name = "Bob", surname = "Lake", class = "PALADIN", known = PALADIN_SPELLS, group = 5 },
             })
             form()
-            assign(byName[LEADER], { item("fortitude", groups(1, 8), BOB) })
-            -- No split for Ann: every buff she gives, less Fortitude.
-            assert.equal("none", shareOf(byName[ANN], "fortitude"))
-            assert.equal("all", shareOf(byName[ANN], "spirit"))
-            assert.same({}, offeredTo(byName[ANN], "fortitude"))
-            assert.is_true(#offeredTo(byName[ANN], "spirit") > 0)
+            assign(byName[LEADER], { item("kings", groups(1, 8), BOB) })
+            -- No split for Ann: every buff she gives, less Kings.
+            assert.equal("none", shareOf(byName[ANN], "kings"))
+            assert.equal("all", shareOf(byName[ANN], "wisdom"))
+            assert.same({}, offeredTo(byName[ANN], "kings"))
+            assert.is_true(#offeredTo(byName[ANN], "wisdom") > 0)
             wow.use(byName[ANN])
             local ns = byName[ANN].ns
-            assert.truthy(ns.RaidSplit.ShareText(true):find("Bob Lake has Power Word: Fortitude", 1, true))
+            assert.truthy(ns.RaidSplit.ShareText(true):find("Bob Lake has Blessing of Kings", 1, true))
             -- A buff no assignment covers is still offered as without the split.
-            assert.is_true(ns.RaidSplit.Covers(ns.BuffData.ByKey("innerfire")))
+            assert.is_true(ns.RaidSplit.Covers(ns.BuffData.ByKey("devotion")))
         end)
 
         it("a member's offer is refused with the reason the leader's assignment gives", function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
-            local fort = byName[CID].ns.BuffData.ByKey("fortitude")
+            assign(byName[LEADER], KINGS_SPLIT)
+            local kings = byName[CID].ns.BuffData.ByKey("kings")
             local ok, why = on(byName[CID], function(ns)
-                return ns.RaidSplit.CoversMember(fort, { unit = wow.tokenFor(unitOf("Tor-Axe")) })
+                return ns.RaidSplit.CoversMember(kings, { unit = wow.tokenFor(unitOf("Tor-Axe")) })
             end)
             assert.is_false(ok)
             assert.equal("the raid leader gave it to someone else", why)
             ok, why = on(byName[ANN], function(ns)
-                return ns.RaidSplit.CoversMember(fort, { unit = wow.tokenFor(unitOf("Mia-Fire")) })
+                return ns.RaidSplit.CoversMember(kings, { unit = wow.tokenFor(unitOf("Mia-Fire")) })
             end)
             assert.is_false(ok)
             assert.equal("the raid leader gave their group to someone else", why)
@@ -437,26 +472,26 @@ describe("The raid leader's buff assignments (#497)", function()
             form()
             wow.use(byName[LEADER])
             local ns = byName[LEADER].ns
-            assert.is_true(ns.RaidLead.Set(FORT_SPLIT))
+            assert.is_true(ns.RaidLead.Set(KINGS_SPLIT))
             local version = ns.RaidLead.Version()
             wow.advance(30)
             local sent = sentOf("RASSIGN")
-            assert.is_true(ns.RaidLead.Set({ FORT_SPLIT[2], FORT_SPLIT[1] }))
+            assert.is_true(ns.RaidLead.Set({ KINGS_SPLIT[2], KINGS_SPLIT[1] }))
             wow.advance(30)
             assert.equal(version, ns.RaidLead.Version())
             assert.equal(sent, sentOf("RASSIGN"))
             -- Kept from an assistant whose clock ran far ahead: ours goes above it.
-            receive(part(CID, 5000000000, { FORT_SPLIT[1] }), CID)
+            receive(part(CID, 5000000000, { KINGS_SPLIT[1] }), CID)
             assert.equal(0, ns.RaidLead.Version() - version, "Cid isn't an assistant yet")
             unitOf(CID).assistant = true
-            receive(part(CID, 5000000000, { FORT_SPLIT[1] }), CID)
+            receive(part(CID, 5000000000, { KINGS_SPLIT[1] }), CID)
             assert.equal(5000000000, ns.RaidLead.Version())
-            assert.is_true(ns.RaidLead.Set(FORT_SPLIT))
+            assert.is_true(ns.RaidLead.Set(KINGS_SPLIT))
             assert.equal(5000000001, ns.RaidLead.Version())
             -- Lists the addon can't share are refused.
             assert.is_false((ns.RaidLead.Set({ "junk" })))
             local many = {}
-            for i = 1, 31 do many[i] = item("fortitude", groups(1), "Aaa-B" .. string.rep("b", i)) end
+            for i = 1, 31 do many[i] = item("kings", groups(1), "Aaa-B" .. string.rep("b", i)) end
             assert.is_false((ns.RaidLead.Set(many)))
             assert.equal(5000000001, ns.RaidLead.Version())
         end)
@@ -513,7 +548,7 @@ describe("The raid leader's buff assignments (#497)", function()
         it("leaving the raid forgets the assignments", function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             form({ members = { byName[LEADER], byName[ANN], byName[BOB] } })
             assert.equal(0, #on(byName[CID], function(ns) return ns.RaidLead.Items() end))
             assert.equal(0, on(byName[CID], function(ns) return ns.RaidLead.Version() end))
@@ -523,16 +558,16 @@ describe("The raid leader's buff assignments (#497)", function()
         it("a new raid leader clears them on every copy, and the old list sent again is refused", function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             local version = on(byName[ANN], function(ns) return ns.RaidLead.Version() end)
             form({ leader = BOB, assistants = { [LEADER] = true } })
             for _, c in ipairs(clients) do
                 assert.equal(0, #on(c, function(ns) return ns.RaidLead.Items() end), c.full)
             end
-            assert.equal("all", shareOf(byName[ANN], "fortitude"))
+            assert.equal("all", shareOf(byName[ANN], "kings"))
             -- The old leader, now an assistant, sends the old list again.
             on(byName[ANN], function()
-                receive(part(LEADER, version, FORT_SPLIT), LEADER)
+                receive(part(LEADER, version, KINGS_SPLIT), LEADER)
             end)
             assert.equal(0, #on(byName[ANN], function(ns) return ns.RaidLead.Items() end))
         end)
@@ -543,7 +578,7 @@ describe("The raid leader's buff assignments (#497)", function()
             function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             wow.use(byName[CID])
             local ns = byName[CID].ns
             local version = ns.RaidLead.Version()
@@ -567,7 +602,7 @@ describe("The raid leader's buff assignments (#497)", function()
             form()
             assert.equal(version, ns.RaidLead.Version())
             assert.equal(2, #on(byName[CID], function(n) return n.RaidLead.Assignments() end))
-            assert.equal("none", shareOf(byName[CID], "fortitude"))
+            assert.equal("none", shareOf(byName[CID], "kings"))
         end)
 
         it("while the game won't say whether this is a battleground, nobody may assign: parts and edits are refused",
@@ -578,11 +613,11 @@ describe("The raid leader's buff assignments (#497)", function()
             local ok, err = pcall(function()
                 wow.use(byName[ANN])
                 _G.IsInInstance = function() error("unreadable") end
-                receive(part(LEADER, 5, FORT_SPLIT), LEADER)
+                receive(part(LEADER, 5, KINGS_SPLIT), LEADER)
                 assert.equal(0, #byName[ANN].ns.RaidLead.Items())
                 wow.use(byName[LEADER])
                 _G.IsInInstance = function() error("unreadable") end
-                assert.is_false((byName[LEADER].ns.RaidLead.Set(FORT_SPLIT)))
+                assert.is_false((byName[LEADER].ns.RaidLead.Set(KINGS_SPLIT)))
             end)
             _G.IsInInstance = isIn
             assert(ok, err)
@@ -593,23 +628,23 @@ describe("The raid leader's buff assignments (#497)", function()
             form()
             wow.use(byName[CID])
             unitOf(CID).offline = true -- his own raid slot, in his own game only
-            assign(byName[LEADER], { item("fortitude", groups(1, 4), CID), item("fortitude", groups(5, 8), BOB) })
-            assert.equal("1,2,3,4", shareOf(byName[CID], "fortitude"))
-            assert.same({ ANN, LEADER, "Tor-Axe" }, offeredTo(byName[CID], "fortitude"))
-            assert.same({}, offeredTo(byName[ANN], "fortitude"))
+            assign(byName[LEADER], { item("kings", groups(1, 4), CID), item("kings", groups(5, 8), BOB) })
+            assert.equal("1,2,3,4", shareOf(byName[CID], "kings"))
+            assert.same({ ANN, LEADER, "Tor-Axe" }, offeredTo(byName[CID], "kings"))
+            assert.same({}, offeredTo(byName[ANN], "kings"))
             -- And when that slot's name can't be read at all.
             wow.use(byName[CID])
             local own = unitOf(CID)
             own.offline, own.secrets = false, { name = true }
             wow.advance(1)
-            assert.equal("1,2,3,4", shareOf(byName[CID], "fortitude"))
+            assert.equal("1,2,3,4", shareOf(byName[CID], "kings"))
         end)
 
         it("a leave whose one roster update can't be read checks in to the next raid, with buff mode off and "
             .. "nothing else looking", function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             wow.use(byName[CID])
             byName[CID].ns.BuffMode.Set(false)
             local checks = sentOf("RCHECK")
@@ -658,7 +693,7 @@ describe("The raid leader's buff assignments (#497)", function()
         it("a leave whose one roster update can't be read still checks in to the next raid", function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             wow.use(byName[CID])
             local ns = byName[CID].ns
             local checks = sentOf("RCHECK")
@@ -679,10 +714,10 @@ describe("The raid leader's buff assignments (#497)", function()
         it("the button's share text names groups with a gap as runs", function()
             usual()
             form()
-            assign(byName[LEADER], { item("fortitude", groups(2), BOB) })
-            assert.equal("Your share: Power Word: Fortitude (groups 1, 3-8)",
+            assign(byName[LEADER], { item("kings", groups(2), BOB) })
+            assert.equal("Your share: Blessing of Kings (groups 1, 3-8)",
                 on(byName[ANN], function(ns) return ns.RaidSplit.ShareText(false) end))
-            assert.equal("Your share: Power Word: Fortitude (group 2), Divine Spirit",
+            assert.equal("Your share: Blessing of Kings (group 2), Blessing of Wisdom",
                 on(byName[BOB], function(ns) return ns.RaidSplit.ShareText(false) end))
         end)
     end)
@@ -692,21 +727,21 @@ describe("The raid leader's buff assignments (#497)", function()
             function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             form({ offline = { [ANN] = true } })
-            -- Ann can't be counted: Bob gives Fortitude to the whole raid.
-            assert.equal("all", shareOf(byName[BOB], "fortitude"))
-            assert.equal("none", shareOf(byName[CID], "fortitude"))
+            -- Ann can't be counted: Bob gives Kings to the whole raid.
+            assert.equal("all", shareOf(byName[BOB], "kings"))
+            assert.equal("none", shareOf(byName[CID], "kings"))
         end)
 
         it("someone without the addon, someone without the spell, or someone not in the raid: the split as before",
             function()
-            usual({ annKnows = { [SPIRIT] = true, [SHADOW] = true } })
+            usual({ annKnows = { [WISDOM_1] = true, [MIGHT_1] = true } })
             form()
             local function all()
                 local out = {}
                 for _, c in ipairs({ byName[ANN], byName[BOB], byName[CID] }) do
-                    for _, key in ipairs({ "fortitude", "spirit", "shadow" }) do
+                    for _, key in ipairs({ "kings", "wisdom", "might" }) do
                         out[#out + 1] = c.full .. ":" .. key .. "=" .. shareOf(c, key)
                     end
                 end
@@ -714,7 +749,7 @@ describe("The raid leader's buff assignments (#497)", function()
             end
             local before = all()
             for _, who in ipairs({ "Pip-Holt", ANN, "Zed-Gone" }) do
-                assign(byName[LEADER], { item("fortitude", groups(1, 8), who) })
+                assign(byName[LEADER], { item("kings", groups(1, 8), who) })
                 assert.equal(before, all(), who)
             end
         end)
@@ -725,26 +760,26 @@ describe("The raid leader's buff assignments (#497)", function()
             wow.use(byName[LEADER])
             local ns = byName[LEADER].ns
             local roster = ns.RaidLead.Roster()
-            local items, why = ns.RaidLead.ParseLine("fortitude", "Mia Fire", roster)
+            local items, why = ns.RaidLead.ParseLine("kings", "Mia Fire", roster)
             assert.is_nil(items)
-            assert.equal("Mia Fire can't give Power Word: Fortitude", why)
-            assert.is_nil(ns.RaidLead.ParseLine("fortitude", "Zed 1-4", roster))
-            assert.is_nil(ns.RaidLead.ParseLine("fortitude", "Ann 0-9", roster))
-            assert.is_nil(ns.RaidLead.ParseLine("fortitude", "Ann 4-2", roster))
-            assert.is_nil(ns.RaidLead.ParseLine("fortitude", "1-4", roster))
-            assert.same({}, ns.RaidLead.ParseLine("fortitude", "  ", roster))
+            assert.equal("Mia Fire can't give Blessing of Kings", why)
+            assert.is_nil(ns.RaidLead.ParseLine("kings", "Zed 1-4", roster))
+            assert.is_nil(ns.RaidLead.ParseLine("kings", "Ann 0-9", roster))
+            assert.is_nil(ns.RaidLead.ParseLine("kings", "Ann 4-2", roster))
+            assert.is_nil(ns.RaidLead.ParseLine("kings", "1-4", roster))
+            assert.same({}, ns.RaidLead.ParseLine("kings", "  ", roster))
         end)
 
         it("a member sees each whole line in a tooltip, though the box is read only and too narrow for it",
             function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             wow.use(byName[CID])
             local ns = byName[CID].ns
             ns.RaidLead.Open()
             local row = ns.RaidLead.Frame().rows[1]
-            assert.equal("fortitude", row.key)
+            assert.equal("kings", row.key)
             assert.is_true(row.cover:IsShown(), "a read only box is covered, so the pointer reaches the line")
             assert.is_true(row.cover:GetFrameLevel() > row.box:GetFrameLevel(), "the cover is above the box")
             row.cover:GetScript("OnEnter")(row.cover)
@@ -761,7 +796,7 @@ describe("The raid leader's buff assignments (#497)", function()
         it("a typed name echoed in an error is cut short, so the reply keeps to the window's status lines", function()
             local ns = wow.boot({})
             local long = string.rep("Aerendhiliel ", 12)
-            local items, why = ns.RaidLead.ParseLine("fortitude", long .. "1-4", {})
+            local items, why = ns.RaidLead.ParseLine("kings", long .. "1-4", {})
             assert.is_nil(items)
             assert.is_true(#why <= 80, why)
             assert.truthy(why:find("...", 1, true))
@@ -776,7 +811,7 @@ describe("The raid leader's buff assignments (#497)", function()
             local frame = ns.RaidLead.Frame()
             assert.is_false(frame.save:IsEnabled())
             assert.is_false(frame.rows[1].box:IsEnabled())
-            local ok, why = ns.RaidLead.Set(FORT_SPLIT)
+            local ok, why = ns.RaidLead.Set(KINGS_SPLIT)
             assert.is_false(ok)
             assert.equal("only the raid leader or an assistant can", why)
         end)
@@ -788,7 +823,7 @@ describe("The raid leader's buff assignments (#497)", function()
             -- The leader's rank unreadable in Ann's game: Ann takes nothing.
             wow.use(byName[ANN])
             unitOf(LEADER).secrets = { rank = true }
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             assert.equal(0, #on(byName[ANN], function(ns) return ns.RaidLead.Items() end))
             assert.equal(2, #on(byName[BOB], function(ns) return ns.RaidLead.Items() end))
             -- Unreadable in the leader's own game: it can't set them.
@@ -799,13 +834,13 @@ describe("The raid leader's buff assignments (#497)", function()
 
         it("out of a raid, or when the raid answer can't be read, nothing is kept or taken", function()
             local ns = wow.boot({})
-            assert.is_false((ns.RaidLead.Set(FORT_SPLIT)))
-            receive(part(LEADER, 5, FORT_SPLIT), LEADER)
+            assert.is_false((ns.RaidLead.Set(KINGS_SPLIT)))
+            receive(part(LEADER, 5, KINGS_SPLIT), LEADER)
             assert.equal(0, #ns.RaidLead.Items())
             wow.setGroup("raid", { LEADER, ANN })
             wow.state.leader = LEADER
             wow.state.inRaidUnreadable = true
-            receive(part(LEADER, 5, FORT_SPLIT), LEADER)
+            receive(part(LEADER, 5, KINGS_SPLIT), LEADER)
             assert.equal(0, #ns.RaidLead.Assignments())
         end)
     end)
@@ -815,27 +850,27 @@ describe("The raid leader's buff assignments (#497)", function()
             function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             net.lose = function(_, sender) return sender == byName[BOB] end
             wow.advanceAll(net, 200, 1)
-            -- Bob silent for longer than the split waits: Ann gives Fortitude to everyone.
-            assert.equal("all", shareOf(byName[ANN], "fortitude"))
+            -- Bob silent for longer than the split waits: Ann gives Kings to everyone.
+            assert.equal("all", shareOf(byName[ANN], "kings"))
         end)
 
         it("two raid members whose names share a hash: an assignment to either can't be met", function()
             copies({
                 { name = "Lea", surname = "Dorn", class = "WARRIOR", group = 1 },
-                { name = "Ann", surname = "Vale", class = "PRIEST", known = PRIEST_SPELLS, group = 1 },
-                { name = "Lia", surname = "Ezmo", class = "PRIEST", known = PRIEST_SPELLS, group = 5 },
+                { name = "Ann", surname = "Vale", class = "PALADIN", known = PALADIN_SPELLS, group = 1 },
+                { name = "Lia", surname = "Ezmo", class = "PALADIN", known = PALADIN_SPELLS, group = 5 },
             })
             assert.equal(hash("Lia-Ezmo"), hash("Lia-FYmo"))
-            EXTRAS[#EXTRAS + 1] = { "Lia-FYmo", "PRIEST", 6 }
+            EXTRAS[#EXTRAS + 1] = { "Lia-FYmo", "PALADIN", 6 }
             local ok, err = pcall(function()
                 form()
-                local before = shareOf(byName[ANN], "fortitude")
+                local before = shareOf(byName[ANN], "kings")
                 assert.equal("all", before)
-                assign(byName[LEADER], { item("fortitude", groups(1, 8), "Lia-Ezmo") })
-                assert.equal(before, shareOf(byName[ANN], "fortitude"))
+                assign(byName[LEADER], { item("kings", groups(1, 8), "Lia-Ezmo") })
+                assert.equal(before, shareOf(byName[ANN], "kings"))
             end)
             EXTRAS[#EXTRAS] = nil
             assert(ok, err)
@@ -843,21 +878,21 @@ describe("The raid leader's buff assignments (#497)", function()
 
         it("the window's names and groups: a first name two members share, and groups outside 1 to 8", function()
             local ns = wow.boot({})
-            local roster = { ["Ann-Vale"] = { class = "PRIEST" }, ["Ann-Moss"] = { class = "PRIEST" } }
-            local items, why = ns.RaidLead.ParseLine("fortitude", "Ann 1-4", roster)
+            local roster = { ["Ann-Vale"] = { class = "PALADIN" }, ["Ann-Moss"] = { class = "PALADIN" } }
+            local items, why = ns.RaidLead.ParseLine("kings", "Ann 1-4", roster)
             assert.is_nil(items)
             assert.equal("more than one member is called Ann", why)
-            assert.equal(1, #ns.RaidLead.ParseLine("fortitude", "Ann Moss 1-4", roster))
-            assert.is_nil(ns.RaidLead.ParseLine("fortitude", "Ann Moss 0-3", roster))
-            assert.is_nil(ns.RaidLead.ParseLine("fortitude", "Ann Moss 5-9", roster))
-            assert.is_nil(ns.RaidLead.ParseLine("fortitude", "Ann Moss 9", roster))
+            assert.equal(1, #ns.RaidLead.ParseLine("kings", "Ann Moss 1-4", roster))
+            assert.is_nil(ns.RaidLead.ParseLine("kings", "Ann Moss 0-3", roster))
+            assert.is_nil(ns.RaidLead.ParseLine("kings", "Ann Moss 5-9", roster))
+            assert.is_nil(ns.RaidLead.ParseLine("kings", "Ann Moss 9", roster))
         end)
 
         it("while the raid answer can't be read, nothing kept is used, nothing new is taken, and the leader can't edit",
             function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             wow.use(byName[ANN])
             local ns = byName[ANN].ns
             local version = ns.RaidLead.Version()
@@ -865,7 +900,7 @@ describe("The raid leader's buff assignments (#497)", function()
             wow.fire("GROUP_ROSTER_UPDATE")
             assert.equal(0, #ns.RaidLead.Assignments())
             assert.equal(2, #ns.RaidLead.Items(), "kept, not forgotten")
-            receive(part(LEADER, version + 1, { FORT_SPLIT[1] }), LEADER)
+            receive(part(LEADER, version + 1, { KINGS_SPLIT[1] }), LEADER)
             assert.equal(version, ns.RaidLead.Version())
             wow.state.inRaidUnreadable = false
             assert.equal(2, #ns.RaidLead.Assignments())
@@ -878,7 +913,7 @@ describe("The raid leader's buff assignments (#497)", function()
             function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             wow.use(byName[ANN])
             local ns = byName[ANN].ns
             unitOf(LEADER).secrets = { rank = true }
@@ -887,7 +922,7 @@ describe("The raid leader's buff assignments (#497)", function()
             unitOf(LEADER).secrets = nil
             -- Bob reads as a second leader: nobody may assign, the leader included.
             unitOf(BOB).raidRank = 2
-            receive(part(LEADER, ns.RaidLead.Version() + 1, { FORT_SPLIT[1] }), LEADER)
+            receive(part(LEADER, ns.RaidLead.Version() + 1, { KINGS_SPLIT[1] }), LEADER)
             assert.equal(2, #ns.RaidLead.Items())
             assert.is_false(ns.RaidLead.MayAssign(LEADER))
         end)
@@ -898,9 +933,9 @@ describe("The raid leader's buff assignments (#497)", function()
         local function solo(opts)
             opts = opts or {}
             local ns = wow.boot({ name = "Ann", surname = "Vale", before = function(state)
-                state.class = "PRIEST"
+                state.class = "PALADIN"
                 state.knownSpells = {}
-                for id in pairs(PRIEST_SPELLS) do state.knownSpells[id] = true end
+                for id in pairs(PALADIN_SPELLS) do state.knownSpells[id] = true end
             end })
             ns.RaidLead.random = function() return 0 end
             wow.setGroup("raid", { LEADER, BOB, CID, "Tor-Axe" })
@@ -915,38 +950,38 @@ describe("The raid leader's buff assignments (#497)", function()
 
         it("a member who is neither leader nor assistant changes nothing", function()
             local ns = solo()
-            receive(part(CID, 5, FORT_SPLIT), CID)
+            receive(part(CID, 5, KINGS_SPLIT), CID)
             assert.equal(0, #ns.RaidLead.Items())
             assert.equal(1, count(ns, "syncNoAuthority"))
         end)
 
         it("a message naming the leader but sent by someone else is dropped as forged", function()
             local ns = solo()
-            receive(part(LEADER, 5, FORT_SPLIT), CID)
+            receive(part(LEADER, 5, KINGS_SPLIT), CID)
             assert.equal(0, #ns.RaidLead.Items())
             assert.equal(1, count(ns, "commSpoofed"))
         end)
 
         it("someone not in the raid, even one the game calls a leader elsewhere, changes nothing", function()
             local ns = solo()
-            receive(part("Sly-Fox", 5, FORT_SPLIT), "Sly-Fox")
+            receive(part("Sly-Fox", 5, KINGS_SPLIT), "Sly-Fox")
             assert.equal(0, #ns.RaidLead.Items())
         end)
 
         it("an oversized or malformed message changes nothing", function()
             local ns = solo()
             local long = {}
-            for i = 1, 12 do long[i] = item("fortitude", groups(1), "Aaa-Bbb" .. string.rep("c", i)) end
+            for i = 1, 16 do long[i] = item("kings", groups(1), "Aaa-Bbb" .. string.rep("c", i)) end
             receive(part(LEADER, 5, long), LEADER)
             assert.equal(1, count(ns, "commOversized"))
             for _, bad in ipairs({
-                part(LEADER, 5, { "fortitude00" .. hash(ANN) }),     -- no group
+                part(LEADER, 5, { "kings00" .. hash(ANN) }),     -- no group
                 part(LEADER, 5, { "battleshout0f" .. hash(ANN) }),   -- not a shared buff
-                part(LEADER, 5, { "fortitude0f" .. "XYZ" }),          -- not a hash
-                part(LEADER, 0, FORT_SPLIT),                          -- version 0
-                part(LEADER, 5, FORT_SPLIT, 3, 2),                    -- part 3 of 2
-                part(LEADER, 5, { FORT_SPLIT[1], FORT_SPLIT[1] }),    -- the same player twice
-                part(LEADER, 5, FORT_SPLIT) .. ";x",                  -- a field too many
+                part(LEADER, 5, { "kings0f" .. "XYZ" }),          -- not a hash
+                part(LEADER, 0, KINGS_SPLIT),                          -- version 0
+                part(LEADER, 5, KINGS_SPLIT, 3, 2),                    -- part 3 of 2
+                part(LEADER, 5, { KINGS_SPLIT[1], KINGS_SPLIT[1] }),    -- the same player twice
+                part(LEADER, 5, KINGS_SPLIT) .. ";x",                  -- a field too many
             }) do
                 receive(bad, LEADER)
                 assert.equal(0, #ns.RaidLead.Items(), bad)
@@ -955,20 +990,20 @@ describe("The raid leader's buff assignments (#497)", function()
 
         it("a replayed or older version changes nothing; a newer one is taken", function()
             local ns = solo()
-            receive(part(LEADER, 10, FORT_SPLIT), LEADER)
+            receive(part(LEADER, 10, KINGS_SPLIT), LEADER)
             assert.equal(10, ns.RaidLead.Version())
-            receive(part(LEADER, 9, { FORT_SPLIT[1] }), LEADER)
-            receive(part(LEADER, 10, FORT_SPLIT), LEADER)
+            receive(part(LEADER, 9, { KINGS_SPLIT[1] }), LEADER)
+            receive(part(LEADER, 10, KINGS_SPLIT), LEADER)
             assert.equal(10, ns.RaidLead.Version())
             assert.equal(2, #ns.RaidLead.Items())
-            receive(part(LEADER, 11, { FORT_SPLIT[2] }), LEADER)
-            assert.same({ FORT_SPLIT[2] }, ns.RaidLead.Items())
+            receive(part(LEADER, 11, { KINGS_SPLIT[2] }), LEADER)
+            assert.same({ KINGS_SPLIT[2] }, ns.RaidLead.Items())
         end)
 
         it("a sender demoted while its parts arrive is refused at the next part", function()
             local ns = solo({ assistants = { [CID] = true } })
             local six = {}
-            for i = 1, 6 do six[i] = item("fortitude", groups(i), "Aaa-B" .. string.rep("b", i)) end
+            for i = 1, 6 do six[i] = item("kings", groups(i), "Aaa-B" .. string.rep("b", i)) end
             receive(part(CID, 5, { six[1], six[2], six[3] }, 1, 2), CID)
             unitOf(CID).assistant = false
             receive(part(CID, 5, { six[4], six[5], six[6] }, 2, 2), CID)
@@ -981,16 +1016,18 @@ describe("The raid leader's buff assignments (#497)", function()
             local ns = solo()
             for _, list in ipairs({
                 { "innerfire0f" .. hash(ANN) },                                     -- a self-buff
+                { item("fortitude", groups(1, 8), ANN) },              -- it covers the whole raid (#611)
                 { "zz0f" .. hash(ANN) },                                            -- no such buff
-                { "fortitude0fzzzzzzzz" },                                          -- the hash isn't hex
-                { "fortitudezz" .. hash(ANN) },                                     -- the groups aren't hex
-                { item("fortitude", groups(1, 4), ANN), item("fortitude", groups(5, 8), ANN) },
+                { "kings0fzzzzzzzz" },                                          -- the hash isn't hex
+                { "kingszz" .. hash(ANN) },                                     -- the groups aren't hex
+                { item("kings", groups(1, 4), ANN), item("kings", groups(5, 8), ANN) },
             }) do
                 receive(part(LEADER, 5, list), LEADER)
                 assert.equal(0, #ns.RaidLead.Items(), list[1])
+                wow.advance(1) -- one refill of the sender's incoming allowance (Comm.PEER_REFILL), so none is dropped as a flood
             end
             -- One player for two buffs is fine.
-            receive(part(LEADER, 5, { item("fortitude", groups(1, 4), ANN), item("spirit", groups(1, 4), ANN) }),
+            receive(part(LEADER, 5, { item("kings", groups(1, 4), ANN), item("wisdom", groups(1, 4), ANN) }),
                 LEADER)
             assert.equal(2, #ns.RaidLead.Items())
         end)
@@ -1021,7 +1058,7 @@ describe("The raid leader's buff assignments (#497)", function()
             wow.state.leader, wow.state.isLeader = LEADER, true
             unitOf(CID).assistant = true
             wow.fire("GROUP_ROSTER_UPDATE")
-            assert.is_true(ns.RaidLead.Set(FORT_SPLIT))
+            assert.is_true(ns.RaidLead.Set(KINGS_SPLIT))
             wow.advance(120)
             local version = string.format("%.0f", ns.RaidLead.Version())
             local sent, checks = sentOf("RASSIGN"), sentOf("RCHECK")
@@ -1059,7 +1096,7 @@ describe("The raid leader's buff assignments (#497)", function()
             wow.state.leader, wow.state.isLeader = LEADER, true
             unitOf(CID).assistant = true
             wow.fire("GROUP_ROSTER_UPDATE")
-            assert.is_true(ns.RaidLead.Set(FORT_SPLIT))
+            assert.is_true(ns.RaidLead.Set(KINGS_SPLIT))
             wow.advance(5)
             local sent = sentOf("RASSIGN")
             local version = string.format("%.0f", ns.RaidLead.Version())
@@ -1077,10 +1114,10 @@ describe("The raid leader's buff assignments (#497)", function()
             wow.setGroup("raid", { ANN, BOB, CID, "Tor-Axe" })
             wow.state.leader, wow.state.isLeader = LEADER, true
             wow.fire("GROUP_ROSTER_UPDATE")
-            assert.is_true(ns.RaidLead.Set(FORT_SPLIT))
+            assert.is_true(ns.RaidLead.Set(KINGS_SPLIT))
             wow.advance(30)
             local sent = sentOf("RASSIGN")
-            assert.is_true(ns.RaidLead.Set({ FORT_SPLIT[1] }))
+            assert.is_true(ns.RaidLead.Set({ KINGS_SPLIT[1] }))
             wow.advance(1)
             receive(table.concat({ "1", "RCHECK", ANN, "0" }, ";"), ANN)
             wow.advance(4)
@@ -1088,14 +1125,14 @@ describe("The raid leader's buff assignments (#497)", function()
         end)
 
         it("an assistant's edit doesn't go out once they're demoted before it does", function()
-            local ns = wow.boot({ name = "Cid", surname = "Rock", before = function(state) state.class = "PRIEST" end })
+            local ns = wow.boot({ name = "Cid", surname = "Rock", before = function(state) state.class = "PALADIN" end })
             ns.RaidLead.random = function() return 0 end
             wow.setGroup("raid", { LEADER, ANN, BOB, "Tor-Axe" })
             wow.state.leader = LEADER
             wow.state.units.player.assistant = true
             wow.fire("GROUP_ROSTER_UPDATE")
             wow.advance(30)
-            assert.is_true(ns.RaidLead.Set(FORT_SPLIT))
+            assert.is_true(ns.RaidLead.Set(KINGS_SPLIT))
             wow.state.units.player.assistant = false
             wow.advance(30)
             assert.equal(0, sentOf("RASSIGN"))
@@ -1109,12 +1146,14 @@ describe("The raid leader's buff assignments (#497)", function()
                 local ns = solo({ assistants = { [BOB] = true } })
                 random.seed(seed)
                 local SENDERS = { LEADER, BOB, CID, "Tor-Axe", "Sly-Fox" }
-                local POOL = { FORT_SPLIT[1], FORT_SPLIT[2], item("spirit", groups(1, 8), CID),
-                    item("kings", groups(2, 3), BOB), item("motw", groups(8), "Tor-Axe") }
+                -- Gift of the Wild covers the whole raid (#611): a list with it is refused whole.
+                local MOTW = item("motw", groups(8), "Tor-Axe")
+                local POOL = { KINGS_SPLIT[1], KINGS_SPLIT[2], item("wisdom", groups(1, 8), CID),
+                    item("might", groups(2, 3), BOB), MOTW }
                 local model = { version = 0, encoded = "-" }
                 local casts = #wow.casts
-                local cases = { taken = 0, refused = 0, old = 0, junk = 0, assistant = 0, leaderUnread = 0 }
-                for _ = 1, 250 do
+                local cases = { taken = 0, refused = 0, old = 0, junk = 0, assistant = 0, leaderUnread = 0, foreign = 0 }
+                for _ = 1, 320 do
                     local roll = random.random(1, 10)
                     if roll == 1 then
                         -- Promote or demote someone, or make a rank unreadable, in Ann's game.
@@ -1149,6 +1188,8 @@ describe("The raid leader's buff assignments (#497)", function()
                         elseif not (rank == 1 or rank == 2) or not leaderReadable then
                             cases.refused = cases.refused + 1
                             if (rank == 1 or rank == 2) then cases.leaderUnread = cases.leaderUnread + 1 end
+                        elseif seen[MOTW] then
+                            cases.foreign = cases.foreign + 1
                         elseif version > model.version or (version == model.version and encoded > model.encoded) then
                             model = { version = version, encoded = encoded }
                             cases.taken = cases.taken + 1
@@ -1167,17 +1208,18 @@ describe("The raid leader's buff assignments (#497)", function()
                 end
                 assert.equal(casts, #wow.casts, "nothing is cast without a press")
                 assert.is_true(cases.taken >= 3 and cases.refused >= 10 and cases.old >= 10 and cases.junk >= 5
-                    and cases.assistant >= 1 and cases.leaderUnread >= 1,
+                    and cases.assistant >= 1 and cases.leaderUnread >= 1 and cases.foreign >= 3,
                     "seed " .. seed .. " reached every case: " .. cases.taken .. " taken, " .. cases.assistant
                     .. " from an assistant, " .. cases.refused .. " refused, " .. cases.leaderUnread
-                    .. " with the leader unreadable, " .. cases.old .. " old, " .. cases.junk .. " junk")
+                    .. " with the leader unreadable, " .. cases.foreign .. " with a buff that isn't a Blessing, "
+                    .. cases.old .. " old, " .. cases.junk .. " junk")
             end
         end)
 
         it("a flood of check-ins makes a leader's copy send at most once a minute", function()
             usual()
             form()
-            assign(byName[LEADER], FORT_SPLIT)
+            assign(byName[LEADER], KINGS_SPLIT)
             wow.use(byName[LEADER])
             local sent = #wow.addonSent
             for _ = 1, 30 do

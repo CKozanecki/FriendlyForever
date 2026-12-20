@@ -1,20 +1,27 @@
--- Raid buff assignments (#497, experimental: tested in specs and the UI
+-- Raid Blessing assignments (#497, experimental: tested in specs and the UI
 -- simulator only, until a player reports back). The raid leader and raid
--- assistants can say who gives which buff to which groups ("Fortitude: Ann
--- Vale for groups 1-4, Bob Lake for 5-8"). That overrides the automatic
--- raid split (RaidSplit.lua) for those buffs only; the rest stays
--- automatic. RaidSplit applies it; this file keeps it, shares it and shows
--- the window.
+-- assistants can say which paladin gives which Blessing to which groups
+-- ("Kings: Ann Vale for groups 1-4, Bob Lake for 5-8"). That overrides the
+-- automatic Blessing split (RaidSplit.lua) for those Blessings only; the
+-- rest stays automatic. RaidSplit applies it; this file keeps it, shares it
+-- and shows the window.
+--
+-- Only Blessings (#611, the owner, 2026-12-20): in WoW Forever every other
+-- group buff covers the whole raid, so nobody assigns priests', mages' or
+-- druids' buffs, or any other buff that isn't a Blessing. An item for one
+-- isn't an item: a list holding one (from an older copy) is refused whole,
+-- and the window has no line for it.
 --
 -- The safety rule (owner, 18 Nov): another player can only narrow what
 -- your addon offers, never make it cast. Every cast is still your own press
 -- on the secure button. An assignment only decides which copy offers a
--- buff to which groups, and one that can't be met (the player is offline,
+-- Blessing to which groups, and one that can't be met (the player is offline,
 -- out of the raid, doesn't run the addon or doesn't give that buff) falls
 -- back to the automatic split for that buff.
 --
 -- The assignments are one versioned section (Versioned.lua) on the RAID
--- route. Each item is a short token: a buff key the split shares, the
+-- route. Each item is a short token: a Blessing's key (the split shares
+-- only Blessings), the
 -- groups as two hex digits (bit 1 is group 1), and an eight-hex-digit hash
 -- of the player's full name (names are too long for an item). Never text
 -- anyone says, and never code.
@@ -60,15 +67,17 @@ for i = 1, 40 do RAID_UNITS[i] = "raid" .. i end
 -- Items
 ------------------------------------------------------------------------
 
--- [key] = buff for every buff the raid split shares, of any class: not
--- cast on yourself, not offered only when asked for (RaidSplit's Shared).
+-- [key] = buff for every buff the raid split shares, of any class: the
+-- Blessings (#611), not cast on yourself, not offered only when asked for
+-- (RaidSplit's Shared).
 -- (After an update and a /reload without a restart, BuffData may be
 -- missing: the addon then stays inert, Core.lua, and there are none.)
 local SHARED, ORDER = {}, {}
 local CLASSES = ns.BuffData and ns.BuffData.CLASSES or {}
 for _, class in ipairs({ "PRIEST", "MAGE", "DRUID", "PALADIN", "SHAMAN", "WARLOCK", "HUNTER", "WARRIOR", "ROGUE" }) do
     for _, buff in ipairs(CLASSES[class] or {}) do
-        if not buff.selfCast and not buff.requestOnly and #buff.key <= 10 and buff.key:find("^[a-z]+$")
+        if buff.family == "blessing" and not buff.selfCast and not buff.requestOnly and #buff.key <= 10
+            and buff.key:find("^[a-z]+$")
             and not SHARED[buff.key] then
             SHARED[buff.key] = buff
             ORDER[#ORDER + 1] = buff
@@ -495,11 +504,11 @@ local function FindMember(roster, typed)
     return nil, "nobody called " .. Echo(typed) .. " is in the raid"
 end
 
--- The items one buff's line of the window means ("Ann Vale 1-4, Bob 5 6"),
+-- The items one Blessing's line of the window means ("Ann Vale 1-4, Bob 5 6"),
 -- or nil and why. Typed text: untrusted, and only ever echoed stripped.
 function RaidLead.ParseLine(key, text, roster)
     local buff = SHARED[key]
-    if not buff then return nil, "not a buff the raid shares" end
+    if not buff then return nil, "not a Blessing the raid shares" end
     local items = {}
     if type(text) ~= "string" then return items end
     for entry in (text .. ","):gmatch("([^,;]*)[,;]") do
@@ -561,12 +570,13 @@ local function Save()
         for _, item in ipairs(list) do items[#items + 1] = item end
     end
     if #items > RaidLead.MAX_ITEMS then
-        return SetStatus("At most " .. RaidLead.MAX_ITEMS .. " players across all the buffs.", "bad")
+        return SetStatus("At most " .. RaidLead.MAX_ITEMS .. " players across all the Blessings.", "bad")
     end
     local ok, why = RaidLead.Set(items)
     if not ok then return SetStatus("Not saved: " .. why .. ".", "bad") end
     Fill()
-    SetStatus(#items == 0 and "Cleared: the automatic split for every buff." or "Saved and sent to the raid.", "good")
+    SetStatus(#items == 0 and "Cleared: the automatic split for every Blessing." or "Saved and sent to the raid.",
+        "good")
     ns.BuffButton.Refresh()
 end
 
@@ -585,15 +595,15 @@ local function Create()
 
     frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     frame.title:SetPoint("TOP", 0, -5)
-    frame.title:SetText("Raid buff assignments (experimental)")
+    frame.title:SetText("Raid Blessing assignments (experimental)")
 
     frame.hint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.hint:SetPoint("TOPLEFT", 14, -32)
     frame.hint:SetPoint("RIGHT", -14, 0)
     frame.hint:SetJustifyH("LEFT")
     frame.hint:SetMaxLines(2)
-    frame.hint:SetText("Who gives each buff, and to which groups, such as \"Ann Vale 1-4, Bob Lake 5-8\" "
-        .. "(no groups: all of them). An empty line keeps the automatic split.")
+    frame.hint:SetText("Which paladin gives each Blessing, and to which groups, such as \"Ann Vale 1-4, "
+        .. "Bob Lake 5-8\" (no groups: all of them). An empty line keeps the automatic split.")
 
     frame.rows = {}
     for i, buff in ipairs(ORDER) do
