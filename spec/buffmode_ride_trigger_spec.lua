@@ -515,7 +515,8 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
         for _, ride in ipairs(RIDES) do
             it(ride.name .. ": buff mode you turned on hands its key back, and lends it again once you're off, with "
                 .. "no event of the game's", function()
-                boot({ uncounted = ride.uncounted })
+                -- Inner Fire missing: something the key can cast (#612).
+                boot({ uncounted = ride.uncounted, wearing = { FORT } })
                 slash("buffmode on")
                 assert.are.equal(KEY, ns.BuffMode.LentKey())
                 -- Only the client's state: no event says you rode or got off.
@@ -547,7 +548,7 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
         end
 
         it("the game's dismount event lends the key at once, before the next re-check", function()
-            boot()
+            boot({ wearing = { FORT } }) -- Inner Fire missing: the key can cast it (#612)
             slash("buffmode on")
             wow.mount()
             ns.BuffButton.Refresh()
@@ -562,7 +563,7 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
         end)
 
         it("buff mode turned on while you ride says the key comes once you're off", function()
-            boot()
+            boot({ wearing = { FORT } }) -- Inner Fire missing: the key can cast it (#612)
             wow.mount()
             wow.printed = {}
             slash("buffmode on")
@@ -663,7 +664,7 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
 
         it("with every trigger on, riding never turns buff mode on and never leaves the key lent; on foot, buff "
             .. "mode that's on has it", function()
-            local reached = { ridesNotOn = 0, keyBack = 0, keyLent = 0, turnedOn = 0 }
+            local reached = { ridesNotOn = 0, keyBack = 0, keyLent = 0, keyIdle = 0, turnedOn = 0 }
             for _, seed in ipairs({ 3, 77, 597, 4242, 2026, 99991 }) do
                 random.seed(seed)
                 boot({ noInnerFire = true, duration = 7200, uncounted = seed % 2 == 1 })
@@ -712,7 +713,9 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                         reached.ridesNotOn = reached.ridesNotOn + 1
                     end
                     -- Within a re-check, the key matches: handed back while
-                    -- riding, lent on foot while buff mode is on.
+                    -- riding, lent on foot while buff mode is on and the
+                    -- button holds something the key can cast (#612), read
+                    -- off the button's own action for it.
                     wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
                     if riding(s) then
                         assert.is_false(not wasOn and ns.BuffMode.IsOn() and not yours,
@@ -720,10 +723,14 @@ describe("The missing-buff trigger waits while you ride (#597)", function()
                         assert.is_nil(ns.BuffMode.LentKey(), at .. ": the key lent while riding")
                         assert.is_nil(wow.state.overrides.MOUSEWHEELUP, at .. ": the client's override kept while riding")
                         if ns.BuffMode.IsOn() then reached.keyBack = reached.keyBack + 1 end
-                    elseif ns.BuffMode.IsOn() then
+                    elseif ns.BuffMode.IsOn() and button:GetAttribute("*type-BuffModeKey") == "macro" then
                         assert.are.equal("MOUSEWHEELUP", ns.BuffMode.LentKey(), at .. ": on foot, the key not lent")
                         assert.is_not_nil(wow.state.overrides.MOUSEWHEELUP, at .. ": on foot, no override in the client")
                         reached.keyLent = reached.keyLent + 1
+                    elseif ns.BuffMode.IsOn() then
+                        assert.is_nil(ns.BuffMode.LentKey(), at .. ": on foot, the key lent with nothing to cast")
+                        assert.is_nil(wow.state.overrides.MOUSEWHEELUP, at .. ": on foot, an override with nothing to cast")
+                        reached.keyIdle = reached.keyIdle + 1
                     end
                     assert.are.equal(0, #wow.casts, at .. ": nothing casts by itself")
                 end

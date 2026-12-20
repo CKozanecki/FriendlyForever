@@ -15,6 +15,11 @@ local function slash(text) _G.SlashCmdList.FRIENDLYFOREVER(text) end
 local function boot(db, clock)
     local ns = wow.boot({ db = db, before = function(state)
         state.units.player = { name = ME.name, surname = ME.surname, id = ME.id, isPlayer = true }
+        -- A druid with Mark of the Wild: a stranger's buff is a favour the
+        -- button can return, so buff mode's key is lent (#612: only while
+        -- the key can cast), and the storm switches the addon off under it.
+        state.class = "DRUID"
+        state.knownSpells = { [1126] = true, [9885] = true }
         state.guildRoster = GUILD
         if clock then state.clock = clock end
     end })

@@ -494,7 +494,8 @@ describe("Buff mode turning on and off by itself", function()
             scroll()
             scroll()
             assert.is_true(ns.BuffMode.IsOn(), "everyone buffed doesn't end it")
-            assert.are.equal("MOUSEWHEELUP", lent())
+            -- Nothing left the key can cast (#612): it does its own job meanwhile.
+            assert.is_nil(lent())
         end)
 
         it("never turns off buff mode you turned on yourself", function()

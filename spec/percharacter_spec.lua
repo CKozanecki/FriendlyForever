@@ -565,9 +565,12 @@ describe("Each character's own buff settings (#508)", function()
             login("Ann", logout())
             assert.are.equal("Party", ns.Profiles.Active())
             ns.BuffMode.Set(true, { yours = true })
-            assert.are.equal("F", ns.BuffMode.LentKey())
+            -- The key buff mode lends once it can cast (#612: Ann has nothing
+            -- to cast here, so it isn't lent yet).
+            assert.are.equal("F", ns.BuffMode.Key())
             slash("profile use Default")
-            assert.are.equal("F", ns.BuffMode.LentKey(), "Ann's own key, not the one Default's copy held")
+            assert.are.equal("F", ns.BuffMode.Key(), "Ann's own key, not the one Default's copy held")
+            assert.matches("F does its own job", ns.BuffMode.StatusLine(), 1, true)
         end)
 
         it("a damaged file naming another character on a shared profile never keeps its settings as theirs",

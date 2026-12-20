@@ -42,6 +42,9 @@ describe("What buff mode recasts (#256)", function()
     -- same spell, as the game does. The cast, or nil.
     local function press()
         local before = #wow.casts
+        -- A frame passes before a press, as in the game: the key is lent on
+        -- the refresh after an event, once it can cast (#612).
+        wow.advance(0)
         wow.pressKey("MOUSEWHEELUP")
         local cast = wow.casts[before + 1]
         if cast and not cast.failed then

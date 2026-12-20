@@ -400,7 +400,12 @@ describe("The shift back into your form before strangers (#510)", function()
             assert.is_nil(keyMacro())
             wow.state.formRefusals = nil
             wow.state.indoors = true
-            scroll() -- a press reads the place first: this one shifts you back
+            -- The key went back with the refusal (#612): the re-check reads the
+            -- place, clears it, and lends the key again for the shift back.
+            assert.is_nil(wow.state.overrides.MOUSEWHEELUP)
+            wow.advance(ns.BuffButton.RECHECK_SECONDS)
+            assert.are.equal("/cast !Cat Form", keyMacro())
+            scroll()
             assert.are.equal(CAT, form())
         end)
     end)
@@ -491,7 +496,9 @@ describe("The shift back into your form before strangers (#510)", function()
             local left, lastBuff = false, -math.huge
             local snapshot = {} -- the strangers about at the press that took you out
             local heldBack, backs = 0, 0
-            for _ = 1, 500 do
+            -- 700 steps: a scroll with nothing the key can cast now zooms the
+            -- camera (#612), so each seed needs a longer storm to reach both.
+            for _ = 1, 700 do
                 local roll = random.random(1, 10)
                 if roll == 1 then
                     local i = random.random(1, #NAMES)

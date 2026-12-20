@@ -122,7 +122,7 @@ end
 -- OffReason key (#521) for the reasons that aren't a switch.
 local function WhyNotNow(anyMode)
     if not PassersBy.On() then return "passers-by are off" end
-    if not anyMode and not ns.BuffMode.LentKey() then return "buff mode is off" end
+    if not anyMode and not ns.BuffMode.Active() then return "buff mode is off" end
     if Read(InCombatLockdown) ~= false then return "you're in a fight", "combat" end
     local inside = Read(IsInInstance)
     if inside == true then return "you're not in the open world", "instance" end
@@ -183,7 +183,7 @@ function PassersBy.Watch(fightStarting)
         ns.Diag.Log("passersBy", "off: %s", PassersBy.OFF_REASONS[key].log)
     end
     lastOff = key
-    if not hinted and PassersBy.On() and ns.BuffMode.LentKey() and ns.Nameplates.FriendlyShown() ~= true then
+    if not hinted and PassersBy.On() and ns.BuffMode.Active() and ns.Nameplates.FriendlyShown() ~= true then
         hinted = true
         local toggle = ns.Nameplates.ToggleKeyText()
         if ns.Nameplates.FriendlyShown() == nil then
@@ -378,7 +378,7 @@ end
 -- their hold ends, as a held-back group member does, so a refusal never
 -- ends buff mode; then they're looked at again.
 function PassersBy.Waiting()
-    if ns.BuffMode.LentKey() then
+    if ns.BuffMode.Active() then
         if PassersBy.Next() ~= nil then return true end
         if WhyNotNow() then return false end
         for _, at in pairs(heldBack) do

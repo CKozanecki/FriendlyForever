@@ -68,6 +68,10 @@ describe("Buffing a player with the rank their level allows (#459)", function()
     local function party(names, levels)
         wow.setGroup("party", names)
         for i, level in ipairs(levels or {}) do wow.state.units["party" .. i].level = level end
+        -- The roster's event, and the refresh it asks for: buff mode lends its
+        -- key once there's something to cast (#612).
+        wow.fire("GROUP_ROSTER_UPDATE")
+        wow.advance(0)
     end
 
     local function stranger(token, name, surname, spec)

@@ -81,13 +81,16 @@ describe("Druid buffs in a form (#452)", function()
             boot({ form = CAT })
             ns.db.debug = true
             ns.db.diagLog = {}
+            -- The key is handed back in the form (#612): the wheel does its own job.
+            local actions = #wow.keyActions
             scroll()
+            assert.are.equal(actions + 1, #wow.keyActions, "the wheel zoomed")
             for _, line in ipairs(ns.db.diagLog) do
                 assert.is_nil(line:find("pressed: ", 1, true), "no press logged: " .. line)
             end
             wow.advance(ns.BuffButton.ANSWER_WINDOW_SECONDS + 1)
             local lines = table.concat(ns.BuffButton.StatusLines(), "\n")
-            assert.matches("last result: Click the button to buff: you're in a form.", lines, 1, true)
+            assert.matches("last result: nothing pressed yet", lines, 1, true)
             assert.is_nil(lines:find("No answer", 1, true))
             ns.BuffButton.Refresh()
             assert.matches("Ann", button.title:GetText(), 1, true)
@@ -100,8 +103,10 @@ describe("Druid buffs in a form (#452)", function()
             assert.matches("click to buff (you're in a form)", button.mode:GetText(), 1, true)
             local lines = table.concat(ns.BuffButton.StatusLines(), "\n")
             assert.matches("buff mode's key waits: you're in a form", lines, 1, true)
-            scroll()
-            assert.matches("Click the button to buff: you're in a form.", button.result:GetText(), 1, true)
+            -- And that the key does its own job meanwhile (#612).
+            assert.matches("buff mode: on, click the button to buff (you're in a form); MOUSEWHEELUP does its own job",
+                lines, 1, true)
+            assert.is_nil(wow.state.overrides.MOUSEWHEELUP, "the key handed back")
         end)
 
         it("shifting back lets the key cast again, at once", function()
@@ -274,7 +279,11 @@ describe("Druid buffs in a form (#452)", function()
                 assert.is_nil(button:GetAttribute(name), name)
             end
             assert.are.equal("macro", button:GetAttribute(A().leftButtonActionType), "a click still casts")
-            -- The key is lent as its own button, never as a left click.
+            -- Handed back in the form (#612); once out of it, the key is lent
+            -- as its own button, never as a left click.
+            assert.is_nil(wow.state.overrides.MOUSEWHEELUP)
+            wow.setForm(0)
+            wow.advance(0)
             local lent = wow.state.overrides.MOUSEWHEELUP
             assert.are.equal(ns.BuffButton.KEY_BUTTON, lent.mouseButton)
         end)

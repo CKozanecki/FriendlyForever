@@ -589,8 +589,11 @@ describe("Buff mode when solo: your own buffs (#329)", function()
                     end,
                     function() press() end,
                     function() press() end,
-                    function() press() end,
-                    function() press() end,
+                    -- After the refresh the game's events would bring: the key
+                    -- is lent only once the button holds something it can cast
+                    -- (#612), and the storm changes the client's state silently.
+                    function() ns.BuffButton.Refresh() press() end,
+                    function() ns.BuffButton.Refresh() press() end,
                     function() wow.press(button, random.random() < 0.95 and "LeftButton" or "RightButton") end,
                     function() slash(random.random() < 0.95 and "buffmode on" or "buffmode off") end,
                     function() wow.advance(random.random() * 8) end,

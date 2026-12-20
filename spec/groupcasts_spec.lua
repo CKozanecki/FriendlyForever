@@ -1106,7 +1106,8 @@ describe("Group versions in buff mode (#41)", function()
                 -- enough lacking and nothing else in the way.
                 local function hazards(iAmFlagged, rule)
                     local found = {}
-                    if wow.state.inCombat or ns.BuffMode.LentKey() == nil then return found end
+                    -- Buff mode at work, its key lent or not (#612).
+                    if wow.state.inCombat or not ns.BuffMode.Active() then return found end
                     if not ns.db.buffBack.groupVersions or wow.state.itemsSecret or wow.state.rosterSecret then
                         return found
                     end

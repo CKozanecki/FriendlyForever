@@ -11,10 +11,17 @@
 -- The button's refresh (BuffButton.Refresh) keeps the binding in step with
 -- what's wanted, so switching the addon or Buff Back off hands the key back.
 --
--- Mounted or on a flight path (Util.Riding, #597, the owner), the key is
--- handed back the same way, so it does its own job through the ride (the
--- button is hidden then, #589), and lent again once you dismount or land:
--- buff mode itself stays on, and the button's re-check keeps running.
+-- The key is lent only while it can cast what the button holds (#612, the
+-- owner): the button's action for the key (BuffButton.KeyCasts). Whenever
+-- it can't, the key is handed back and does its own job (the wheel zooms the
+-- camera): the button empty or waiting (everyone has your buffs, whoever
+-- lacks one is out of range, your own buff waits for mana), something shown
+-- that needs a click (your food, a weapon buff from an item), a form the key
+-- waits for (#452), or mounted or on a flight path (Util.Riding, #597; the
+-- button is hidden then, #589).
+-- Buff mode itself stays on, at work (BuffMode.Active), and the button's
+-- re-check lends the key again within RECHECK_SECONDS once it can cast.
+-- Nothing is said in chat as the key goes back or is lent again.
 --
 -- Buff mode is off after a login or reload: the game drops override
 -- bindings then anyway. Once a battleground's battle has started it is off
@@ -50,7 +57,9 @@ _G["BINDING_NAME_" .. BuffMode.BINDING] = "Friendly Forever: buff mode on/off"
 local owner              -- the frame the override binding belongs to
 local wanted = false     -- what you asked for; applied out of combat
 local auto = false       -- this buff mode was turned on by a trigger (BuffModeAuto.lua)
+local active = false     -- buff mode at work: on, out of a fight, not riding, the button made
 local lentKey            -- the key lent right now, or nil
+local told               -- the key line last said ("the saved key isn't ..."), so it's said once (#612)
 local autoHintShown = false -- said where the triggers live, this session
 
 -- Whether key is a key name the game can bind, optionally with ALT-, CTRL-
@@ -79,6 +88,10 @@ end
 
 function BuffMode.IsOn() return wanted end
 function BuffMode.LentKey() return lentKey end
+-- Whether buff mode is at work (#612): on, out of a fight, not mounted or on
+-- a flight path, with the button made. The button offers buff mode's buffs
+-- then, whether or not the key is lent (it is only while it can cast them).
+function BuffMode.Active() return active end
 
 local function HandBack()
     if lentKey then ClearOverrideBindings(owner) end
@@ -106,8 +119,18 @@ local function Allowed()
     return ns.db.enabled and type(buffBack) == "table" and buffBack.enabled
 end
 
--- Make the binding match what's wanted: called by BuffButton.Refresh, so
--- out of combat whenever anything changes. Cheap when nothing has.
+-- Say a line about the key once, until buff mode turns on again or another
+-- key is chosen (#612): the key is lent again every time it can cast, and
+-- chat gets no line each time.
+local function Tell(line)
+    if told == line then return end
+    told = line
+    ns.Print(line)
+end
+
+-- Work out whether buff mode is at work: called first by BuffButton.Refresh,
+-- so out of combat whenever anything changes, before the button is armed.
+-- Out of work, the key goes back now. Cheap when nothing has changed.
 function BuffMode.Apply()
     if not owner or InCombatLockdown() then return end
     if wanted and not Allowed() then
@@ -121,25 +144,47 @@ function BuffMode.Apply()
         ns.Print("buff mode off: " .. ns.Battleground.QuietReason() .. ".")
     end
     -- Riding (#597): the key goes back to its own job until you're off.
-    if not wanted or not ns.BuffButton.Frame() or Util.Riding() then return HandBack() end
+    active = (wanted and ns.BuffButton.Frame() and not Util.Riding()) and true or false
+    -- Out of work, the key goes back here, first, so nothing that fails
+    -- later in the refresh can leave it lent (FitKey would, after arming).
+    if not active then HandBack() end
+end
+
+-- Lend the key or hand it back, by what the button now holds for it (#612):
+-- called by BuffButton.Refresh just after the button is armed, out of
+-- combat. Lent only while buff mode is at work and the key can cast. True
+-- when no key could be lent at all, so buff mode has just ended: the
+-- button is armed again without its offers.
+function BuffMode.FitKey()
+    if not owner or InCombatLockdown() then return end
+    if not (active and ns.BuffButton.KeyCasts()) then
+        if lentKey and active then
+            ns.Diag.Log("buffMode", "%s handed back: it can't cast what the button holds", lentKey)
+        end
+        return HandBack()
+    end
     local key, why = BuffMode.Key()
-    if lentKey ~= key then
-        if why then ns.Print("buff mode: " .. why .. "; using " .. BuffMode.KeyText(key) .. ".") end
-        HandBack()
-        local ok, err = Lend(key)
-        if not ok and key ~= BuffMode.DEFAULT_KEY then
-            ns.Diag.Log("buffMode", "couldn't lend %s: %s", key, err)
-            ns.Print("buff mode: the game wouldn't lend " .. BuffMode.KeyText(key) .. "; using "
-                .. BuffMode.KeyText(BuffMode.DEFAULT_KEY) .. ".")
-            ok, err = Lend(BuffMode.DEFAULT_KEY)
-        end
-        if not ok then
-            ns.Diag.Log("buffMode", "couldn't lend the default key: %s", err)
-            wanted = false
-            ns.Print("buff mode is off: the game wouldn't lend a key to the buff button.")
-        end
+    if lentKey == key then return end
+    if why then Tell("buff mode: " .. why .. "; using " .. BuffMode.KeyText(key) .. ".") end
+    HandBack()
+    local ok, err = Lend(key)
+    if not ok and key ~= BuffMode.DEFAULT_KEY then
+        ns.Diag.Log("buffMode", "couldn't lend %s: %s", key, err)
+        Tell("buff mode: the game wouldn't lend " .. BuffMode.KeyText(key) .. "; using "
+            .. BuffMode.KeyText(BuffMode.DEFAULT_KEY) .. ".")
+        ok, err = Lend(BuffMode.DEFAULT_KEY)
+    end
+    if ok then ns.Diag.Log("buffMode", "%s lent: it can cast what the button holds", lentKey) end
+    if not ok then
+        ns.Diag.Log("buffMode", "couldn't lend the default key: %s", err)
+        wanted, active = false, false
+        ns.Print("buff mode is off: the game wouldn't lend a key to the buff button.")
+        return true
     end
 end
+
+-- The key buff mode lends, or would lend once it can cast: for messages.
+local function KeyShown() return lentKey or (BuffMode.Key()) end
 
 -- Turn buff mode on or off. In a fight, it happens when the fight ends.
 -- how (optional): { auto = true } when a trigger does it, and why = words
@@ -161,6 +206,8 @@ function BuffMode.Set(on, how)
     local changed = wanted ~= on
     wanted = on
     auto = on and how.auto == true
+    -- Turned on again: a line about the key may be said again (#612).
+    if changed and on then told = nil end
     if changed and not on and how.yours then ns.BuffModeAuto.OnTurnedOffByYou() end
     if InCombatLockdown() then
         if changed then
@@ -172,13 +219,15 @@ function BuffMode.Set(on, how)
     ns.BuffButton.Refresh()
     if not changed then return end
     local because = how.why and (" (" .. how.why .. ")") or ""
-    if wanted and lentKey then
-        -- In a form the key waits for (#452), the line says to click (#485).
+    if wanted and active then
+        -- In a form the key waits for (#452), or for a buff that needs a
+        -- click (#544), the line says to click (#485). The key is lent only
+        -- while it can cast (#612), but the line is the same as before it was.
         local waits = ns.BuffButton.KeyWaitsNow()
         if waits then
             ns.Print("buff mode on" .. because .. ": click the buff button to buff (" .. waits .. ").")
         else
-            ns.Print("buff mode on" .. because .. ": " .. BuffMode.KeyText(lentKey) .. " presses the buff button.")
+            ns.Print("buff mode on" .. because .. ": " .. BuffMode.KeyText(KeyShown()) .. " presses the buff button.")
         end
         -- The triggers are on by default, so say once a session where they live.
         if auto and not autoHintShown then
@@ -212,7 +261,10 @@ function BuffMode.Toggle()
 end
 
 -- A fight is starting: hand the key back while the game still allows it.
+-- Buff mode is out of work through the fight (#612), so nothing offers its
+-- buffs; the refresh after it puts it back to work.
 function BuffMode.OnCombatStart()
+    active = false
     if InCombatLockdown() then return end
     HandBack()
 end
@@ -227,13 +279,14 @@ function BuffMode.SetKey(key)
     -- Through Config.Section: a section damaged mid-session is healed, never
     -- written into (#330, #384).
     ns.Config.Section("buffBack").buffModeKey = key
+    told = nil
     ns.BuffButton.Refresh()
     return true
 end
 
 function BuffMode.StatusLine()
+    local on = "buff mode: on" .. (auto and " (turned on by itself)" or "") .. ", "
     if lentKey then
-        local on = "buff mode: on" .. (auto and " (turned on by itself)" or "") .. ", "
         -- In a form the key waits for (#452), click the button (#485).
         local waits = ns.BuffButton.KeyWaitsNow()
         -- A refused shift back into your form waits too (#495), in its own words.
@@ -245,6 +298,18 @@ function BuffMode.StatusLine()
     if wanted and InCombatLockdown() then return "buff mode: on, waiting for the fight to end" end
     if wanted and Util.Riding() then
         return "buff mode: on; " .. BuffMode.KeyText((BuffMode.Key())) .. " does its own job until you dismount or land"
+    end
+    if active then
+        -- At work with the key handed back (#612): why it can't cast.
+        local own = BuffMode.KeyText((BuffMode.Key())) .. " does its own job"
+        local armed = ns.BuffButton.ArmedOffer()
+        if armed and armed.keyWaits and armed.formReturn then
+            return on .. ns.BuffButton.ShiftBackText(armed.keyWaits) .. "; " .. own
+        end
+        if armed and armed.keyWaits then
+            return on .. "click the button to buff (" .. armed.keyWaits .. "); " .. own
+        end
+        return on .. own .. " until the button has a buff for it (" .. ns.BuffButton.NotArmedReason() .. ")"
     end
     if wanted then return "buff mode: on, waiting for the button" end
     return "buff mode: off (key: " .. BuffMode.KeyText((BuffMode.Key())) .. ")"

@@ -26,6 +26,7 @@ describe("The debug log folds repeated press and result lines (#453)", function(
         slash("buffmode on")
         wow.setGroup("party", { "Ann-Vale", "Cid-Rock" })
         wow.fire("GROUP_ROSTER_UPDATE")
+        wow.advance(0) -- the refresh the event asks for lends the key (#612)
         ns.db.debug = opts.debug ~= false
         ns.db.diagLog = {}
         -- A refusal about you holds nobody (#483): Ann is refused press after

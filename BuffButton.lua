@@ -330,11 +330,12 @@ local leavingForm  -- the form a buff press was made in, until the game takes yo
 local formSeen     -- the form last read: 0 (none), a form's spell, "other", or nil (unread)
 
 -- The setting, in buff mode; a section lost mid-session reads as off.
--- Buff mode whose key is handed back while you ride (#597) still counts:
--- the shift back waits for you to dismount or land, as offers do (#589).
+-- Buff mode counts whether or not its key is lent (#612), and while you
+-- ride (#597): the shift back waits for you to dismount or land, as offers
+-- do (#589).
 local function ReturnWanted()
     local buffBack = ns.db and ns.db.buffBack
-    local inBuffMode = ns.BuffMode.LentKey() or (ns.BuffMode.IsOn() and Util.Riding())
+    local inBuffMode = ns.BuffMode.Active() or (ns.BuffMode.IsOn() and Util.Riding())
     return (inBuffMode and type(buffBack) == "table" and buffBack.fastCastInForm == true) and true or false
 end
 
@@ -579,10 +580,11 @@ local function Empty(reason, keepShown, hidden)
     armedOffer = nil
     notArmedReason = reason
     SetSecureMacro(nil)
-    -- In buff mode the button stays up, saying why there's nothing to press.
+    -- In buff mode the button stays up, saying why there's nothing to press,
+    -- its key handed back meanwhile (#612).
     -- A press reaches here without the refresh that would end buff mode, so
     -- Buff Back's section lost mid-session reads as locked here too (#384).
-    local lent, buffBack = ns.BuffMode.LentKey(), ns.db.buffBack
+    local lent, buffBack = ns.BuffMode.Active(), ns.db.buffBack
     if lent and not (type(buffBack) == "table" and buffBack.unlocked) then
         SetLabels("Buff mode", reason)
         button.icon:SetTexture(BuffButton.PLACEHOLDER_ICON)
@@ -595,17 +597,20 @@ local function Empty(reason, keepShown, hidden)
     end
 end
 
--- "Buff mode: <key>" above the button while a key is lent to it; while the
--- key waits for the offer shown (#452), that it does, and why.
+-- "Buff mode: <key>" above the button while buff mode is at work; while the
+-- key waits for the offer shown (#452), that it does, and why. The words
+-- are the same whether or not the key is lent just now (#612: it is only
+-- while it can cast what the button holds).
 -- shiftBack: the offer is the shift back into your form (#495).
 local function ShowMode(keyWaits, shiftBack)
-    local lent = ns.BuffMode.LentKey()
+    local active = ns.BuffMode.Active()
     local text = ""
-    if lent and keyWaits then
+    if active and keyWaits then
         text = ns.Colours.Text("title", "Buff mode:") .. " "
             .. (shiftBack and BuffButton.ShiftBackText(keyWaits) or BuffButton.KeyWaitText(keyWaits))
-    elseif lent then
-        text = ns.Colours.Text("title", "Buff mode:") .. " " .. ns.BuffMode.KeyText(lent)
+    elseif active then
+        text = ns.Colours.Text("title", "Buff mode:") .. " "
+            .. ns.BuffMode.KeyText(ns.BuffMode.LentKey() or (ns.BuffMode.Key()))
     end
     button.mode:SetText(text)
 end
@@ -655,7 +660,7 @@ local function NextOffer()
     else
         reason = "nobody is owed a buff"
     end
-    if ns.BuffMode.LentKey() then
+    if ns.BuffMode.Active() then
         local _, selfReason
         _, groupReason = ns.GroupBuffs.Next(own)
         -- In a raid split (#70), say what's yours ("Your share: Divine Spirit").
@@ -753,7 +758,7 @@ local function NextOffer()
         return nil, "shifting you back into " .. formReturn.name
     end
     if #list > 0 then return nil, "the name or spell can't be put in a macro safely" end
-    if not ns.BuffMode.LentKey() then return nil, reason end
+    if not ns.BuffMode.Active() then return nil, reason end
     -- Favours whose players have left don't hold the button (#270).
     if ns.Offers.Count() == 0 or everyoneLeft then return nil, groupReason end
     return nil, reason .. "; " .. groupReason
@@ -782,7 +787,7 @@ end
 -- list beside it is hidden meanwhile. True while it shows.
 local function ShowAlreadyDone()
     if not alreadyDone then
-        local note = ns.BuffMode.LentKey() and ns.GroupBuffs.TakeInStepNote()
+        local note = ns.BuffMode.Active() and ns.GroupBuffs.TakeInStepNote()
         if not note then return false end
         -- The first name, as the owner's "Already done by Ann": the whole
         -- name is cut short on the button (#264's testing review).
@@ -801,7 +806,7 @@ local function ShowAlreadyDone()
     end
     local elapsed = GetTime() - alreadyDone.shownAt
     -- Shown long enough, buff mode over, or its round over (you left, or a pull).
-    if alreadyDone.over or not ns.BuffMode.LentKey()
+    if alreadyDone.over or not ns.BuffMode.Active()
         or alreadyDone.round ~= ns.GroupBuffs.Round() then
         alreadyDone = nil
         -- Its words go with it, even where nothing replaces them (the
@@ -931,12 +936,17 @@ function BuffButton.Refresh()
     -- Your buffs or settings may have changed what you give in a raid.
     ns.RaidSplit.Check()
     ArmButton()
+    -- Buff mode's key, lent only while it can cast what the button now
+    -- holds (#612). If no key could be lent, buff mode has just ended: the
+    -- button is armed again without its offers.
+    if ns.BuffMode.FitKey() then ArmButton() end
     -- Why passers-by are stopped, for debug and chat (#521): in a fight too.
     ns.PassersBy.Watch()
     ns.BuffModeAuto.Check()
-    -- Buff mode on with its key handed back while you ride (#597): the
-    -- re-check lends it again once you dismount or land.
-    if ns.Offers.Count() > 0 or shownResult or ns.BuffMode.LentKey() or ns.BuffMode.IsOn() then ScheduleRecheck() end
+    -- Buff mode on with its key handed back (#597, #612): the re-check lends
+    -- it again once it can cast, within RECHECK_SECONDS. It keeps running
+    -- while buff mode is on, whatever the key is doing.
+    if ns.Offers.Count() > 0 or shownResult or ns.BuffMode.IsOn() then ScheduleRecheck() end
     -- The resurrect button above it (#606): a setting changed, the button
     -- unlocked or locked, a fight ended. It keeps its own re-check.
     ns.ResurrectButton.Refresh()
@@ -982,6 +992,7 @@ end
 -- More than one is kept so a second press while the first cast is in flight
 -- doesn't lose the first one's answer.
 local presses = {}
+local RefreshSoon -- one refresh on the next frame (below)
 local pressFromDownHalf -- the press begun by the last down half, until its up half
 local downHalfFoundNothing = false -- the last down half came with the button empty
 
@@ -1110,6 +1121,10 @@ local function OnPreClick(_, mouseButton, isDown)
     -- decides a cast.
     ns.PassersBy.Fresh()
     ArmButton()
+    -- A press of the key that finds nothing it can cast (the button emptied
+    -- or waits since the last refresh): the key goes back on the next
+    -- frame's refresh (#612), not a re-check later, so the next scroll zooms.
+    if key and not BuffButton.KeyCasts() then RefreshSoon() end
     -- Buff mode's key finds no action while it waits (#452): ArmButton has
     -- just written none for it, so its press is no press, and says so.
     local armed = armedOffer
@@ -1623,7 +1638,7 @@ local function ShowTooltip(self)
     local r, g, b = ns.Colours.RGB("title")
     if subtitle and subtitle ~= "" then GameTooltip:AddLine(subtitle, r, g, b, true) end
     -- The raid buff split (#70): yours, and who has the rest.
-    local share = ns.BuffMode.LentKey() and ns.RaidSplit.ShareText(true)
+    local share = ns.BuffMode.Active() and ns.RaidSplit.ShareText(true)
     if share then GameTooltip:AddLine(share, r, g, b, true) end
     -- Why not the group version, when that isn't worth the button's face.
     if armedOffer and armedOffer.hint then GameTooltip:AddLine(armedOffer.hint, r, g, b, true) end
@@ -1663,8 +1678,8 @@ end
 -- One re-arm on the next frame for any number of events now (nameplates come
 -- and go by the dozen in a city).
 local refreshSoonScheduled = false
-local function RefreshSoon()
-    if refreshSoonScheduled or (ns.Offers.Count() == 0 and not ns.BuffMode.LentKey() and not ns.BuffMode.IsOn()) then
+function RefreshSoon()
+    if refreshSoonScheduled or (ns.Offers.Count() == 0 and not ns.BuffMode.IsOn()) then
         return
     end
     refreshSoonScheduled = true
@@ -1812,6 +1827,20 @@ end
 ------------------------------------------------------------------------
 
 function BuffButton.Frame() return button end
+
+-- Whether buff mode's key can cast what the button holds now (#612): the
+-- button's own action for the key (KEY_BUTTON), as a press would find it.
+-- False while the button is empty or waiting, while what it shows needs a
+-- click, and in a form the key waits for. Buff mode lends its key only then.
+function BuffButton.KeyCasts()
+    if not button then return false end
+    local actionType = button:GetAttribute(SECURE_ATTRIBUTE.keyActionType)
+    local text = button:GetAttribute(SECURE_ATTRIBUTE.keyMacroText)
+    return actionType == MACRO_ACTION_TYPE and type(text) == "string" and text ~= ""
+end
+
+-- Why the button is empty, for buff mode's status line (#612).
+function BuffButton.NotArmedReason() return tostring(notArmedReason or "nothing to offer") end
 
 -- Why buff mode's key waits now (#452, #485), for buff mode's own lines:
 -- for the offer the button holds, or with none, for a buff of yours (one
