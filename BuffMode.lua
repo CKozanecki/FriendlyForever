@@ -60,6 +60,7 @@ local auto = false       -- this buff mode was turned on by a trigger (BuffModeA
 local active = false     -- buff mode at work: on, out of a fight, not riding, the button made
 local lentKey            -- the key lent right now, or nil
 local told               -- the key line last said ("the saved key isn't ..."), so it's said once (#612)
+local refusedKey         -- the key the game last wouldn't lend: not asked for again until turned on or set (#612)
 local autoHintShown = false -- said where the triggers live, this session
 
 -- Whether key is a key name the game can bind, optionally with ALT-, CTRL-
@@ -164,11 +165,14 @@ function BuffMode.FitKey()
         return HandBack()
     end
     local key, why = BuffMode.Key()
-    if lentKey == key then return end
     if why then Tell("buff mode: " .. why .. "; using " .. BuffMode.KeyText(key) .. ".") end
+    -- A key the game refused isn't asked for again on every refresh (#612).
+    if key == refusedKey then key = BuffMode.DEFAULT_KEY end
+    if lentKey == key then return end
     HandBack()
     local ok, err = Lend(key)
     if not ok and key ~= BuffMode.DEFAULT_KEY then
+        refusedKey = key
         ns.Diag.Log("buffMode", "couldn't lend %s: %s", key, err)
         Tell("buff mode: the game wouldn't lend " .. BuffMode.KeyText(key) .. "; using "
             .. BuffMode.KeyText(BuffMode.DEFAULT_KEY) .. ".")
@@ -207,7 +211,7 @@ function BuffMode.Set(on, how)
     wanted = on
     auto = on and how.auto == true
     -- Turned on again: a line about the key may be said again (#612).
-    if changed and on then told = nil end
+    if changed and on then told, refusedKey = nil, nil end
     if changed and not on and how.yours then ns.BuffModeAuto.OnTurnedOffByYou() end
     if InCombatLockdown() then
         if changed then
@@ -279,7 +283,7 @@ function BuffMode.SetKey(key)
     -- Through Config.Section: a section damaged mid-session is healed, never
     -- written into (#330, #384).
     ns.Config.Section("buffBack").buffModeKey = key
-    told = nil
+    told, refusedKey = nil, nil
     ns.BuffButton.Refresh()
     return true
 end
@@ -309,6 +313,7 @@ function BuffMode.StatusLine()
         if armed and armed.keyWaits then
             return on .. "click the button to buff (" .. armed.keyWaits .. "); " .. own
         end
+        if armed and armed.keyIdle then return on .. own .. " for now (" .. armed.keyIdle .. ")" end
         return on .. own .. " until the button has a buff for it (" .. ns.BuffButton.NotArmedReason() .. ")"
     end
     if wanted then return "buff mode: on, waiting for the button" end

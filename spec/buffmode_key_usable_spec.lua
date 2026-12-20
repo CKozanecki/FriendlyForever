@@ -404,6 +404,108 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
         end)
     end)
 
+    -- The architecture review of #618: a buff the game won't cast now (too
+    -- little mana, say) is one the key can't cast, so the key goes back, and
+    -- the re-check lends it again once the game would cast it.
+    describe("what the game won't cast now (white)", function()
+        local NO_MANA = "not enough mana for Mark of the Wild"
+        local function leftMacro() return button:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText) end
+
+        it("a party buff with too little mana: handed back, the click kept, lent again once there's mana", function()
+            boot()
+            assert.is_truthy(lent())
+            wow.printed = {}
+            wow.state.unusable["Mark of the Wild"] = "power" -- the mana goes, and the game says nothing
+            recheck()
+            assert.is_nil(keyAction(), "no action for the key")
+            assert.is_nil(lent(), "handed back")
+            assert.is_true(ns.BuffMode.IsOn(), "buff mode stays on")
+            assert.matches("Mark of the Wild", leftMacro(), 1, true)
+            assert.matches("waiting (" .. NO_MANA .. ")", button.mode:GetText(), 1, true)
+            assert.is_false(scroll(), "the wheel does its own job")
+            assert.are.same({}, wow.printed, "no line as the key goes back")
+            assert.matches("buff mode: on, MOUSEWHEELUP does its own job for now (" .. NO_MANA .. ")",
+                friendlyStatus(), 1, true)
+            wow.printed = {}
+            wow.state.unusable = {} -- the mana comes back, with no event
+            recheck()
+            assert.are.equal("macro", keyAction())
+            assert.is_truthy(lent(), "lent again within one re-check")
+            assert.is_true(scroll())
+            assert.are.same({}, wow.printed, "no line as the key is lent again")
+        end)
+
+        it("a scroll that finds the mana gone hands the key back the next frame", function()
+            boot()
+            assert.is_truthy(lent())
+            wow.state.unusable["Mark of the Wild"] = "power"
+            local casts = #wow.casts
+            wow.pressKey(KEY) -- the press re-arms first: nothing for the key
+            assert.are.equal(casts, #wow.casts)
+            frame()
+            assert.is_nil(lent())
+        end)
+
+        it("a buff the game won't cast for another reason says so", function()
+            boot()
+            wow.state.unusable["Mark of the Wild"] = "other"
+            recheck()
+            assert.is_nil(lent())
+            assert.matches("for now (Mark of the Wild can't be cast now)", friendlyStatus(), 1, true)
+        end)
+
+        it("an answer that can't be read keeps the key: only a plain no hands it back", function()
+            boot()
+            wow.state.unusable["Mark of the Wild"] = "power"
+            wow.state.selfSecrets.usable = true
+            recheck()
+            assert.are.equal("macro", keyAction())
+            assert.is_truthy(lent())
+            wow.state.selfSecrets.usable = nil
+            local realNew, realOld = _G.C_Spell.IsSpellUsable, _G.IsUsableSpell
+            _G.C_Spell.IsSpellUsable = function() error("broken") end
+            recheck()
+            assert.is_truthy(lent(), "an error isn't a no")
+            _G.C_Spell.IsSpellUsable = nil
+            recheck()
+            assert.is_nil(lent(), "the older API is read when the newer one is missing")
+            _G.C_Spell.IsSpellUsable, _G.IsUsableSpell = realNew, realOld
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("reads the spell the button casts: the group version's, and the rank of a cast text", function()
+            boot({ known = { [MOTW_1] = true, [MOTW] = true, [THORNS] = true, [21849] = true } })
+            local motw = ns.BuffData.ByKey("motw")
+            assert.are.equal(MOTW, ns.BuffData.CastId(motw, "Mark of the Wild"), "the plain name: the highest rank")
+            assert.are.equal(MOTW_1, ns.BuffData.CastId(motw, "Mark of the Wild(Rank 1)"))
+            assert.is_nil(ns.BuffData.CastId(motw, "Thorns"))
+            assert.is_nil(ns.BuffData.CastId(motw, nil))
+            wow.state.knownSpells[MOTW] = nil
+            assert.are.equal(MOTW_1, ns.BuffData.CastId(motw, "Mark of the Wild"), "only a rank you know")
+            wow.state.knownSpells[MOTW] = true
+            local group = { name = "Ann-Vale", buff = motw, spell = "Gift of the Wild", group = true,
+                cast = { key = "x", label = "your party", count = 2 } }
+            local single = { name = "Ann-Vale", buff = motw, spell = "Mark of the Wild",
+                castSpell = "Mark of the Wild" }
+            wow.state.unusable["Gift of the Wild"] = "power"
+            assert.are.equal("not enough mana for Gift of the Wild", ns.BuffButton.KeyIdle(group))
+            assert.is_nil(ns.BuffButton.KeyIdle(single), "the single rank has its own answer")
+            wow.state.unusable = { ["Mark of the Wild"] = "power" }
+            assert.is_nil(ns.BuffButton.KeyIdle(group))
+            assert.are.equal(NO_MANA, ns.BuffButton.KeyIdle(single))
+            wow.state.powerType = "RAGE"
+            assert.are.equal("not enough rage for Mark of the Wild", ns.BuffButton.KeyIdle(single))
+            -- What waits on its own rules isn't read here.
+            for _, kind in ipairs({ "weapon", "food", "formReturn", "selfBuff" }) do
+                local offer = { name = "Ann-Vale", buff = motw, spell = "Mark of the Wild",
+                    castSpell = "Mark of the Wild", [kind] = true }
+                assert.is_nil(ns.BuffButton.KeyIdle(offer), kind)
+            end
+            assert.is_nil(ns.BuffButton.KeyIdle({ name = "Ann-Vale", spell = "Mark of the Wild" }), "no buff")
+            assert.is_nil(ns.BuffButton.KeyIdle(nil))
+        end)
+    end)
+
     describe("what goes wrong (black)", function()
         it("a game that won't lend any key ends buff mode, and the button drops its offers at once", function()
             boot({ noMode = true })
@@ -448,6 +550,35 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
             assert.are.equal(2, times, "F chosen again: said again")
         end)
 
+        it("a key the game won't lend isn't asked for again on every refresh", function()
+            boot({ noMode = true, db = { buffBack = { buffModeKey = "F" } } })
+            wow.state.unbindable = { F = true }
+            local asked, clears = 0, 0
+            local realSet, realClear = _G.SetOverrideBindingClick, _G.ClearOverrideBindings
+            _G.SetOverrideBindingClick = function(owner, priority, key, ...)
+                if key == "F" then asked = asked + 1 end
+                return realSet(owner, priority, key, ...)
+            end
+            _G.ClearOverrideBindings = function(...)
+                clears = clears + 1
+                return realClear(...)
+            end
+            slash("buffmode on")
+            assert.are.equal(1, asked)
+            assert.are.equal(KEY, (next(wow.state.overrides)))
+            clears = 0
+            for _ = 1, 5 do recheck() end
+            assert.are.equal(1, asked, "F not asked for again")
+            assert.are.equal(0, clears, "the wheel stays lent: nothing cleared")
+            slash("buffmode off")
+            slash("buffmode on")
+            assert.are.equal(2, asked, "turned on again: asked again")
+            assert.is_true(ns.BuffMode.SetKey("F"))
+            assert.are.equal(3, asked, "F set again: asked again")
+            _G.SetOverrideBindingClick, _G.ClearOverrideBindings = realSet, realClear
+            assert.is_truthy(lent())
+        end)
+
         it("turning buff mode off hands the key back even when the rest of the refresh fails", function()
             boot()
             assert.is_truthy(lent())
@@ -469,7 +600,7 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
         -- binding changes in a fight; and steps that only change the world
         -- say nothing in chat. Every seed must reach each state.
         it("lends the key exactly while it can cast, and never changes a binding in a fight", function()
-            local reached = { lent = 0, back = 0, fight = 0, form = 0, riding = 0, unlocked = 0 }
+            local reached = { lent = 0, back = 0, fight = 0, form = 0, riding = 0, unlocked = 0, noMana = 0 }
             for _, seed in ipairs({ 7, 612, 2026, 31337, 90210 }) do
                 random.seed(seed)
                 boot()
@@ -512,6 +643,10 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
                     { function() wow.pressKey(KEY) end, false },
                     { function() wow.press(button) end, false },
                     { function() wow.advance(random.random() * 8) end, true },
+                    { function()
+                        wow.state.unusable["Mark of the Wild"] = not wow.state.unusable["Mark of the Wild"]
+                            and "power" or nil
+                    end, true },
                 }
                 for step = 1, 300 do
                     local which = random.random(#actions)
@@ -546,6 +681,10 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
                             end
                             if wow.state.mounted then reached.riding = reached.riding + 1 end
                             if unlocked then reached.unlocked = reached.unlocked + 1 end
+                            if wow.state.unusable["Mark of the Wild"] and button:GetAttribute(
+                                ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText) then
+                                reached.noMana = reached.noMana + 1
+                            end
                         end
                     end
                 end

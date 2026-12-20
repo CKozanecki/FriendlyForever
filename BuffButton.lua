@@ -299,6 +299,39 @@ function BuffButton.KeyWaits(offer)
     return nil
 end
 
+-- Why buff mode's key can't cast offer's spell now (#612, the owner's
+-- decision 6): the game plainly says it can't be cast, with too little mana,
+-- say. nil when it can, or when that can't be read: only a plain no keeps the
+-- key's action off. The click stays, so the game says why a press fails.
+-- Your food and items wait for a click anyway (KeyWaits), and self-buffs and
+-- a shaman's imbues are offered only when they can be cast (SelfBuffs,
+-- WeaponBuffs). Read at every arm: the re-check (RECHECK_SECONDS) brings
+-- the key back once the mana is there.
+local POWER_WORDS = { RAGE = "rage", MANA = "mana", ENERGY = "energy", FOCUS = "focus" }
+function BuffButton.KeyIdle(offer)
+    if not offer or not offer.buff or offer.weapon or offer.food or offer.formReturn or offer.selfBuff then
+        return nil
+    end
+    local id
+    if offer.cast then
+        local spell = ns.BuffData.KnownGroupCast(offer.buff)
+        id = spell and spell.id
+    else
+        id = ns.BuffData.CastId(offer.buff, offer.castSpell)
+    end
+    if id == nil then return nil end
+    local fn = C_Spell and C_Spell.IsSpellUsable
+    if type(fn) ~= "function" then fn = IsUsableSpell end
+    local usable, noPower = Util.ReadGameValues(fn, id)
+    if usable ~= false then return nil end
+    if noPower == true then
+        local _, token = Util.ReadGameValues(UnitPowerType, "player")
+        local word = type(token) == "string" and POWER_WORDS[token] or "power"
+        return "not enough " .. word .. " for " .. tostring(offer.spell)
+    end
+    return tostring(offer.spell) .. " can't be cast now"
+end
+
 ------------------------------------------------------------------------
 -- Back into your form (#495)
 ------------------------------------------------------------------------
@@ -602,17 +635,25 @@ end
 -- are the same whether or not the key is lent just now (#612: it is only
 -- while it can cast what the button holds).
 -- shiftBack: the offer is the shift back into your form (#495).
-local function ShowMode(keyWaits, shiftBack)
+local function ShowMode(keyWaits, shiftBack, keyIdle)
     local active = ns.BuffMode.Active()
     local text = ""
     if active and keyWaits then
         text = ns.Colours.Text("title", "Buff mode:") .. " "
             .. (shiftBack and BuffButton.ShiftBackText(keyWaits) or BuffButton.KeyWaitText(keyWaits))
+    elseif active and keyIdle then
+        -- The key does its own job until the game would cast this (#612).
+        text = ns.Colours.Text("title", "Buff mode:") .. " " .. BuffButton.KeyIdleText(keyIdle)
     elseif active then
         text = ns.Colours.Text("title", "Buff mode:") .. " "
             .. ns.BuffMode.KeyText(ns.BuffMode.LentKey() or (ns.BuffMode.Key()))
     end
     button.mode:SetText(text)
+end
+
+-- What the button says while the game wouldn't cast what it holds (#612).
+function BuffButton.KeyIdleText(why)
+    return "waiting (" .. why .. ")"
 end
 
 -- What the button says while buff mode's key waits (#452).
@@ -876,9 +917,12 @@ local function ArmButton()
     -- Read now, as the macro is written: a press re-arms first (OnPreClick),
     -- so the form at the moment of the press decides (#452).
     local keyWaits = BuffButton.KeyWaits(offer)
-    SetSecureMacro(macroText, keyWaits ~= nil)
-    ShowMode(keyWaits, offer.formReturn)
-    armedOffer = { keyWaits = keyWaits, name = offer.name, spell = offer.spell, buff = offer.buff, group = offer.group,
+    -- And whether the game would cast it now (#612): if not, no key.
+    local keyIdle = not keyWaits and BuffButton.KeyIdle(offer) or nil
+    SetSecureMacro(macroText, keyWaits ~= nil or keyIdle ~= nil)
+    ShowMode(keyWaits, offer.formReturn, keyIdle)
+    armedOffer = { keyWaits = keyWaits, keyIdle = keyIdle, name = offer.name, spell = offer.spell, buff = offer.buff,
+        group = offer.group,
         passerBy = offer.passerBy, cast = offer.cast, hint = offer.hint, self = offer.self, selfBuff = offer.selfBuff,
         macroText = macroText, weapon = offer.weapon, slot = offer.slot, hand = offer.hand, castIds = offer.castIds,
         weaponItem = offer.weaponItem, weaponKind = offer.weaponKind, food = offer.food, foodItem = offer.foodItem,
