@@ -1400,9 +1400,9 @@ function BuffButton.OnSpellcastSucceeded(unit, castGUID, spellId)
     elseif press.cast then
         -- A group version reached the target's party (in a raid, the whole
         -- raid, #611): everyone it covered counts as just given (the game
-        -- updates their buffs a moment later). In a party those out of range
-        -- are filled in one by one afterwards; in a raid the group version
-        -- waits for enough of them instead (GroupCasts.lua).
+        -- updates their buffs a moment later). Those out of range are filled
+        -- in afterwards: in a party one by one; in a raid by the group
+        -- version again when they're the last ones (GroupCasts.lua).
         for _, covered in ipairs(press.cast.covers) do ns.GroupBuffs.NoteGiven(covered, press.buff) end
         ShowResult(string.format("Cast %s on %s.", press.spell, press.cast.label), nil, press.name)
     elseif press.group then

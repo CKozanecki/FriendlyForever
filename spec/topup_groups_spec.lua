@@ -100,7 +100,8 @@ describe("Top-up timing renews group versions (#206)", function()
             boot({ items = {} })
             for _, token in ipairs(PARTY) do wears(token, BRILLIANCE, 60) end
             assert.are.equal("Ann Vale: Arcane Intellect", armed(), "no Arcane Powder")
-            assert.are.equal("No Arcane Powder: buffing one at a time", button.subtitle:GetText())
+            assert.are.equal("Can't cast Arcane Brilliance now (no Arcane Powder?): buffing one at a time",
+                button.subtitle:GetText())
         end)
 
         it("renews another caster's group version too, as it does a single rank", function()

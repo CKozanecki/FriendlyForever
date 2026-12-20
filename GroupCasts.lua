@@ -1,8 +1,8 @@
 -- Group versions in buff mode (#41): Arcane Brilliance, the Prayers and Gift
 -- of the Wild cover a whole party in one cast, and in WoW Forever a whole
 -- raid (#611: the owner, 2026-12-20; every subgroup, not only the target's).
--- When you know the group version, carry its reagent, and enough of the
--- members it would cover are missing the buff, buff mode offers it before
+-- When you know the group version, the game says you can cast it, and enough
+-- of the members it would cover are missing the buff, buff mode offers it before
 -- the single buff. Otherwise the single buff is offered as before, with the
 -- reason.
 --
@@ -23,13 +23,17 @@
 --   - among those it would renew, none missing it only because a stronger
 --     buff, from anyone, is running low (#206): the game keeps the stronger
 --     one, so the single buff renews them.
--- In a party, members out of range for the cast are filled in one by one
--- afterwards. In a raid they aren't (#611, the owner): while the group
--- version could go out (Offer's fourth value, `held`), nobody else is
--- offered the single buff, and the group version is offered again once
--- Enough() members it can reach are missing it. With no reagent, the group
--- version off or not learned, or a check above failing, single buffs work
--- as before. Greater Blessings (class-wide) are unchanged.
+-- In a raid only the members the cast can reach count (#611, the owner): it
+-- is offered when Enough() of them are missing the buff, or when fewer than
+-- that are missing it in the whole raid (the last ones) and one it can
+-- reach is; otherwise the single buff goes to whoever needs it, as in a
+-- party. Nothing is remembered about who was out of range.
+--
+-- Whether the group version can be cast is the game's answer
+-- (C_Spell.IsSpellUsable), not a count of its reagent (#611, the owner): a
+-- Legacy perk makes the group buffs need none. An answer that can't be
+-- read gives the single buff. Greater Blessings (class-wide) are otherwise
+-- unchanged.
 local _, ns = ...
 local Util = ns.Util
 local Read = Util.ReadGameValues
@@ -68,12 +72,24 @@ function GroupCasts.Enough()
         limits.min, limits.max, ns.Config.DEFAULTS.buffBack.groupEnough)
 end
 
--- How many of a reagent you carry, or nil when it can't be read.
-local function ReagentCount(item)
-    local count = Read(C_Item and C_Item.GetItemCount, item)
-    if count == nil then count = Read(GetItemCount, item) end
-    if type(count) ~= "number" or count ~= count then return nil end
-    return count
+-- Whether the game says you can cast spell (the group version you know)
+-- now: true, false, or nil when it won't say. The game
+-- decides, not a count of the reagent (#611, the owner): a Legacy perk
+-- (Reagent Economy) makes the group buffs need none. Not enough mana is no
+-- reason here: the single buff isn't held back for it either, and a press
+-- the game refuses for it holds nobody (BuffButton.RefusalKind).
+-- C_Spell.IsSpellUsable, or IsUsableSpell on an older client.
+local function Usable(spell)
+    local fn = C_Spell and C_Spell.IsSpellUsable
+    if type(fn) ~= "function" then fn = IsUsableSpell end
+    local usable, noPower = Read(fn, spell.id)
+    if usable == true then return true end
+    if usable ~= false then return nil end
+    -- Not usable: only short of power, or for another reason (no reagent),
+    -- or nil when which can't be read.
+    if noPower == true then return true end
+    if noPower == false then return false end
+    return nil
 end
 
 local function ReagentName(item)
@@ -253,11 +269,11 @@ end
 --            (#306). Anything else, or left out, and a flagged member, or
 --            one whose flag can't be read, stops the cast; places = whose
 --            rules apply (BuffRules.Place, #408), read now when left out }
+--            away = the raid members passed over only as out of range, for
+--            the raid's count (#611) }
 -- The reason comes with a third value, true for one worth only a line in the
 -- button's tooltip, not its face (a group version you haven't learned, which
--- stays true for a long time), and a fourth, `held`: true in a raid when
--- fewer than Enough() are missing the buff but the group version could go
--- out, so nobody else is offered the single buff (#611).
+-- stays true for a long time).
 -- Returns { name = the member to aim at, buff, spell = the group version's
 -- name, group = true, cast = { key, label, count, covers = { names } } }.
 function GroupCasts.Offer(buff, members, ctx)
@@ -278,33 +294,44 @@ function GroupCasts.Offer(buff, members, ctx)
     -- without Everyone): the single Blessing goes to each member it suits.
     if spell.scope == "class" and not ns.BuffRules.ClassWideOk(buff, ctx.places) then return nil end
 
-    -- In a raid a party-wide version reaches the whole raid (#611): with
-    -- fewer than enough missing, it still keeps the single buffs back while
-    -- it could go out (below). Anywhere else, or when it couldn't, the
-    -- single buff carries this reason, as before.
-    local holds = ctx.inRaid == true and spell.scope == "party"
-    local missing = {}
+    -- In a raid a party-wide version reaches the whole raid (#611): only
+    -- the members it can reach count, and are covered (you always are). It
+    -- is offered when Enough() of them are missing the buff, or when fewer
+    -- than Enough() are missing it in the whole raid, those out of range
+    -- included, and one it can reach is (the owner, #611: the last ones; it
+    -- renews everyone). Nothing is remembered between looks. In a party,
+    -- everyone missing it counts, as before.
+    local raidWide = ctx.inRaid == true and spell.scope == "party"
+    local missing, total = {}, 0
     for _, member in ipairs(members) do
-        -- In a raid only those it can reach count, and are covered (#611:
-        -- it comes again once enough in range are missing it); one out of
-        -- range waits for it. In a party they count, as before.
-        if ctx.Needs(member)
-            and (not holds or member.self or ctx.InRange(spell.name, member.unit) ~= false) then
-            missing[#missing + 1] = member
+        if ctx.Needs(member) then
+            total = total + 1
+            if not raidWide or member.self or ctx.InRange(spell.name, member.unit) ~= false then
+                missing[#missing + 1] = member
+            end
         end
     end
     if #missing == 0 then return nil end
     local enough = GroupCasts.Enough()
-    local few = #missing < enough
-    local fewWhy = string.format("Only %d missing, %s needs %d", #missing, groupName, enough)
-    if few and not holds then return Single(fewWhy) end
+    if raidWide then
+        for _, member in ipairs(ctx.away or {}) do
+            if ctx.Needs(member) then total = total + 1 end
+        end
+    end
+    local lastOnes = raidWide and total < enough
+    local function Short(n) return n < enough and not lastOnes end
+    local fewWhy = string.format(raidWide and "Only %d in range missing it, %s needs %d"
+        or "Only %d missing, %s needs %d", #missing, groupName, enough)
+    if Short(#missing) then return Single(fewWhy) end
 
-    local count = ReagentCount(spell.reagent)
-    if count == nil then return Single(few and fewWhy or ("Can't count your " .. ReagentName(spell.reagent))) end
-    if count < 1 then return Single(few and fewWhy or ("No " .. ReagentName(spell.reagent))) end
+    local usable = Usable(spell)
+    if usable == nil then return Single("Can't tell whether you can cast " .. groupName .. " now") end
+    if usable == false then
+        return Single("Can't cast " .. groupName .. " now (no " .. ReagentName(spell.reagent) .. "?)")
+    end
 
     local roster, why = Roster(ctx.units, ctx.inRaid, spell.scope)
-    if not roster then return Single(few and fewWhy or why) end
+    if not roster then return Single(why) end
     local groups, order = {}, {}
     for _, entry in ipairs(roster) do
         local g = groups[entry.group]
@@ -341,21 +368,13 @@ function GroupCasts.Offer(buff, members, ctx)
     local firstWhy
     for _, r in ipairs(ranked) do
         local g = r.g
-        local short = #g.missing < enough
-        -- (Only the raid, one group, is looked at when it's short: holds.)
-        if short and not holds then break end
+        if Short(#g.missing) then break end
         if Recently(skipped[buff.key .. "\1" .. g.key], GroupCasts.SKIP_SECONDS) then
             firstWhy = firstWhy or ("You skipped " .. g.label)
         else
             local blocked = WhyNot(buff, spell, g.members, flaggedOk, ctx) or Weaker(buff, spell, g.missing)
             if blocked then
                 firstWhy = firstWhy or blocked
-            elseif short then
-                -- It could go to the whole raid, every check passed (#611,
-                -- the owner): no single buff for anyone else while it waits
-                -- for enough members it can reach to be missing it.
-                return nil, string.format("Only %d in range missing it, %s waits for %d", #g.missing, groupName,
-                    enough), false, true
             else
                 -- Aimed at the first missing member the spell can reach: never
                 -- at you (a cast aimed at yourself is the single buff's job),
@@ -376,8 +395,6 @@ function GroupCasts.Offer(buff, members, ctx)
             end
         end
     end
-    -- Short and not held (skipped, or a check failed): as before.
-    if few then return Single(fewWhy) end
     return Single(firstWhy or "Not enough in one group")
 end
 

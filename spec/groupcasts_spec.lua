@@ -136,7 +136,8 @@ describe("Group versions in buff mode (#41)", function()
         it("offers Arcane Intellect, and says why, with no Arcane Powder", function()
             boot({ items = {} })
             assert.are.equal("Ann Vale: Arcane Intellect", armed())
-            assert.are.equal("No Arcane Powder: buffing one at a time", button.subtitle:GetText())
+            assert.are.equal("Can't cast Arcane Brilliance now (no Arcane Powder?): buffing one at a time",
+                button.subtitle:GetText())
             wow.state.items[ITEM.arcanePowder] = 1
             assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "read at each refresh")
             wow.state.items[ITEM.arcanePowder] = 0
@@ -179,7 +180,8 @@ describe("Group versions in buff mode (#41)", function()
                 -- Only the right reagent counts.
                 boot({ class = case.class, known = case.known, items = { [case.item + 1] = 9, [case.item - 1] = 9 } })
                 assert.are.equal("Ann Vale: " .. case.single, armed())
-                assert.are.equal("No " .. case.reagent .. ": buffing one at a time", button.subtitle:GetText())
+                assert.are.equal("Can't cast " .. group .. " now (no " .. case.reagent .. "?): buffing one at a time",
+                    button.subtitle:GetText())
                 -- A member wearing the single rank of the same strength (running low) is
                 -- not wearing a higher one: the group version may renew it.
                 boot({ class = case.class, known = case.known, items = { [case.item] = 2 } })
@@ -228,7 +230,7 @@ describe("Group versions in buff mode (#41)", function()
             assert.are.equal("Raid (4 missing)", button.title:GetText())
         end)
 
-        it("knowing both ranks of a Prayer or Gift: the highest rank's reagent is the one that counts", function()
+        it("knowing both ranks of a Prayer or Gift: the game is asked about the highest rank", function()
             -- /cast casts the highest rank you know, so rank 2's reagent is needed.
             boot({ class = "PRIEST", known = { FORT_6, FORT_5, PRAYER_FORT_2, PRAYER_FORT_1 },
                 items = { [ITEM.sacredCandle] = 1 } })
@@ -238,25 +240,34 @@ describe("Group versions in buff mode (#41)", function()
             boot({ class = "PRIEST", known = { FORT_6, FORT_5, PRAYER_FORT_2, PRAYER_FORT_1 },
                 items = { [ITEM.holyCandle] = 5 } })
             assert.are.equal("Ann Vale: Power Word: Fortitude", armed(), "only rank 1's candle: the cast would fail")
-            assert.are.equal("No Sacred Candle: buffing one at a time", button.subtitle:GetText())
+            assert.are.equal("Can't cast Prayer of Fortitude now (no Sacred Candle?): buffing one at a time",
+                button.subtitle:GetText())
             boot({ class = "DRUID", known = { MOTW, MOTW_6, GIFT_2, GIFT_1 }, items = { [ITEM.wildThornroot] = 1 } })
             assert.are.equal("Ann Vale: Gift of the Wild", armed())
             boot({ class = "DRUID", known = { MOTW, MOTW_6, GIFT_2, GIFT_1 }, items = { [ITEM.wildBerries] = 3 } })
             assert.are.equal("Ann Vale: Mark of the Wild", armed())
-            assert.are.equal("No Wild Thornroot: buffing one at a time", button.subtitle:GetText())
+            assert.are.equal("Can't cast Gift of the Wild now (no Wild Thornroot?): buffing one at a time",
+                button.subtitle:GetText())
         end)
 
-        it("counts reagents with either API alone, and uses the client's own name for the item", function()
+        it("asks the game with either API alone, counts no reagent, and uses the client's own name for the item (#611)",
+            function()
             boot()
-            _G.C_Item = nil
-            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "GetItemCount alone")
+            _G.C_Spell.IsSpellUsable = nil
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "IsUsableSpell alone")
             boot()
-            _G.GetItemCount = nil
-            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "C_Item.GetItemCount alone")
+            _G.IsUsableSpell = nil
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "C_Spell.IsSpellUsable alone")
+            -- The reagent is never counted: the game's answer decides.
+            boot()
+            _G.GetItemCount, _G.C_Item.GetItemCount = function() error("counted") end, function() error("counted") end
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "no count asked")
+            assert.are.same({}, wow.errors)
             boot({ items = {} })
             wow.state.itemNames = { [ITEM.arcanePowder] = "Arkanpulver" }
             armed()
-            assert.are.equal("No Arkanpulver: buffing one at a time", button.subtitle:GetText())
+            assert.are.equal("Can't cast Arcane Brilliance now (no Arkanpulver?): buffing one at a time",
+                button.subtitle:GetText())
             -- A name with an escape code in it never reaches the button.
             wow.state.itemNames = { [ITEM.arcanePowder] = "|cff00ff00Arkanpulver|r" }
             armed()
@@ -415,18 +426,22 @@ describe("Group versions in buff mode (#41)", function()
     end)
 
     describe("falls back to single buffs when it can't tell (black)", function()
-        it("an unreadable reagent count counts as missing, saying so", function()
+        it("an answer to whether it can be cast that can't be read gives the single buff, saying so (#611)", function()
             for label, setup in pairs({
-                secret = function() wow.state.itemsSecret = true end,
-                gone = function() _G.GetItemCount, _G.C_Item = nil, nil end,
-                string = function() _G.GetItemCount = function() return "five" end; _G.C_Item = nil end,
-                nan = function() _G.GetItemCount = function() return 0 / 0 end; _G.C_Item = nil end,
-                throws = function() _G.GetItemCount = function() error("boom") end; _G.C_Item = nil end,
+                secret = function() wow.state.selfSecrets.usable = true end,
+                gone = function() _G.C_Spell.IsSpellUsable, _G.IsUsableSpell = nil, nil end,
+                string = function() _G.C_Spell.IsSpellUsable = function() return "yes" end end,
+                none = function() _G.C_Spell.IsSpellUsable = function() end end,
+                throws = function() _G.C_Spell.IsSpellUsable = function() error("boom") end end,
+                secretPower = function()
+                    -- Not usable, and whether that's only power can't be read.
+                    _G.C_Spell.IsSpellUsable = function() return false, wow.secret(true) end
+                end,
             }) do
                 boot()
                 setup()
                 assert.are.equal("Ann Vale: Arcane Intellect", armed(), label)
-                assert.are.equal("Can't count your Arcane Powder: buffing one at a time",
+                assert.are.equal("Can't tell whether you can cast Arcane Brilliance now: buffing one at a time",
                     button.subtitle:GetText(), label)
             end
         end)
@@ -972,7 +987,8 @@ describe("Group versions in buff mode (#41)", function()
                     member(function(u) u.subgroup = random.random(2) end),
                     function() wow.state.pvp = random.random() < 0.15 end,
                     function() wow.state.items[ITEM.holyCandle] = random.random(0, 3) end,
-                    function() wow.state.itemsSecret = random.random() < 0.1 end,
+                    function() wow.state.selfSecrets.usable = random.random() < 0.1 or nil end,
+                    function() wow.state.reagentFree = random.random() < 0.3 end,
                     function() wow.state.rosterSecret = random.random() < 0.05 end,
                     function()
                         ns.db.buffBack.whoGets = { fortitude = { rule = RULES[random.random(#RULES)],
@@ -1026,7 +1042,7 @@ describe("Group versions in buff mode (#41)", function()
                     end
                     wow.state.pvp = false
                     wow.state.items[ITEM.holyCandle] = 3
-                    wow.state.itemsSecret, wow.state.rosterSecret = false, false
+                    wow.state.selfSecrets.usable, wow.state.rosterSecret = nil, false
                     ns.db.buffBack.groupVersions = true
                     ns.db.buffBack.groupEnough = 2
                     ns.db.buffBack.whoGets = {}
@@ -1106,11 +1122,11 @@ describe("Group versions in buff mode (#41)", function()
                 local function hazards(iAmFlagged, rule)
                     local found = {}
                     if wow.state.inCombat or ns.BuffMode.LentKey() == nil then return found end
-                    if not ns.db.buffBack.groupVersions or wow.state.itemsSecret or wow.state.rosterSecret then
+                    if not ns.db.buffBack.groupVersions or wow.state.selfSecrets.usable or wow.state.rosterSecret then
                         return found
                     end
                     local hidden = hiddenSlot and wow.state.units[hiddenSlot]
-                    if (wow.state.items[ITEM.holyCandle] or 0) < 1 then return found end
+                    if (wow.state.items[ITEM.holyCandle] or 0) < 1 and not wow.state.reagentFree then return found end
                     local byGroup = {}
                     for _, token in ipairs(tokens()) do
                         local u = wow.state.units[token]

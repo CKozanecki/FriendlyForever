@@ -174,7 +174,7 @@ describe("Group buffs cover the whole raid (#611)", function()
         end)
     end)
 
-    describe("after a group buff, those it didn't reach wait for it (white)", function()
+    describe("enough in range, or the last ones in the raid (white)", function()
         -- The group cast lands while Gus and Hal are out of range.
         local function castWithTwoAway(opts)
             boot(opts)
@@ -196,94 +196,102 @@ describe("Group buffs cover the whole raid (#611)", function()
             wow.state.units.raid8.outOfRange = nil
         end
 
-        it("back in range, they get no single buff while the group version could go: it waits for enough", function()
+        it("back in range, the last two get the group version: it refreshes everyone", function()
             castWithTwoAway()
-            assert.is_nil(armed())
-            local none, why, settled = ns.GroupBuffs.Next()
-            assert.is_nil(none)
-            assert.are.equal("Only 2 in range missing it, Arcane Brilliance waits for 3", why)
-            assert.is_true(settled, "nothing to do until then")
-            -- Nor in the clickable list, nor as missing for buff mode.
-            local list = {}
-            ns.GroupBuffs.Next(list)
-            assert.are.same({}, list)
+            assert.are.equal("Gus Reed: Arcane Brilliance", armed())
+            assert.are.equal("Raid (2 missing)", button.title:GetText())
+            wow.pressKey("MOUSEWHEELUP")
+            local cast = wow.casts[#wow.casts]
+            assert.are.equal(BRILLIANCE, cast.id)
+            assert.are.equal(9, #cast.covered, "all eight and you")
+            assert.are.same({ BRILLIANCE }, wow.state.units.raid8.auras)
+            assert.is_nil((ns.GroupBuffs.Next()))
             assert.are.same({}, wow.errors)
         end)
 
-        it("once enough in range are missing it, the group version is offered again", function()
-            castWithTwoAway()
-            wow.state.units.raid3.auras = {}
-            assert.are.equal("Cid Rock: Arcane Brilliance", armed())
-            assert.are.equal("Raid (3 missing)", button.title:GetText())
-        end)
-
-        it("members out of range don't count towards enough, and aren't covered", function()
-            castWithTwoAway()
-            wow.state.units.raid3.auras = {}
+        it("the last one alone gets it too, once in range; out of range, nothing is offered", function()
+            boot()
+            allWearBut(INTELLECT, { "raid8" })
             wow.state.units.raid8.outOfRange = true
-            assert.is_nil(armed(), "two in range: it waits")
-            assert.is_nil((ns.GroupBuffs.Next()))
-            wow.state.units.raid2.auras = {}
-            assert.are.equal("Bo Fern: Arcane Brilliance", armed())
+            assert.is_nil(armed())
+            wow.state.units.raid8.outOfRange = nil
+            assert.are.equal("Hal Pike: Arcane Brilliance", armed())
+            assert.are.equal("Raid (1 missing)", button.title:GetText())
+        end)
+
+        it("with enough missing in the raid but fewer in range, single buffs for those in range, and the reason",
+            function()
+            boot()
+            allWearBut(INTELLECT, { "raid1", "raid2", "raid7", "raid8" })
+            wow.state.units.raid7.outOfRange = true
+            wow.state.units.raid8.outOfRange = true
+            assert.are.equal("Ann Vale: Arcane Intellect", armed())
+            assert.is_truthy(button.subtitle:GetText():find("Only 2 in range missing it, Arcane Brilliance needs 3",
+                1, true), button.subtitle:GetText())
+            -- One back in range: three, enough.
+            wow.state.units.raid7.outOfRange = nil
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
             assert.are.equal("Raid (3 missing)", button.title:GetText())
         end)
 
-        it("a member the group version can't reach, though close by, doesn't count towards enough", function()
+        it("members out of range count towards the raid's total: with them it isn't the last ones", function()
+            boot()
+            allWearBut(INTELLECT, { "raid1", "raid7", "raid8" })
+            wow.state.units.raid7.outOfRange = true
+            wow.state.units.raid8.outOfRange = true
+            -- Three missing in the raid, one in range: single buffs.
+            assert.are.equal("Ann Vale: Arcane Intellect", armed())
+            assert.is_truthy(button.subtitle:GetText():find("Only 1 in range missing it", 1, true))
+            -- Two of them wearing it now: the last one gets the group version.
+            wow.wearBuff("raid7", INTELLECT, { source = "player" })
+            wow.wearBuff("raid8", INTELLECT, { source = "player" })
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+        end)
+
+        it("a member the group version can't reach, though close by, doesn't count as in range", function()
             -- Close by for the game's group range (UnitInRange), but out of
             -- the spell's own: buff mode still lists them, the cast wouldn't
             -- reach them.
-            castWithTwoAway()
-            wow.state.units.raid3.auras = {}
-            wow.state.units.raid8.outOfSpellRange = true
-            assert.is_nil(armed(), "Cid and Gus in reach: it waits")
-            assert.is_nil((ns.GroupBuffs.Next()))
-            wow.state.units.raid8.outOfSpellRange = nil
-            assert.are.equal("Cid Rock: Arcane Brilliance", armed())
+            boot()
+            allWearBut(INTELLECT, { "raid1", "raid2", "raid3" })
+            wow.state.units.raid3.outOfSpellRange = true
+            assert.are.equal("Ann Vale: Arcane Intellect", armed())
+            assert.is_truthy(button.subtitle:GetText():find("Only 2 in range missing it", 1, true))
+            wow.state.units.raid3.outOfSpellRange = nil
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
             assert.are.equal("Raid (3 missing)", button.title:GetText())
         end)
 
-        it("you always count towards enough, whatever the game says of the spell's reach to you", function()
-            castWithTwoAway({ buffSelf = true })
-            wow.wearBuff("raid8", INTELLECT, { source = "player" })
-            wow.state.units.raid3.auras = {}
+        it("a member the game won't say the spell reaches counts as in range, as the aim treats them", function()
+            boot()
+            allWearBut(INTELLECT, { "raid1", "raid2", "raid3" })
+            wow.state.units.raid3.spellRangeUnknown = true
+            -- Ann, Bo and Cid: three in range.
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            assert.are.equal("Raid (3 missing)", button.title:GetText())
+        end)
+
+        it("you always count as in range, whatever the game says of the spell's reach to you", function()
+            boot({ buffSelf = true })
+            allWearBut(INTELLECT, { "raid3", "raid8" })
             wow.state.playerAuras = {}
             wow.state.units.player.outOfSpellRange = true
-            -- You, Cid and Gus: three.
+            -- You, Cid and Hal: three, in range.
             assert.are.equal("Cid Rock: Arcane Brilliance", armed())
             assert.are.equal("Raid (3 missing)", button.title:GetText())
         end)
 
-        it("your own buff is still offered while it waits", function()
-            castWithTwoAway({ buffSelf = true })
-            -- You and Gus are missing it: two, fewer than 3.
-            wow.wearBuff("raid8", INTELLECT, { source = "player" })
+        it("you count among the last ones: you and one other get the group version", function()
+            boot({ buffSelf = true })
+            allWearBut(INTELLECT, { "raid8" })
             wow.state.playerAuras = {}
-            assert.are.equal("me: Arcane Intellect", armed())
-            -- With nothing about the wait on it: that's about the others.
-            local offer = ns.GroupBuffs.Next()
-            assert.is_nil(offer.note)
-            assert.is_nil(offer.hint)
-            wow.pressKey("MOUSEWHEELUP")
-            wow.advance(2)
-            assert.is_nil(armed(), "then Gus waits")
-        end)
-
-        it("with no reagent, single buffs work as before", function()
-            castWithTwoAway()
-            wow.state.items[ITEM.arcanePowder] = 0
-            assert.are.equal("Gus Reed: Arcane Intellect", armed())
-            assert.is_truthy(button.subtitle:GetText():find("Only 2 missing, Arcane Brilliance needs 3", 1, true))
+            assert.are.equal("Hal Pike: Arcane Brilliance", armed())
+            assert.are.equal("Raid (2 missing)", button.title:GetText())
         end)
 
         it("with the group version off, single buffs work as before", function()
             castWithTwoAway()
             ns.db.buffBack.groupVersions = false
-            assert.are.equal("Gus Reed: Arcane Intellect", armed())
-        end)
-
-        it("with a reagent count that can't be read, single buffs work as before", function()
-            castWithTwoAway()
-            wow.state.itemsSecret = true
             assert.are.equal("Gus Reed: Arcane Intellect", armed())
         end)
 
@@ -295,10 +303,9 @@ describe("Group buffs cover the whole raid (#611)", function()
 
         it("with the raid's group version skipped by right-click, single buffs work as before", function()
             castWithTwoAway()
-            wow.state.units.raid3.auras = {}
-            assert.are.equal("Cid Rock: Arcane Brilliance", armed())
+            assert.are.equal("Gus Reed: Arcane Brilliance", armed())
             wow.press(button, "RightButton")
-            assert.are.equal("Cid Rock: Arcane Intellect", armed())
+            assert.are.equal("Gus Reed: Arcane Intellect", armed())
             assert.is_truthy(button.subtitle:GetText():find("You skipped Raid", 1, true))
         end)
 
@@ -306,6 +313,60 @@ describe("Group buffs cover the whole raid (#611)", function()
             boot({ known = { INTELLECT } })
             allWearBut(INTELLECT, { "raid7", "raid8" })
             assert.are.equal("Gus Reed: Arcane Intellect", armed())
+        end)
+    end)
+
+    describe("the game says whether you can cast the group version (#611, #613) (white)", function()
+        it("with Reagent Economy and no reagent, the group version is cast, using none", function()
+            boot({ items = {} })
+            wow.state.reagentFree = true
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            wow.pressKey("MOUSEWHEELUP")
+            assert.are.equal(BRILLIANCE, wow.casts[#wow.casts].id)
+            assert.are.same({ BRILLIANCE }, wow.state.units.raid8.auras)
+            assert.is_nil(wow.state.items[ITEM.arcanePowder])
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("without it and no reagent, single buffs, and the reason", function()
+            boot({ items = {} })
+            assert.are.equal("Ann Vale: Arcane Intellect", armed())
+            assert.is_truthy(button.subtitle:GetText():find("Can't cast Arcane Brilliance now (no Arcane Powder?)",
+                1, true), button.subtitle:GetText())
+        end)
+
+        it("the last ones without a reagent get single buffs too", function()
+            boot({ items = {} })
+            allWearBut(INTELLECT, { "raid7", "raid8" })
+            assert.are.equal("Gus Reed: Arcane Intellect", armed())
+            assert.is_truthy(button.subtitle:GetText():find("Can't cast Arcane Brilliance now", 1, true))
+        end)
+
+        it("an answer that can't be read gives single buffs, saying so", function()
+            boot()
+            wow.state.selfSecrets.usable = true
+            assert.are.equal("Ann Vale: Arcane Intellect", armed())
+            assert.is_truthy(button.subtitle:GetText():find("Can't tell whether you can cast Arcane Brilliance now",
+                1, true), button.subtitle:GetText())
+        end)
+
+        it("short of mana, the group version is still offered, as the single buff would be", function()
+            boot()
+            wow.state.unusable["Arcane Brilliance"] = "power"
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+        end)
+
+        it("the game says yes but the press fails for a missing reagent: nobody is held for it", function()
+            boot({ items = {} })
+            wow.state.usableIgnoresReagents = true
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            wow.pressKey("MOUSEWHEELUP")
+            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
+            wow.advance(2)
+            -- A refusal about you: Ann isn't held back, and the others aren't.
+            wow.state.items[ITEM.arcanePowder] = 5
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            assert.are.equal("Raid (8 missing)", button.title:GetText())
         end)
     end)
 
@@ -352,27 +413,48 @@ describe("Group buffs cover the whole raid (#611)", function()
     end)
 
     describe("chaos (red)", function()
-        -- The raid's members in range, alive and online and not wearing
-        -- Intellect: worked out from the simulated client's own state.
-        local function inRangeMissing()
-            local n = 0
+        -- The raid's members alive, online and in sight who aren't wearing
+        -- Intellect, and how many of them are in range: worked out from the
+        -- simulated client's own state.
+        -- Members a cast reached a moment ago (the sim's own records) but who
+        -- don't wear it now (the storm took it off): the addon rightly
+        -- waits for the game's word on them, so a step with one is not judged.
+        local given = {}
+        local function noteCasts(from)
+            for i = from, #wow.casts do
+                local c = wow.casts[i]
+                if not c.failed then
+                    given[c.target] = wow.now
+                    for _, id in ipairs(c.covered or {}) do given[id] = wow.now end
+                end
+            end
+        end
+        local function missingCounts()
+            local total, near, unsure = 0, 0, false
             for token, u in pairs(wow.state.units) do
-                if token:find("^raid%d") and u ~= wow.state.units.player and not u.outOfRange and not u.dead
+                if token:find("^raid%d") and u ~= wow.state.units.player and not u.dead
                     and not u.offline and not u.hidden then
                     local wears = false
                     for _, id in ipairs(u.auras or {}) do wears = wears or id == INTELLECT or id == BRILLIANCE end
-                    if not wears then n = n + 1 end
+                    if not wears then
+                        total = total + 1
+                        if not u.outOfRange then near = near + 1 end
+                        if given[u.id] and wow.now - given[u.id] <= ns.GroupBuffs.JUST_GIVEN_SECONDS + 1 then
+                            unsure = true
+                        end
+                    end
                 end
             end
-            return n
+            return total, near, unsure
         end
 
-        it("a storm across subgroups never flags you, never casts the raid's group version for fewer than "
-            .. "enough in range, and never fills in a member singly while it could go", function()
-            local reach = { group = 0, held = 0, single = 0 }
+        it("a storm across subgroups never flags you, offers the raid's group version only for enough in range "
+            .. "or the last ones, and never fills in a member singly while it could go", function()
+            local reach = { group = 0, lastOnes = 0, single = 0, noReagent = 0, judged = 0, steps = 0 }
             for _, seed in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8 }) do
                 random.seed(seed)
                 boot()
+                given = {}
                 local count = random.random(6, 20)
                 local names = {}
                 for i = 1, count do names[i] = "M" .. string.char(96 + i) .. "-Vale" end
@@ -381,7 +463,7 @@ describe("Group buffs cover the whole raid (#611)", function()
                 wow.fire("GROUP_ROSTER_UPDATE")
                 wow.advance(0)
                 for step = 1, 60 do
-                    local roll = random.random(1, 8)
+                    local roll = random.random(1, 9)
                     local token = "raid" .. random.random(1, count)
                     local u = wow.state.units[token]
                     if roll == 1 then
@@ -395,37 +477,54 @@ describe("Group buffs cover the whole raid (#611)", function()
                         ns.db.buffBack.groupEnough = random.random(1, 5)
                     elseif roll == 5 then
                         u.dead = not u.dead or nil
+                    elseif roll == 6 then
+                        wow.state.items[ITEM.arcanePowder] = random.random(0, 2)
+                    elseif roll == 7 then
+                        wow.state.reagentFree = random.random() < 0.5
                     end
                     wow.advance(random.random(0, 3))
-                    -- Reagent to spare, so nothing blocks the group version.
-                    wow.state.items[ITEM.arcanePowder] = 5
+                    -- Whether the game would let the group version go: the
+                    -- perk, or a reagent (nothing else blocks it here: no
+                    -- flags, no rules).
+                    local canCast = wow.state.reagentFree or (wow.state.items[ITEM.arcanePowder] or 0) > 0
                     local enough = ns.GroupCasts.Enough()
-                    local missing = inRangeMissing()
+                    local total, near, unsure = missingCounts()
+                    local groupDue = canCast and near > 0 and (near >= enough or total < enough)
                     local text = armed()
-                    if text and text:find("Arcane Brilliance$") then
+                    reach.steps = reach.steps + 1
+                    if unsure then text = nil end
+                    local where = string.format("seed %d step %d: %d missing, %d in range, enough %d, %s",
+                        seed, step, total, near, enough, tostring(text))
+                    if unsure then -- luacheck: ignore 542
+                    elseif text and text:find("Arcane Brilliance$") then
                         reach.group = reach.group + 1
-                        assert.is_true(missing >= enough, string.format("seed %d step %d: %d in range missing, "
-                            .. "enough %d", seed, step, missing, enough))
+                        if near < enough then reach.lastOnes = reach.lastOnes + 1 end
+                        assert.is_true(groupDue, where)
                     elseif text and not text:find("^me: ") then
-                        -- Nothing blocks the group version here (no flags,
-                        -- no rules, reagent to spare): no single buff for
-                        -- another raid member, ever.
                         reach.single = reach.single + 1
-                        error(string.format("seed %d step %d: a single buff while the group version could go: %s",
-                            seed, step, text))
-                    elseif not text and missing > 0 then
-                        reach.held = reach.held + 1
+                        if not canCast then reach.noReagent = reach.noReagent + 1 end
+                        assert.is_false(groupDue, where)
+                    else
+                        assert.is_false(groupDue, where)
                     end
+                    if not unsure then reach.judged = reach.judged + 1 end
+                    text = armed()
                     if text and random.random(1, 2) == 1 then
+                        local from = #wow.casts + 1
                         wow.pressKey("MOUSEWHEELUP")
+                        noteCasts(from)
                         wow.advance(1)
                     end
                     assert.are.same({}, wow.flaggedBy, "seed " .. seed)
+                    assert.is_true((wow.state.items[ITEM.arcanePowder] or 0) >= 0, "reagents never go below 0")
                 end
                 assert.are.same({}, wow.errors, "seed " .. seed)
             end
+            assert.is_true(reach.judged * 3 > reach.steps * 2, "too few steps judged")
             assert.is_true(reach.group > 0, "the group version was never offered")
-            assert.is_true(reach.held > 0, "the hold never happened")
+            assert.is_true(reach.lastOnes > 0, "the last ones never got it")
+            assert.is_true(reach.single > 0, "no single buff was ever offered")
+            assert.is_true(reach.noReagent > 0, "the group version was never out of reach for want of a reagent")
         end)
     end)
 end)

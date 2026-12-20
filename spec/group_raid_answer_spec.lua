@@ -91,15 +91,13 @@ describe("Buff mode's group look believes IsInRaid() only when the slots agree (
         assert.are.equal("Raid", offer.cast.label)
         assert.are.equal(5, offer.cast.count, "both subgroups")
         buff(SUBGROUP_ONE)
-        -- Two missing, fewer than 3: the group version waits, and no single buff goes (#611).
-        local held, heldWhy, heldSettled = ns.GroupBuffs.Next()
-        assert.is_nil(held)
-        assert.are.equal("Only 2 in range missing it, Arcane Brilliance waits for 3", heldWhy)
-        assert.is_true(heldSettled)
-        ns.db.buffBack.groupEnough = 2
+        -- Two missing in the whole raid, fewer than 3: the last ones, so the
+        -- group version still goes, refreshing everyone (#611).
         offer = ns.GroupBuffs.Next()
         assert.are.equal("Cid", first(offer and offer.name), "subgroup 2 is still missing it")
+        assert.are.equal("Arcane Brilliance", offer.spell)
         assert.are.equal("Raid", offer.cast.label)
+        assert.are.equal(2, offer.cast.count)
         buff(SUBGROUP_TWO)
         local none, why, settled = ns.GroupBuffs.Next()
         assert.is_nil(none)
@@ -253,7 +251,7 @@ describe("Buff mode's group look believes IsInRaid() only when the slots agree (
         local button = ns.BuffButton.Frame()
         raid()
         assert.is_true(ns.BuffMode.IsAuto(), "joining with someone close by turned it on")
-        -- Two missing are enough, so the raid's group version isn't held back (#611).
+        -- Two in range missing it are enough for the raid's group version (#611).
         ns.db.buffBack.groupEnough = 2
         buff(SUBGROUP_ONE)
         lie(false)

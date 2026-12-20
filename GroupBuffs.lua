@@ -469,11 +469,14 @@ end
 -- The members who may be buffed now, in group order: { unit, name, class },
 -- the first reason one was left out, and whether one left out may still
 -- need a buff (OPEN_REASONS, or a slot or name that can't be read). Also
--- whether a member flagged for PvP may be buffed, for the group versions.
+-- whether a member flagged for PvP may be buffed, for the group versions,
+-- and the members left out only as out of range, in the same form: a raid's
+-- group version counts them among those missing it (#611).
 local function Candidates(units)
     local me = Util.UnitFullName("player")
     local flaggedOk = GroupBuffs.FlaggedMayBeBuffed()
     local out, seen, firstReason, open = {}, {}, nil, false
+    local away = {}
     for _, unit in ipairs(units) do
         local name = Util.UnitFullName(unit)
         local isMe = (name ~= nil and name == me) or Read(UnitIsUnit, unit, "player") == true
@@ -509,13 +512,16 @@ local function Candidates(units)
                 if why then
                     firstReason = firstReason or (Util.DisplayName(name) .. ": " .. why)
                     open = open or OPEN_REASONS[why] == true
+                    if why == "out of range" then
+                        away[#away + 1] = { unit = unit, name = name, class = select(2, Read(UnitClass, unit)) }
+                    end
                 else
                     out[#out + 1] = { unit = unit, name = name, class = select(2, Read(UnitClass, unit)) }
                 end
             end
         end
     end
-    return out, firstReason, open, flaggedOk
+    return out, firstReason, open, flaggedOk, away
 end
 
 -- You as a member to buff (#198): { unit = "player", name, class, self = true },
@@ -597,7 +603,7 @@ local function Look(out, units, groupKnown, inRaid)
         if #ns.BuffData.MySelfBuffs() > 0 then why = "you have no buffs for your group" end
         return nil, why, groupKnown
     end
-    local members, firstReason, open, flaggedOk = Candidates(units)
+    local members, firstReason, open, flaggedOk, away = Candidates(units)
     -- Whose rules apply (#408): read once for the look, by the same raid
     -- answer as its slots (#346).
     local places = ns.BuffRules.Place(inRaid)
@@ -659,7 +665,7 @@ local function Look(out, units, groupKnown, inRaid)
     -- Raid or party as GroupUnits read it, never asked again (#346): a second
     -- answer that disagreed would read a raid's slots as one party.
     local groupCtx = { units = units, inRaid = units == RAID_UNITS, InRange = InSpellRange,
-        flaggedOk = flaggedOk, places = places }
+        flaggedOk = flaggedOk, places = places, away = away }
     -- The buffs for one list of members, in your buff order (the first
     -- buff goes to all of them before the second goes to any).
     local function Pass(list)
@@ -671,13 +677,13 @@ local function Look(out, units, groupKnown, inRaid)
             -- the group is missing it (GroupCasts.lua); if not, the single
             -- buff carries the reason. You still come first (#198) unless
             -- the group version covers you too.
-            local note, quiet, waits
+            local note, quiet
             -- Solo, single versions only (#329): never a group version.
             if spell and groupKnown and not solo then
                 groupCtx.Needs = function(member) return Needs(buff, member) end
                 groupCtx.Blocked = function(entry, equals) return CoverBlocked(entry, buff, units, equals) end
                 local groupOffer
-                groupOffer, note, quiet, waits = ns.GroupCasts.Offer(buff, list, groupCtx)
+                groupOffer, note, quiet = ns.GroupCasts.Offer(buff, list, groupCtx)
                 if groupOffer then
                     local mineFirst = list[1] and list[1].self and not groupOffer.cast.coversSelf
                         and Needs(buff, list[1])
@@ -694,18 +700,8 @@ local function Look(out, units, groupKnown, inRaid)
                     if Found(groupOffer) then return groupOffer end
                 end
             end
-            -- In a raid, while the group version could go to the whole raid
-            -- but too few are missing it (#611, the owner): no single buff
-            -- for anyone else, so nobody is put on a timer of their own; the
-            -- group version comes again once enough are missing it. Said,
-            -- but settled: nothing to do until then. Your own copy is still
-            -- offered (you're never out of your own reach).
-            if waits then
-                firstReason = firstReason or note
-                note = nil
-            end
             for _, member in ipairs(spell and list or {}) do
-                if not (waits and not member.self) and Needs(buff, member) then
+                if Needs(buff, member) then
                     -- Range is about other people: you are always in reach of yourself.
                     -- The rank their level allows (#459): your highest by its
                     -- plain name, a lower one by name and rank.

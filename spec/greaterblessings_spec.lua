@@ -305,16 +305,29 @@ describe("Greater Blessings in buff mode (#41)", function()
             assert.are.equal("Ann Vale: Greater Blessing of Kings", armed(), "other rules still allow it")
         end)
 
-        it("is not offered with no Symbol of Kings, or when the count can't be read", function()
+        it("is not offered when the game says you can't cast it (no Symbol of Kings), or its answer can't be read "
+            .. "(#611)", function()
             boot({ items = {} })
             raid(WARRIORS)
             assert.are.equal("Ann Vale: Blessing of Kings", armed())
-            assert.are.equal("No Symbol of Kings: buffing one at a time", button.subtitle:GetText())
+            assert.are.equal("Can't cast Greater Blessing of Kings now (no Symbol of Kings?): buffing one at a time",
+                button.subtitle:GetText())
             boot({ items = { [ITEM.symbolOfKings] = 3 } })
             raid(WARRIORS)
-            wow.state.itemsSecret = true
+            wow.state.selfSecrets.usable = true
             assert.are.equal("Ann Vale: Blessing of Kings", armed())
-            assert.are.equal("Can't count your Symbol of Kings: buffing one at a time", button.subtitle:GetText())
+            assert.are.equal("Can't tell whether you can cast Greater Blessing of Kings now: buffing one at a time",
+                button.subtitle:GetText())
+        end)
+
+        it("is offered with no Symbol of Kings under Reagent Economy, and uses none (#611)", function()
+            boot({ items = {} })
+            raid(WARRIORS)
+            wow.state.reagentFree = true
+            assert.are.equal("Ann Vale: Greater Blessing of Kings", armed())
+            wow.pressKey("MOUSEWHEELUP")
+            assert.is_nil(wow.casts[#wow.casts].failed)
+            assert.is_nil(wow.state.items[ITEM.symbolOfKings])
         end)
 
         it("is not offered when a class member is flagged for PvP and you aren't, or their flag can't be read", function()
@@ -480,7 +493,7 @@ describe("Greater Blessings in buff mode (#41)", function()
                     setup(9)
                     clear()
                     wow.state.items[ITEM.symbolOfKings] = 6
-                    wow.state.itemsSecret = false
+                    wow.state.selfSecrets.usable = nil
                     ns.db.buffBack.groupVersions = true
                     ns.db.buffBack.groupEnough = 2
                     local t = someone()
@@ -511,7 +524,8 @@ describe("Greater Blessings in buff mode (#41)", function()
                     function() local u = wow.state.units[someone()]; if u then u.class = CLASSES[random.random(#CLASSES)] end end,
                     function() wow.state.pvp = random.random() < 0.15 end,
                     function() wow.state.items[ITEM.symbolOfKings] = random.random(0, 3) end,
-                    function() wow.state.itemsSecret = random.random() < 0.1 end,
+                    function() wow.state.selfSecrets.usable = random.random() < 0.1 or nil end,
+                    function() wow.state.reagentFree = random.random() < 0.3 end,
                     function() ns.db.buffBack.groupEnough = random.random(1, 4) end,
                     function() wow.pressKey("MOUSEWHEELUP") end,
                     function() wow.pressKey("MOUSEWHEELUP") end,

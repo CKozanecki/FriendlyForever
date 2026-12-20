@@ -1251,6 +1251,15 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         (docs/forever-facts.md). Whether the slot number is
 --                         the raid unit's number, and the counts'
 --                         readability, are unconfirmed (#202).
+--                         state.reagentFree: the Legacy perk Reagent Economy
+--                         (a fact, the owner, 2026-12-20, #611): group casts
+--                         need no reagent and use none. C_Spell.IsSpellUsable
+--                         and IsUsableSpell answer false, false for a group
+--                         version with no reagent (as Classic's IsUsableSpell
+--                         does; unconfirmed on Forever: #613), and true with
+--                         the perk; state.usableIgnoresReagents makes them
+--                         say true with no reagent, the cast then failing
+--                         with "Missing reagent" (the other reading, #613).
 --                         state.auraDelay: the covered players' buffs show only
 --                         that many seconds after the cast (0 by default);
 --                         state.groupBuffSeconds: how long they last (an hour by default).
@@ -1591,7 +1600,8 @@ local function cast(args)
     if rez and not failure and (M.state.mana or 0) < rez.cost then failure = M.NO_MANA_ERROR end
     -- A group version (#41) uses a reagent and covers the target's party.
     local reagent = M.GROUP_CASTS[id]
-    if reagent and (M.state.items[reagent] or 0) < 1 then failure = failure or "Missing reagent" end
+    local needsReagent = reagent and not M.state.reagentFree -- Reagent Economy (#611)
+    if needsReagent and (M.state.items[reagent] or 0) < 1 then failure = failure or "Missing reagent" end
     local covered = reagent and groupCovered(target, M.CLASS_CASTS[id]) or nil
     local coveredUnits = {}
     for i, token in ipairs(covered or {}) do coveredUnits[i] = M.state.units[token] end
@@ -1649,7 +1659,7 @@ local function cast(args)
     local function answer()
         -- A reagent used up while the server thought about it fails the cast.
         local failed = failure
-        if reagent and (M.state.items[reagent] or 0) < 1 then failed = failed or "Missing reagent" end
+        if needsReagent and (M.state.items[reagent] or 0) < 1 then failed = failed or "Missing reagent" end
         if failed then
             if M.state.errorBeforeFailed then M.uiError(failed) end
             M.fire("UNIT_SPELLCAST_FAILED", "player", guid, id)
@@ -1665,7 +1675,7 @@ local function cast(args)
             end
         end
         if covered then
-            M.state.items[reagent] = M.state.items[reagent] - 1
+            if needsReagent then M.state.items[reagent] = M.state.items[reagent] - 1 end
             -- Everyone it reached (and who is still here when a slow server
             -- answers) now wears it, from you.
             local function wear()
@@ -3055,8 +3065,12 @@ function M.reset()
         if type(spell) == "string" then id = knownRank(spell) end
         local name = id and M.SPELL_NAMES[id]
         local yes, noPower = true, false
+        local reagent = id and M.GROUP_CASTS[id]
         if not name or not M.state.knownSpells[id] then
             yes = false
+        elseif reagent and not M.state.reagentFree and not M.state.usableIgnoresReagents
+            and (M.state.items[reagent] or 0) < 1 then
+            yes = false -- no reagent (#613)
         elseif M.state.unusable[name] == "power" then
             yes, noPower = false, true
         elseif M.state.unusable[name] then
