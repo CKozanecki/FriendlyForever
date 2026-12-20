@@ -1168,16 +1168,20 @@ local function OnPreClick(_, mouseButton, isDown)
     -- A press of the key that finds nothing it can cast (the button emptied
     -- or waits since the last refresh): the key goes back on the next
     -- frame's refresh (#612), not a re-check later, so the next scroll zooms.
-    if key and not BuffButton.KeyCasts() then RefreshSoon() end
-    -- Buff mode's key finds no action while it waits (#452): ArmButton has
-    -- just written none for it, so its press is no press, and says so.
+    local keyFindsNothing = key and not BuffButton.KeyCasts()
+    if keyFindsNothing then RefreshSoon() end
+    -- Buff mode's key finds no action while it waits (#452), or while the
+    -- game wouldn't cast what the button holds (#612, too little mana, say):
+    -- ArmButton has just written none for it, so its press is no press. It
+    -- never counts as a press the game didn't answer, which would hold the
+    -- player back for a refusal about you. A wait for a click says so.
     local armed = armedOffer
-    if key and armed and armed.keyWaits then
+    if keyFindsNothing and armed then
         armed = nil
         -- Once a press: on its down half, or its up half when no down half
         -- came. Not on the up half of a press the down half made: the
         -- shift back refused in between (#495) keeps the game's reason shown.
-        if isDown ~= false or not (downHalfFoundNothing or pressFromDownHalf) then
+        if armedOffer.keyWaits and (isDown ~= false or not (downHalfFoundNothing or pressFromDownHalf)) then
             -- About the offer showing, so it stays under it (#461).
             ShowResult((armedOffer.formReturn and "Click the button to shift back: " or "Click the button to buff: ")
                 .. armedOffer.keyWaits .. ".", nil, armedOffer.name)

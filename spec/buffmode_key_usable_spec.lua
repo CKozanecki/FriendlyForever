@@ -446,6 +446,25 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
             assert.is_nil(lent())
         end)
 
+        it("a scroll that meets too little mana is no press: nobody is held back, nothing reported", function()
+            boot()
+            assert.is_truthy(lent())
+            local first = ns.BuffButton.ArmedOffer().name
+            wow.printed = {}
+            wow.state.unusable["Mark of the Wild"] = "power" -- the last cast spent it; no refresh yet
+            wow.pressKey(KEY)
+            wow.advance(ns.BuffButton.ANSWER_WINDOW_SECONDS + 1) -- past the wait for an answer
+            assert.is_nil(lent())
+            assert.are.equal("", button.result:GetText() or "", "no result under the button")
+            assert.are.same({}, wow.printed, "nothing in chat")
+            assert.are.same({}, wow.errors)
+            wow.state.unusable = {}
+            recheck()
+            assert.are.equal(first, ns.BuffButton.ArmedOffer().name, "still offered: not held back")
+            assert.is_truthy(lent())
+            assert.is_nil(friendlyStatus():find("No answer", 1, true))
+        end)
+
         it("a buff the game won't cast for another reason says so", function()
             boot()
             wow.state.unusable["Mark of the Wild"] = "other"
