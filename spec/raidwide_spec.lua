@@ -430,6 +430,21 @@ describe("Group buffs cover the whole raid (#611)", function()
             assert.are.same({}, wow.errors)
         end)
 
+        it("refusals for mana aren't counted: the group version stays, as the single buff would", function()
+            boot()
+            wow.state.unusable["Arcane Brilliance"] = "power"
+            for _ = 1, 3 do
+                assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+                wow.pressKey("MOUSEWHEELUP")
+                assert.is_truthy(wow.casts[#wow.casts].failed:find("^Not enough mana"))
+                wow.advance(ns.GroupCasts.HELD_BACK_SECONDS + 1)
+            end
+            wow.state.unusable["Arcane Brilliance"] = nil
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            wow.pressKey("MOUSEWHEELUP")
+            assert.is_nil(wow.casts[#wow.casts].failed)
+        end)
+
         it("a refusal a while after the last is a first refusal again", function()
             boot({ items = {} })
             wow.state.usableIgnoresReagents = true

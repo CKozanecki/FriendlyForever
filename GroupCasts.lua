@@ -90,10 +90,14 @@ end
 -- reason here: the single buff isn't held back for it either, and a press
 -- the game refuses for it holds nobody (BuffButton.RefusalKind).
 -- C_Spell.IsSpellUsable, or IsUsableSpell on an older client.
-local function Usable(spell)
+local function UsableAnswer(spell)
     local fn = C_Spell and C_Spell.IsSpellUsable
     if type(fn) ~= "function" then fn = IsUsableSpell end
-    local usable, noPower = Read(fn, spell.id)
+    return Read(fn, spell.id)
+end
+
+local function Usable(spell)
+    local usable, noPower = UsableAnswer(spell)
     if usable == true then return true end
     if usable ~= false then return nil end
     -- Not usable: only short of power, or for another reason (no reagent),
@@ -279,9 +283,9 @@ end
 --            you're flagged too, or everyone is inside a dungeon or raid
 --            (#306). Anything else, or left out, and a flagged member, or
 --            one whose flag can't be read, stops the cast; places = whose
---            rules apply (BuffRules.Place, #408), read now when left out }
---            away = the raid members passed over only as out of range, for
---            the raid's count (#611) }
+--            rules apply (BuffRules.Place, #408), read now when left out;
+--            away = the raid members left out but still there to need it
+--            (all but the offline), for the raid's count (#611) }
 -- The reason comes with a third value, true for one worth only a line in the
 -- button's tooltip, not its face (a group version you haven't learned, which
 -- stays true for a long time).
@@ -308,7 +312,7 @@ function GroupCasts.Offer(buff, members, ctx)
     -- In a raid a party-wide version reaches the whole raid (#611): only
     -- the members it can reach count, and are covered (you always are). It
     -- is offered when Enough() of them are missing the buff, or when fewer
-    -- than Enough() are missing it in the whole raid, those out of range
+    -- than Enough() are missing it in the whole raid, those left out (ctx.away)
     -- included, and one it can reach is (the owner, #611: the last ones; it
     -- renews everyone). Nothing is remembered between looks. In a party,
     -- everyone missing it counts, as before.
@@ -425,6 +429,10 @@ end
 -- The game refused buff's group version for a reason about you (a refusal
 -- about its aim holds that member instead: BuffButton).
 function GroupCasts.NoteRefused(buff)
+    -- Short of mana isn't counted (#611): the group version is offered then,
+    -- as the single buff is, and the button stays on it with the game's reason.
+    local spell = ns.BuffData.KnownGroupCast(buff)
+    if spell and select(2, UsableAnswer(spell)) == true then return end
     local last = refused[buff.key]
     local count = 1
     if last and Recently(last.at, GroupCasts.STOP_SECONDS) then count = last.count + 1 end
