@@ -74,11 +74,12 @@ local sendPending = false
 -- The split itself
 ------------------------------------------------------------------------
 
--- The deterministic split. players: a list of { name, keys = { key, ... }
--- in that player's buff order, fixed = { [key] = true } or nil }. Returns
--- [name] = { [key] = true }, every player's share: each Blessing for the
--- whole raid (only the leader's assignments give some groups of one:
--- Compute).
+-- The deterministic split, for one raid group (Compute runs it for each:
+-- the leader's assignments can differ by group). players: a list of
+-- { name, keys = { key, ... } in that player's buff order, fixed =
+-- { [key] = true } or nil, holds = how many Blessings the leader assigned
+-- them for this group, or nil }. Returns [name] = { [key] = true }, every
+-- player's share for the group.
 --
 -- 1. A player who set their Blessings by hand holds exactly those, and
 --    takes nothing else.
@@ -88,12 +89,15 @@ local sendPending = false
 --    turn a player takes the first buff in their own order nobody holds.
 --    Two paladins with Kings > Wisdom > Might: the first gives Kings, the
 --    second Wisdom and Might, which reach different classes.
+--    A Blessing assigned to a player for the group counts as their pick
+--    (#615): they skip a turn for each, so a player keeps one Blessing from
+--    each paladin and an idle paladin takes the next one.
 -- Names are compared as bytes, so every copy sorts them the same way.
 function RaidSplit.Split(players)
     local list = {}
     for _, p in ipairs(players) do list[#list + 1] = p end
     table.sort(list, function(a, b) return a.name < b.name end)
-    local shares, held, drafting = {}, {}, {}
+    local shares, held, drafting, skips = {}, {}, {}, {}
     for _, p in ipairs(list) do
         shares[p.name] = {}
         if p.fixed then
@@ -103,6 +107,7 @@ function RaidSplit.Split(players)
             end
         else
             drafting[#drafting + 1] = p
+            skips[p.name] = p.holds or 0
         end
     end
     local function FirstFree(p)
@@ -118,7 +123,11 @@ function RaidSplit.Split(players)
         for i = from, to, step do
             local p = drafting[i]
             local key = FirstFree(p)
-            if key then
+            if skips[p.name] > 0 then
+                -- This turn went on the Blessing assigned to them (#615).
+                skips[p.name] = skips[p.name] - 1
+                took = true
+            elseif key then
                 shares[p.name][key] = true
                 held[key] = true
                 took = true
@@ -326,19 +335,23 @@ local function Met(class, me, myKeys, myFixed, roster)
     return out
 end
 
--- A player's list without the buffs assigned for every group: those aren't
--- drafted, so the rest share out among the others (a new list: peers'
--- entries stay as they were heard). A player who set Blessings by hand
--- still holds exactly those (Final then takes away the ones assigned to
--- others): with all of them assigned away, none. Their own copy offers
--- only what they chose (BuffRules.CoversInRaid), and the leader's choice
--- only narrows it, never widens it.
-local function Strip(p, met)
-    local keys = {}
+-- A player's list for raid group g without the buffs assigned there: those
+-- aren't drafted in g, so the rest share out among the others (a new list:
+-- peers' entries stay as they were heard). holds counts the Blessings
+-- assigned to them in g, each taking one of their turns (#615). A player
+-- who set Blessings by hand still holds exactly those (Final then takes
+-- away the ones assigned to others): with all of them assigned away, none.
+-- Their own copy offers only what they chose (BuffRules.CoversInRaid), and
+-- the leader's choice only narrows it, never widens it.
+local function Strip(p, met, g)
+    local keys, holds = {}, 0
     for _, key in ipairs(p.keys) do
-        if not (met[key] and met[key].count == RaidSplit.GROUPS) then keys[#keys + 1] = key end
+        if not (met[key] and met[key].covered[g]) then keys[#keys + 1] = key end
     end
-    return { name = p.name, keys = keys, fixed = p.fixed, me = p.me }
+    for _, m in pairs(met) do
+        if m.by[p.name] and m.by[p.name][g] then holds = holds + 1 end
+    end
+    return { name = p.name, keys = keys, fixed = p.fixed, me = p.me, holds = holds }
 end
 
 -- A player's share of an assigned buff: the groups assigned to them, and
@@ -376,9 +389,30 @@ local function Compute()
     end
     local shares
     if players then
-        local list = {}
-        for i, p in ipairs(players) do list[i] = Strip(p, c.met) end
-        shares = RaidSplit.Split(list)
+        -- A draft for each raid group, put together: a Blessing someone
+        -- holds in every group is theirs for the whole raid (true), else for
+        -- the groups listed. Without assignments every group's draft is the
+        -- same.
+        shares = {}
+        for g = 1, RaidSplit.GROUPS do
+            local list = {}
+            for i, p in ipairs(players) do list[i] = Strip(p, c.met, g) end
+            for name, share in pairs(RaidSplit.Split(list)) do
+                shares[name] = shares[name] or {}
+                for key in pairs(share) do
+                    local groups = shares[name][key] or {}
+                    groups[g] = true
+                    shares[name][key] = groups
+                end
+            end
+        end
+        for _, share in pairs(shares) do
+            for key, groups in pairs(share) do
+                local n = 0
+                for _ in pairs(groups) do n = n + 1 end
+                if n == RaidSplit.GROUPS then share[key] = true end
+            end
+        end
         c.split = true
     elseif next(c.met) then
         -- No split: you'd give every buff, less what's assigned to others.

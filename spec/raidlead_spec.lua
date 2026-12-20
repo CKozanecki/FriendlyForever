@@ -1,4 +1,4 @@
--- Spec: #497, #611
+-- Spec: #497, #611, #615
 -- The raid leader's buff assignments (experimental): the raid leader and
 -- raid assistants, checked against the raid roster on every message, say
 -- who gives which Blessing to which groups. That overrides the automatic raid
@@ -226,6 +226,201 @@ describe("The raid leader's buff assignments (#497)", function()
         wow.advanceAll(net, 15, 0.5)
     end
 
+    -- #615: a paladin keeps one Blessing from each paladin, so a Blessing the
+    -- leader assigns a paladin for some groups is their pick there, and the
+    -- others draft the rest for those groups.
+    describe("one Blessing from each paladin in every group (#615)", function()
+        local PALADINS = { ANN, BOB, CID }
+        local BLESSINGS = { "kings", "wisdom", "might" }
+
+        -- Every copy's whole split, as [paladin][group] = { key, ... }, read
+        -- from c's RaidSplit.Current().
+        local function byGroup(c)
+            return on(c, function(ns)
+                local mine, all = ns.RaidSplit.Current()
+                local out = {}
+                for name, share in pairs(mine and all or {}) do
+                    out[name] = {}
+                    for g = 1, 8 do
+                        local keys = {}
+                        for _, key in ipairs(BLESSINGS) do
+                            local v = share[key]
+                            if v == true or (type(v) == "table" and v[g]) then keys[#keys + 1] = key end
+                        end
+                        out[name][g] = keys
+                    end
+                end
+                return out
+            end)
+        end
+
+        it("Kings split between Ann and Bob: Cid gives Might, and Wisdom goes to each group from the paladin "
+            .. "not giving it Kings (white)", function()
+            usual()
+            form()
+            assign(byName[LEADER], KINGS_SPLIT)
+            assert.equal("1,2,3,4", shareOf(byName[ANN], "kings"))
+            assert.equal("5,6,7,8", shareOf(byName[BOB], "kings"))
+            assert.equal("5,6,7,8", shareOf(byName[ANN], "wisdom"))
+            assert.equal("1,2,3,4", shareOf(byName[BOB], "wisdom"))
+            assert.equal("all", shareOf(byName[CID], "might"))
+            assert.equal("none", shareOf(byName[CID], "wisdom"))
+            for _, c in ipairs({ byName[ANN], byName[BOB], byName[CID] }) do
+                local split = byGroup(c)
+                for g = 1, 8 do
+                    -- Three different Blessings from three paladins.
+                    local seen = {}
+                    for _, name in ipairs(PALADINS) do
+                        local keys = split[name][g]
+                        assert.equal(1, #keys, c.name .. " sees " .. name .. " in group " .. g)
+                        assert.is_nil(seen[keys[1]], "group " .. g .. " gets " .. keys[1] .. " twice")
+                        seen[keys[1]] = true
+                    end
+                end
+            end
+        end)
+
+        it("a Blessing assigned to one paladin for the whole raid is their pick: the others take the rest "
+            .. "(white)", function()
+            usual()
+            form()
+            assign(byName[LEADER], { item("kings", groups(1, 8), ANN) })
+            assert.equal("all", shareOf(byName[ANN], "kings"))
+            assert.equal("none", shareOf(byName[ANN], "wisdom"))
+            assert.equal("none", shareOf(byName[ANN], "might"))
+            assert.equal("all", shareOf(byName[BOB], "wisdom"))
+            assert.equal("all", shareOf(byName[CID], "might"))
+        end)
+
+        it("with two paladins, every group still gets all three Blessings, the assigned one Kings and the other "
+            .. "the first Blessing after it (white)", function()
+            usual()
+            form({ members = { byName[LEADER], byName[ANN], byName[BOB] } })
+            assign(byName[LEADER], KINGS_SPLIT)
+            local split = byGroup(byName[ANN])
+            for g = 1, 8 do
+                local kingsBy = g <= 4 and ANN or BOB
+                local other = g <= 4 and BOB or ANN
+                assert.equal("kings", split[kingsBy][g][1], "group " .. g)
+                -- Kings took the assigned paladin's first turn, so the other
+                -- paladin's turn comes first: Wisdom.
+                assert.equal("wisdom", split[other][g][1], "group " .. g)
+                local all = {}
+                for _, name in ipairs({ ANN, BOB }) do
+                    for _, key in ipairs(split[name][g]) do
+                        assert.is_nil(all[key], key .. " twice in group " .. g)
+                        all[key] = true
+                    end
+                end
+                assert.same({ kings = true, wisdom = true, might = true }, all, "group " .. g)
+            end
+        end)
+
+        it("a storm of assignments, hand-set Blessings, joins and leaves never leaves a group owed two drafted "
+            .. "Blessings by one paladin while a drafting paladin gives it nothing (red)", function()
+            local reach = { assigned = 0, refused = 0, partial = 0, handSet = 0, left = 0, judged = 0 }
+            for _, seed in ipairs({ 1, 2, 3, 4 }) do
+                random.seed(seed)
+                usual()
+                form()
+                local inRaid = { [ANN] = true, [BOB] = true, [CID] = true }
+                local handSet = {} -- [paladin] = { [key] = true }, the storm's own record
+                local items = {}   -- the leader's list as the storm last set it
+                local function members()
+                    local out = { byName[LEADER] }
+                    for _, name in ipairs(PALADINS) do
+                        if inRaid[name] then out[#out + 1] = byName[name] end
+                    end
+                    return out
+                end
+                for step = 1, 18 do
+                    local roll = random.random(1, 4)
+                    local who = PALADINS[random.random(1, 3)]
+                    if roll <= 2 then
+                        -- A new list: each Blessing unassigned, or split at a cut between two paladins.
+                        local want, list = {}, {}
+                        for _, key in ipairs(BLESSINGS) do
+                            if random.random(1, 3) > 1 then
+                                local cut = random.random(1, 8)
+                                local a, b = PALADINS[random.random(1, 3)], PALADINS[random.random(1, 3)]
+                                want[#want + 1] = { key = key, groups = groups(1, cut), to = a }
+                                list[#list + 1] = item(key, groups(1, cut), a)
+                                if cut < 8 then
+                                    want[#want + 1] = { key = key, groups = groups(cut + 1, 8), to = b }
+                                    list[#list + 1] = item(key, groups(cut + 1, 8), b)
+                                end
+                            end
+                        end
+                        -- Kept only if the leader's copy takes it.
+                        local ok = on(byName[LEADER], function(ns) return ns.RaidLead.Set(list) end)
+                        if ok then
+                            items = want
+                            reach.assigned = reach.assigned + 1
+                            for _, it in ipairs(want) do
+                                if not it.groups[8] or not it.groups[1] then reach.partial = reach.partial + 1 end
+                            end
+                        else
+                            reach.refused = reach.refused + 1
+                        end
+                    elseif roll == 3 and inRaid[who] then
+                        wow.use(byName[who])
+                        if random.random(1, 2) == 1 then
+                            _G.SlashCmdList.FRIENDLYFOREVER("blessings all")
+                            handSet[who] = nil
+                        else
+                            local pick = BLESSINGS[random.random(1, 3)]
+                            _G.SlashCmdList.FRIENDLYFOREVER("blessings " .. pick)
+                            handSet[who] = { [pick] = true }
+                            reach.handSet = reach.handSet + 1
+                        end
+                    elseif roll == 4 then
+                        inRaid[who] = not inRaid[who]
+                        if not inRaid[who] then
+                            handSet[who] = nil -- forgotten as you leave
+                            reach.left = reach.left + 1
+                        end
+                        form({ members = members() })
+                    end
+                    wow.advanceAll(net, 30, 0.5)
+                    -- The invariant, in every paladin's own split, judged
+                    -- from the storm's record: who is in the raid, who set
+                    -- Blessings by hand, what the leader assigned to whom.
+                    for _, viewer in ipairs(PALADINS) do
+                        if inRaid[viewer] then
+                            local split = byGroup(byName[viewer])
+                            for g = 1, 8 do
+                                local idle
+                                for _, q in ipairs(PALADINS) do
+                                    if inRaid[q] and not handSet[q] and split[q] and #split[q][g] == 0 then idle = q end
+                                end
+                                for _, p in ipairs(PALADINS) do
+                                    local keys = inRaid[p] and not handSet[p] and split[p] and split[p][g] or {}
+                                    local assigned = 0
+                                    for _, it in ipairs(items) do
+                                        if it.to == p and it.groups[g] then assigned = assigned + 1 end
+                                    end
+                                    if idle and #keys >= 2 then
+                                        reach.judged = reach.judged + 1
+                                        assert.is_true(#keys <= assigned, string.format(
+                                            "seed %d step %d: %s sees %s give %s in group %d while %s gives nothing",
+                                            seed, step, viewer, p, table.concat(keys, "+"), g, idle))
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                assert.equal(0, #wow.casts, "nothing is cast without a press")
+                for _, c in ipairs(clients) do
+                    wow.use(c)
+                    assert.same({}, wow.errors, "seed " .. seed)
+                end
+                wow.reset()
+            end
+            for what, n in pairs(reach) do assert.is_true(n > 0, what .. " never happened") end
+        end)
+    end)
+
     describe("assigning (white)", function()
         it("a leader's assignment makes only the assigned players offer that buff, each to their groups; "
             .. "the others don't offer it there", function()
@@ -284,17 +479,17 @@ describe("The raid leader's buff assignments (#497)", function()
             assert.same({ [ANN] = "none/none", [BOB] = "all/none", [CID] = "none/all" }, before)
             assign(byName[LEADER], KINGS_SPLIT)
             -- Kings is assigned for every group, so the split shares out
-            -- Wisdom and Might: each goes to the whole raid from one copy,
-            -- and nobody drafts Kings over the assignment.
+            -- Wisdom and Might, each group's from the paladins not giving it
+            -- Kings (#615), and nobody drafts Kings over the assignment.
             local holders = { wisdom = {}, might = {} }
             for _, c in ipairs({ byName[ANN], byName[BOB], byName[CID] }) do
                 for key in pairs(holders) do
                     local text = shareOf(c, key)
-                    if text ~= "none" then holders[key][#holders[key] + 1] = text end
+                    if text ~= "none" then holders[key][c.full] = text end
                 end
             end
-            assert.same({ "all" }, holders.wisdom)
-            assert.same({ "all" }, holders.might)
+            assert.same({ [ANN] = "5,6,7,8", [BOB] = "1,2,3,4" }, holders.wisdom)
+            assert.same({ [CID] = "all" }, holders.might)
             assert.equal("1,2,3,4", shareOf(byName[ANN], "kings"))
             assert.equal("5,6,7,8", shareOf(byName[BOB], "kings"))
             assert.equal("none", shareOf(byName[CID], "kings"))
@@ -715,9 +910,10 @@ describe("The raid leader's buff assignments (#497)", function()
             usual()
             form()
             assign(byName[LEADER], { item("kings", groups(2), BOB) })
-            assert.equal("Your share: Blessing of Kings (groups 1, 3-8)",
+            -- In group 2 Bob's Kings is his pick, so Ann gives it Wisdom (#615).
+            assert.equal("Your share: Blessing of Kings (groups 1, 3-8), Blessing of Wisdom (group 2)",
                 on(byName[ANN], function(ns) return ns.RaidSplit.ShareText(false) end))
-            assert.equal("Your share: Blessing of Kings (group 2), Blessing of Wisdom",
+            assert.equal("Your share: Blessing of Kings (group 2), Blessing of Wisdom (groups 1, 3-8)",
                 on(byName[BOB], function(ns) return ns.RaidSplit.ShareText(false) end))
         end)
     end)

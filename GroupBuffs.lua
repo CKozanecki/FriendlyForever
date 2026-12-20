@@ -385,7 +385,8 @@ end
 -- would replace a buff of theirs whose caster can't be read, or another
 -- member's that isn't running low (and the round doesn't recast), or they
 -- wear buffs that can't be read at all. A group version covers everyone in its
--- party, subgroup or class, not only those missing the buff.
+-- party (in a raid, the whole raid: #611) or class, not only those missing
+-- the buff.
 local function CoverBlocked(entry, buff, units, equals)
     -- Only a buff the cast would replace counts: one no stronger than the
     -- single rank the group version equals. The game keeps a stronger one.
@@ -470,8 +471,11 @@ end
 -- the first reason one was left out, and whether one left out may still
 -- need a buff (OPEN_REASONS, or a slot or name that can't be read). Also
 -- whether a member flagged for PvP may be buffed, for the group versions,
--- and the members left out only as out of range, in the same form: a raid's
--- group version counts them among those missing it (#611).
+-- and the members left out who are still there to need a buff (out of
+-- range or sight, dead, held back, skipped: everyone but the offline), in
+-- the same form: a raid's group version counts those missing it among the
+-- whole raid's (#611). Not in Missing's look, where a member left out is in
+-- neither of its lists.
 local function Candidates(units)
     local me = Util.UnitFullName("player")
     local flaggedOk = GroupBuffs.FlaggedMayBeBuffed()
@@ -512,7 +516,7 @@ local function Candidates(units)
                 if why then
                     firstReason = firstReason or (Util.DisplayName(name) .. ": " .. why)
                     open = open or OPEN_REASONS[why] == true
-                    if why == "out of range" then
+                    if why ~= "offline" and not presentOnly then
                         away[#away + 1] = { unit = unit, name = name, class = select(2, Read(UnitClass, unit)) }
                     end
                 else

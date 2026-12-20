@@ -248,6 +248,45 @@ describe("Group buffs cover the whole raid (#611)", function()
             assert.are.equal("Ann Vale: Arcane Brilliance", armed())
         end)
 
+        it("members too far for the game to show, dead, held back or skipped count towards the total too; "
+            .. "the offline don't", function()
+            local function setup(state)
+                boot()
+                allWearBut(INTELLECT, { "raid1", "raid2", "raid4", "raid5", "raid6", "raid7", "raid8" })
+                for i = 4, 8 do state(wow.state.units["raid" .. i]) end
+            end
+            -- Five out of sight: seven missing in the raid, two in range.
+            setup(function(u) u.hidden = true end)
+            assert.are.equal("Ann Vale: Arcane Intellect", armed())
+            assert.is_truthy(button.subtitle:GetText():find("Only 2 in range missing it", 1, true))
+            setup(function(u) u.dead = true end)
+            assert.are.equal("Ann Vale: Arcane Intellect", armed(), "dead")
+            -- Offline may never come back: the two are the last ones.
+            setup(function(u) u.offline = true end)
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "offline")
+            assert.are.equal("Raid (2 missing)", button.title:GetText())
+            -- Held back after the game refused a cast to them, or right-clicked.
+            boot()
+            allWearBut(INTELLECT, { "raid1", "raid2", "raid3" })
+            ns.GroupBuffs.NoteRefused("Cid-Rock")
+            assert.are.equal("Ann Vale: Arcane Intellect", armed(), "held back")
+            boot()
+            allWearBut(INTELLECT, { "raid1", "raid2", "raid3" })
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            ns.GroupBuffs.Skip("Cid-Rock")
+            assert.are.equal("Ann Vale: Arcane Intellect", armed(), "skipped")
+        end)
+
+        it("in buff mode's Missing look, a member out of range is in neither list, though wearing it", function()
+            boot()
+            wow.wearBuff("raid8", INTELLECT, { source = "player" })
+            wow.state.units.raid8.outOfRange = true
+            local list, worn = ns.GroupBuffs.Missing()
+            assert.is_nil(worn["Hal-Pike\1intellect"])
+            for _, entry in ipairs(list) do assert.are_not.equal("Hal-Pike", entry.name) end
+            assert.are.equal("Ann-Vale", list[1] and list[1].name, "the others are looked at")
+        end)
+
         it("a member the group version can't reach, though close by, doesn't count as in range", function()
             -- Close by for the game's group range (UnitInRange), but out of
             -- the spell's own: buff mode still lists them, the cast wouldn't
@@ -356,17 +395,84 @@ describe("Group buffs cover the whole raid (#611)", function()
             assert.are.equal("Ann Vale: Arcane Brilliance", armed())
         end)
 
-        it("the game says yes but the press fails for a missing reagent: nobody is held for it", function()
+        it("the game says yes but the press fails for a missing reagent: nobody is held, the group version "
+            .. "waits, and after a second refusal it stops for a few minutes", function()
             boot({ items = {} })
             wow.state.usableIgnoresReagents = true
             assert.are.equal("Ann Vale: Arcane Brilliance", armed())
             wow.pressKey("MOUSEWHEELUP")
             assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
             wow.advance(2)
-            -- A refusal about you: Ann isn't held back, and the others aren't.
+            -- A refusal about you: Ann isn't held back, and single buffs go out.
+            assert.are.equal("Ann Vale: Arcane Intellect", armed())
+            assert.is_truthy(button.subtitle:GetText():find("The game refused your last Arcane Brilliance", 1, true),
+                button.subtitle:GetText())
+            wow.advance(ns.GroupCasts.HELD_BACK_SECONDS)
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "tried again after a moment")
+            wow.pressKey("MOUSEWHEELUP")
+            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
+            wow.advance(ns.GroupCasts.HELD_BACK_SECONDS + 1)
+            -- Twice in a row: single buffs for a few minutes, whoever presses.
+            for _ = 1, 3 do
+                local text = armed()
+                assert.are.equal("Arcane Intellect", text and text:match(": (.+)$"))
+                assert.is_truthy(button.subtitle:GetText():find("The game refused Arcane Brilliance twice", 1, true),
+                    button.subtitle:GetText())
+                wow.pressKey("MOUSEWHEELUP")
+                assert.is_nil(wow.casts[#wow.casts].failed)
+                wow.advance(30)
+            end
+            wow.advance(ns.GroupCasts.STOP_SECONDS)
             wow.state.items[ITEM.arcanePowder] = 5
+            assert.is_truthy(armed():find("Arcane Brilliance$"), "tried again after the stop")
+            wow.pressKey("MOUSEWHEELUP")
+            assert.is_nil(wow.casts[#wow.casts].failed)
+            assert.are.same({}, wow.errors)
+        end)
+
+        it("a refusal a while after the last is a first refusal again", function()
+            boot({ items = {} })
+            wow.state.usableIgnoresReagents = true
+            wow.pressKey("MOUSEWHEELUP")
+            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
+            wow.advance(ns.GroupCasts.STOP_SECONDS + 1)
             assert.are.equal("Ann Vale: Arcane Brilliance", armed())
-            assert.are.equal("Raid (8 missing)", button.title:GetText())
+            wow.pressKey("MOUSEWHEELUP")
+            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
+            wow.advance(ns.GroupCasts.HELD_BACK_SECONDS + 1)
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "not stopped")
+        end)
+
+        it("a refusal about its aim holds that member, and the group version goes to the next", function()
+            boot()
+            wow.state.castFailures["Ann-Vale"] = wow.LINE_OF_SIGHT_ERROR
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            wow.pressKey("MOUSEWHEELUP")
+            assert.are.equal(wow.LINE_OF_SIGHT_ERROR, wow.casts[#wow.casts].failed)
+            wow.state.castFailures["Ann-Vale"] = nil
+            wow.advance(2)
+            assert.are.equal("Bo Fern: Arcane Brilliance", armed())
+        end)
+
+        it("one that lands starts the count again", function()
+            boot({ items = { [ITEM.arcanePowder] = 1 } })
+            wow.state.usableIgnoresReagents = true
+            wow.state.items[ITEM.arcanePowder] = 0
+            wow.pressKey("MOUSEWHEELUP")
+            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
+            wow.advance(ns.GroupCasts.HELD_BACK_SECONDS + 1)
+            wow.state.items[ITEM.arcanePowder] = 1
+            for i = 1, 8 do wow.state.units["raid" .. i].auras = nil end
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            wow.pressKey("MOUSEWHEELUP")
+            assert.is_nil(wow.casts[#wow.casts].failed)
+            wow.advance(ns.GroupBuffs.JUST_GIVEN_SECONDS + 1)
+            for i = 1, 8 do wow.state.units["raid" .. i].auras = nil end
+            wow.pressKey("MOUSEWHEELUP")
+            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
+            wow.advance(ns.GroupCasts.HELD_BACK_SECONDS + 1)
+            -- Once, not twice in a row: the group version again.
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
         end)
     end)
 
@@ -413,8 +519,9 @@ describe("Group buffs cover the whole raid (#611)", function()
     end)
 
     describe("chaos (red)", function()
-        -- The raid's members alive, online and in sight who aren't wearing
-        -- Intellect, and how many of them are in range: worked out from the
+        -- The raid's members online who aren't wearing Intellect (the dead
+        -- and those out of range or sight count too: #611), and how many of
+        -- them are alive, in sight and in range: worked out from the
         -- simulated client's own state.
         -- Members a cast reached a moment ago (the sim's own records) but who
         -- don't wear it now (the storm took it off): the addon rightly
@@ -432,13 +539,12 @@ describe("Group buffs cover the whole raid (#611)", function()
         local function missingCounts()
             local total, near, unsure = 0, 0, false
             for token, u in pairs(wow.state.units) do
-                if token:find("^raid%d") and u ~= wow.state.units.player and not u.dead
-                    and not u.offline and not u.hidden then
+                if token:find("^raid%d") and u ~= wow.state.units.player and not u.offline then
                     local wears = false
                     for _, id in ipairs(u.auras or {}) do wears = wears or id == INTELLECT or id == BRILLIANCE end
                     if not wears then
                         total = total + 1
-                        if not u.outOfRange then near = near + 1 end
+                        if not u.outOfRange and not u.dead and not u.hidden then near = near + 1 end
                         if given[u.id] and wow.now - given[u.id] <= ns.GroupBuffs.JUST_GIVEN_SECONDS + 1 then
                             unsure = true
                         end

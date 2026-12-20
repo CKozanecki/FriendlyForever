@@ -1402,8 +1402,9 @@ function BuffButton.OnSpellcastSucceeded(unit, castGUID, spellId)
         -- raid, #611): everyone it covered counts as just given (the game
         -- updates their buffs a moment later). Those out of range are filled
         -- in afterwards: in a party one by one; in a raid by the group
-        -- version again when they're the last ones (GroupCasts.lua).
+        -- version again or one by one, as GroupCasts.Offer decides.
         for _, covered in ipairs(press.cast.covers) do ns.GroupBuffs.NoteGiven(covered, press.buff) end
+        ns.GroupCasts.NoteCast(press.buff)
         ShowResult(string.format("Cast %s on %s.", press.spell, press.cast.label), nil, press.name)
     elseif press.group then
         -- A group buff: no favour, no line, no thanks.
@@ -1501,6 +1502,9 @@ local function ReportRefusal(press, text)
     elseif press.food then
         -- Your food (#544) keeps its own count, as a weapon buff does.
         ns.FoodBuffs.NoteRefused(press.foodItem)
+    elseif press.cast and kind == "you" then
+        -- A group version refused about you (#611): it waits, singles go out.
+        ns.GroupCasts.NoteRefused(press.buff)
     elseif kind == "target" then
         if press.selfBuff then
             ns.SelfBuffs.NoteRefused(press.buff)
