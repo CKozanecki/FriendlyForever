@@ -418,7 +418,13 @@ describe("Group buffs cover the whole raid (#611)", function()
             wow.state.unusable["Arcane Brilliance"] = "power"
             for _ = 1, 3 do
                 assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+                -- The key isn't lent while the game says no (#612): it casts nothing.
+                local before = #wow.casts
                 wow.pressKey("MOUSEWHEELUP")
+                assert.are.equal(before, #wow.casts)
+                -- A click still casts, and the game refuses it for mana.
+                wow.press(button)
+                assert.are.equal(before + 1, #wow.casts)
                 assert.is_truthy(wow.casts[#wow.casts].failed:find("^Not enough mana"))
                 wow.advance(2)
             end

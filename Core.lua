@@ -280,6 +280,8 @@ local function StatusLines()
         db.buff.thankStyle, db.buff.fallback, ns.Diag.Safe(ns.Profiles.Active()), #ns.Ignore.List()))
     add(ns.Cities.StatusLine())
     add(ns.Water.StatusLine())
+    -- Buff mode, and why its key isn't lent when it isn't (#612).
+    add(ns.BuffMode.StatusLine())
     -- Read safely: an answer that isn't yes or no is "can't tell" (#406).
     local inGuild = ns.Util.ReadGameValues(IsInGuild)
     add(string.format("guild: %s, %d members known, %d roster updates",

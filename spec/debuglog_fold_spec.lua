@@ -1,4 +1,4 @@
--- Spec: #453, #459, #483
+-- Spec: #453, #459, #483, #612
 -- The debug log folds a run of identical press and result lines (#453): a
 -- wheel notch presses the button many times, and each press logged a line,
 -- pushing decisions out of the log. The first line of a run is logged, the
@@ -26,6 +26,7 @@ describe("The debug log folds repeated press and result lines (#453)", function(
         slash("buffmode on")
         wow.setGroup("party", { "Ann-Vale", "Cid-Rock" })
         wow.fire("GROUP_ROSTER_UPDATE")
+        wow.advance(0) -- the refresh the event asks for lends the key (#612)
         ns.db.debug = opts.debug ~= false
         ns.db.diagLog = {}
         -- A refusal about you holds nobody (#483): Ann is refused press after

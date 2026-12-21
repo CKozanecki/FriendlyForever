@@ -1,4 +1,4 @@
--- Spec: #495
+-- Spec: #495, #612
 -- Fast-cast in form, back into the form (#495, the owner's decisions of 18
 -- Nov). With "Fast-cast buffs in form" on, in buff mode, a buff press that
 -- takes you out of a druid's Cat, Bear (or Dire Bear) or Travel Form, or a
@@ -212,6 +212,8 @@ describe("Back into your form after fast-cast buffing (#495)", function()
             assert.are.equal(CAT, form())
             ns.BuffButton.Refresh()
             assert.is_falsy(ns.BuffMode.LentKey(), "done: buff mode turns itself off")
+            -- Off, not only its key handed back (#612).
+            assert.is_false(ns.BuffMode.IsOn(), "done: buff mode turns itself off")
         end)
 
         it("each buff press starts the 30 seconds again", function()
@@ -527,8 +529,14 @@ describe("Back into your form after fast-cast buffing (#495)", function()
             -- Never again by itself, and the chat line is said once.
             local chat = #wow.printed
             assert.is_true(chat > printed)
+            -- The key is handed back on the next refresh (#612): scrolls zoom.
+            ns.BuffButton.Refresh()
+            assert.is_nil(wow.state.overrides.MOUSEWHEELUP, "the key handed back")
+            assert.matches("click to shift back (Can only use outside); MOUSEWHEELUP does its own job",
+                ns.BuffMode.StatusLine(), 1, true)
+            local actions = #wow.keyActions
             for _ = 1, 10 do scroll() end
-            assert.matches("Click the button to shift back: Can only use outside.", button.result:GetText(), 1, true)
+            assert.are.equal(actions + 10, #wow.keyActions, "the wheel did its own job")
             wow.advance(5)
             assert.are.equal(0, #formCasts())
             -- Outside again: a click shifts you back.
