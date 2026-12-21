@@ -768,6 +768,9 @@ describe("The resurrect button (#606)", function()
                 ["an entry that isn't one"] = function() return { "MANA" } end,
                 ["a secret kind"] = function() return { { type = wow.secret(0), cost = 0 } } end,
                 ["a secret cost"] = function() return { { type = 0, cost = wow.secret(0) } } end,
+                ["a secret cost on an entry that isn't mana"] = function()
+                    return { { type = 3, cost = wow.secret(10) } }
+                end,
                 ["a cost that isn't a number"] = function() return { { type = 0, cost = "0" } } end,
                 ["a negative cost"] = function() return { { type = 0, cost = -1 } } end,
                 ["a cost that is NaN"] = function() return { { type = 0, cost = 0 / 0 } } end,

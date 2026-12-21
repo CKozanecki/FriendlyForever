@@ -1,4 +1,4 @@
--- Spec: #45, #483, #544, #589
+-- Spec: #45, #483, #544, #589, #619
 -- Weapon buffs (off by default): in buff mode, after your
 -- group and your self-buffs, the button offers the kind you chose for a hand
 -- with no temporary enchant: the best you carry and can use. One press puts
@@ -450,11 +450,21 @@ describe("Weapon buffs", function()
             assert.is_true(w.mainImbue:IsShown())
             assert.are.equal("Main hand imbue:", w.mainImbueLabel:GetText())
             assert.is_false(w.offImbue:IsShown(), "a shaman's imbues are for the main hand")
+            -- Each row shown follows the one shown before it, and the note the last (#619).
+            local function below(frame) return (select(2, frame:GetPoint())) end
+            assert.are.equal(w.mainLabel, below(w.mainImbueLabel))
+            assert.are.equal(w.mainImbueLabel, below(w.offLabel))
+            assert.are.equal(w.offLabel, below(w.note), "the hidden row is skipped")
             boot({ db = {}, class = "ROGUE" })
             w = ns.Options.widgets.weapon
             assert.is_true(w.mainImbue:IsShown() and w.offImbue:IsShown())
             assert.are.equal("Off hand imbue:", w.offImbueLabel:GetText())
             assert.is_true(values(w.offImbue).instantPoison)
+            assert.are.equal(w.enabled, below(w.mainLabel))
+            assert.are.equal(w.mainLabel, below(w.mainImbueLabel))
+            assert.are.equal(w.mainImbueLabel, below(w.offLabel))
+            assert.are.equal(w.offLabel, below(w.offImbueLabel))
+            assert.are.equal(w.offImbueLabel, below(w.note))
             boot({ db = {}, class = "WARLOCK" })
             w = ns.Options.widgets.weapon
             assert.is_true(values(w.mainImbue).firestone and values(w.mainImbue).spellstone)
@@ -891,7 +901,10 @@ describe("Weapon buffs", function()
 
         -- What the client's own state says a weapon macro may be: computed
         -- from the client, never from the addon.
-        local checked, applied = 0, 0 -- across the storms, so they're known to reach weapon buffs
+        -- Across the storms, so they're known to reach weapon buffs: macros
+        -- checked, buffs put on, Create macros, and offers onto a hand with
+        -- its other layer on (#619).
+        local checked, applied, created, shared = 0, 0, 0, 0
         local function checkMacro(text, seed, step)
             checked = checked + 1
             local where = string.format("seed %d step %d: %s", seed, step, tostring(text))
@@ -900,6 +913,7 @@ describe("Weapon buffs", function()
             local name = text:match("^/cast %[@player,nodead%] ([^\n]+)\n/use 16$")
             local create = text:match("^/cast (Create %a+)$")
             assert.is_true(item ~= nil or name ~= nil or create ~= nil, where)
+            if create then created = created + 1 end
             -- The macro never cancels a form itself (the owner, #45): one line, or the two /use lines.
             assert.is_nil(text:lower():find("cancel", 1, true), where)
             if name then assert.is_nil(name:find("\n", 1, true), where) end
@@ -912,6 +926,7 @@ describe("Weapon buffs", function()
             assert.is_nil(wow.enchantOn(slot, layer), where .. ": that layer of the hand already has an enchant")
             local other = wow.enchantOn(slot, layer == "imbue" and "stone" or "imbue")
             local theirs = other and wow.ENCHANT_FAMILY[other.id]
+            if other then shared = shared + 1 end
             assert.is_true(other == nil or (theirs ~= nil and shares(family, theirs.family)),
                 where .. ": it would replace the hand's other enchant")
             local worn = wow.state.equipped[slot]
@@ -962,7 +977,14 @@ describe("Weapon buffs", function()
                     local roll = int(1, 24)
                     local s = wow.state
                     if roll == 1 then
-                        s.items[ITEMS[int(1, #ITEMS)]] = int(0, 2)
+                        if int(1, 4) == 1 then
+                            -- No Firestone or Spellstone at all: a warlock's Create spell (#619).
+                            for _, item in ipairs({ W.majorFirestone, W.lesserFirestone, W.majorSpellstone }) do
+                                s.items[item] = 0
+                            end
+                        else
+                            s.items[ITEMS[int(1, #ITEMS)]] = int(0, 2)
+                        end
                     elseif roll == 2 then
                         local slot = int(16, 17)
                         local roll2 = int(1, 3)
@@ -1095,6 +1117,8 @@ describe("Weapon buffs", function()
         it("the storms armed and put on weapon buffs, so they test something", function()
             assert.is_true(checked > 100, "macros checked: " .. checked)
             assert.is_true(applied > 10, "weapon buffs put on: " .. applied)
+            assert.is_true(created > 0, "Create macros checked: " .. created)
+            assert.is_true(shared > 0, "offers onto a hand with its other layer on: " .. shared)
         end)
     end)
 end)

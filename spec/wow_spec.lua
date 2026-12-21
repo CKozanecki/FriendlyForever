@@ -2790,6 +2790,22 @@ describe("The simulated client's resurrection (#599)", function()
         assert.has_error(function() UnitCastingInfo("player") end)
     end)
 
+    it("answers The Quick and the Dead's free window in both forms, and spends no mana in it (#614, white)", function()
+        boot(0)
+        wow.state.freeSpells = "empty"
+        assert.are.same({}, C_Spell.GetSpellPowerCost(REZ), "empty: no entry at all")
+        wow.state.freeSpells = "zero"
+        local cost = C_Spell.GetSpellPowerCost(REZ)
+        assert.are.equal(1, #cost, "zero: one mana entry")
+        assert.are.equal(0, cost[1].type)
+        assert.are.equal(0, cost[1].cost)
+        wow.killUnit("party1", { ghost = true })
+        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        assert.is_nil(wow.casts[1].failed, "no mana needed")
+        wow.advance(wow.RESURRECT_CAST_SECONDS + 0.1)
+        assert.are.equal(0, wow.state.mana)
+    end)
+
     it("casts only on the dead, with the mana, for 10 seconds, on its way meanwhile; then spends the mana (white, black)", function()
         boot()
         local fired = {}

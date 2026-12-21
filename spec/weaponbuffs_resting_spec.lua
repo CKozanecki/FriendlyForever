@@ -1,4 +1,4 @@
--- Spec: #449, #589
+-- Spec: #449, #589, #619
 -- Weapon buffs aren't offered while you're resting (the owner, 17 Nov): in
 -- a city, an inn or a town with one, by the game's resting flag
 -- (IsResting()), weapon buffs (#45) are never offered: no list row, no

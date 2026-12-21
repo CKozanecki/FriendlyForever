@@ -1,4 +1,4 @@
--- Spec: #508, #519, #544, #574, #599, #612
+-- Spec: #508, #519, #544, #574, #599, #612, #619
 -- Each character's own buff settings (#508, the owner's decisions of 19 Nov
 -- 2026): weapon buffs, buff mode's key, self-buffs, the buff order and who
 -- gets each buff are each character's. A character on a shared profile uses

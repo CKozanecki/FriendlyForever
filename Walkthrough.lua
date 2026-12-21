@@ -339,7 +339,8 @@ Walkthrough.STEPS = {
         text = function()
             return "Weapon buffs and food buffs are no longer experimental. They stay off until you turn them "
                 .. "on, on the Weapon and food buffs page.\n\n"
-                .. "Weapon buffs offer a stone, oil, poison or shaman's imbue for each hand. Food gives Well Fed "
+                .. "Weapon buffs offer a stone or oil for each hand and, where the two can share it, a rogue's "
+                .. "poison, a shaman's imbue or a warlock's Firestone or Spellstone too. Food gives Well Fed "
                 .. "and, on Forever, 5% more experience. Anything that uses an item always needs a click: buff "
                 .. "mode's key never uses one.\n\n"
                 .. "Skipping this changes nothing."
