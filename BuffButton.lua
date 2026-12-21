@@ -1375,8 +1375,11 @@ function BuffButton.OnSpellcastSucceeded(unit, castGUID, spellId)
         ShowResult("Back in " .. press.spell .. ".", nil, press.name)
     elseif press.weapon then
         -- A weapon buff (#45): on your own weapon, no favour, no line.
-        ns.WeaponBuffs.NoteGiven(press.slot)
-        ShowResult("Applied " .. press.spell .. " to your " .. press.hand .. ".", nil, press.name)
+        if ns.WeaponBuffs.NoteGiven(press.slot, press.weaponKind) then
+            ShowResult("Cast " .. press.spell .. ".", nil, press.name) -- a Create spell (#619)
+        else
+            ShowResult("Applied " .. press.spell .. " to your " .. press.hand .. ".", nil, press.name)
+        end
     elseif press.food then
         -- Your food (#544): you're eating. Well Fed comes after 10 seconds of it.
         ns.FoodBuffs.NoteEating(press.foodItem)

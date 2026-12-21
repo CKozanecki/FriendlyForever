@@ -243,18 +243,18 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             local saved = annSaved()
             local ann = saved.characters[key("Ann")]
             saved.characters = { ["Zzz:Ann-Vale"] = { settings = { weaponMain = "manaOil" } },
-                ["Aaa:Ann-Vale"] = { settings = { weaponMain = "rockbiter" } }, ["Ann-Vale"] = ann }
+                ["Aaa:Ann-Vale"] = { settings = { weaponMain = "wizardOil" } }, ["Ann-Vale"] = ann }
             saved.characterLive = false
             login("Ann", saved)
             assert.are.same({ true, "sharpening", "none", true, FOOD }, held(), "her full name's record")
-            assert.are.equal("rockbiter", ns.db.characters["Aaa:Ann-Vale"].settings.weaponMain)
+            assert.are.equal("wizardOil", ns.db.characters["Aaa:Ann-Vale"].settings.weaponMain)
             assert.are.equal("manaOil", ns.db.characters["Zzz:Ann-Vale"].settings.weaponMain)
             local db2 = annSaved()
             db2.characters = { ["Zzz:Ann-Vale"] = { settings = { weaponBuffs = true, weaponMain = "manaOil" } },
-                ["Aaa:Ann-Vale"] = { settings = { weaponBuffs = true, weaponMain = "rockbiter" } } }
+                ["Aaa:Ann-Vale"] = { settings = { weaponBuffs = true, weaponMain = "wizardOil" } } }
             db2.characterLive = false
             login("Ann", db2)
-            assert.are.same({ true, "rockbiter" }, { ns.db.buffBack.weaponBuffs, ns.db.buffBack.weaponMain },
+            assert.are.same({ true, "wizardOil" }, { ns.db.buffBack.weaponBuffs, ns.db.buffBack.weaponMain },
                 "the first by realm")
             assert.are.equal("manaOil", ns.db.characters["Zzz:Ann-Vale"].settings.weaponMain)
             assert.are.same({}, wow.errors)
@@ -572,7 +572,7 @@ describe("Weapon and food buffs survive a login whose name loads late (#574)", f
             assert.are.equal("sharpening", ns.db.buffBack.weaponMain, "the live ones were hers: kept as hers")
             -- The live ones Bo's, as he logged out last: Ann gets her own, Bo keeps his.
             local db = file(false, 9)
-            db.characters["Old Realm:Bo-Reed"] = { settings = { weaponMain = "rockbiter" } }
+            db.characters["Old Realm:Bo-Reed"] = { settings = { weaponMain = "wizardOil" } }
             db.characterLive = "Old Realm:Bo-Reed"
             bootAnn(db)
             assert.are.equal("manaOil", ns.db.buffBack.weaponMain, "Ann's own")

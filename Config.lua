@@ -267,11 +267,16 @@ Config.DEFAULTS = {
         resurrect = false,
         -- Weapon buffs (WeaponBuffs.lua, #45): in buff mode, after your
         -- self-buffs, offer a stone, oil, poison or imbue for a hand with
-        -- none. Off by default (the owner). One kind per hand,
-        -- from Config.WEAPON_KINDS; "none" offers nothing for that hand.
+        -- none. Off by default (the owner). Each hand's stone or oil,
+        -- from Config.WEAPON_KINDS; "none" offers nothing for that layer.
         weaponBuffs = false,
         weaponMain = "none",
         weaponOff = "none",
+        -- Each hand's imbue (#619): a poison, a shaman's imbue, a Firestone
+        -- or Spellstone, from Config.WEAPON_IMBUE_KINDS; weaponMain and
+        -- weaponOff are its stone or oil.
+        weaponMainImbue = "none",
+        weaponOffImbue = "none",
         -- Food buffs (FoodBuffs.lua, #544): in buff mode, after your weapon
         -- buffs, offer the food you chose while you have no Well Fed.
         -- Off by default (the owner). foodItem: the food's item
@@ -314,12 +319,13 @@ Config.DEFAULTS = {
 -- ones in ns.db.buffBack are the current character's (Profiles.lua keeps
 -- each character's in db.characters), unless it uses a shared profile,
 -- whose own they then are.
-Config.CHARACTER_FIELDS = { "weaponBuffs", "weaponMain", "weaponOff", "foodBuffs", "foodItem", "buffModeKey",
+Config.CHARACTER_FIELDS = { "weaponBuffs", "weaponMain", "weaponOff", "weaponMainImbue", "weaponOffImbue",
+    "foodBuffs", "foodItem", "buffModeKey",
     "selfBuffs", "buffOrder", "neverOffer", "whoGets", "whoChoice", "whoStrangers", "whoParty", "whoRaid", "whoPvP" }
 Config.MAX_CHARACTERS = 200 -- characters whose own settings are kept, and characters seen
 -- The weapon buff settings, reset once for every character by migration 9
 -- (the owner's decision on #508, 19 Nov 2026).
-Config.WEAPON_FIELDS = { "weaponBuffs", "weaponMain", "weaponOff" }
+Config.WEAPON_FIELDS = { "weaponBuffs", "weaponMain", "weaponOff", "weaponMainImbue", "weaponOffImbue" }
 
 -- Screen anchors a saved frame position may use.
 Config.ANCHORS = {
@@ -365,15 +371,26 @@ local function Bool(value, default)
     return default
 end
 -- The weapon buff kinds a hand may be set to (#45), in the options' order:
--- WeaponBuffs.KINDS describes each. "none" first.
-Config.WEAPON_KINDS = { "none", "sharpening", "weightstone", "wizardOil", "manaOil", "instantPoison",
-    "deadlyPoison", "cripplingPoison", "mindNumbingPoison", "woundPoison", "rockbiter", "flametongue",
-    "frostbrand", "windfury" }
-local WEAPON_KIND_SET = {}
+-- WeaponBuffs.KINDS describes each. "none" first. Each hand has two layers
+-- (#619): a stone or oil (WEAPON_KINDS), and an imbue (WEAPON_IMBUE_KINDS).
+Config.WEAPON_KINDS = { "none", "sharpening", "weightstone", "wizardOil", "manaOil" }
+Config.WEAPON_IMBUE_KINDS = { "none", "instantPoison", "deadlyPoison", "cripplingPoison", "mindNumbingPoison",
+    "woundPoison", "rockbiter", "flametongue", "frostbrand", "windfury", "firestone", "spellstone" }
+local WEAPON_KIND_SET, WEAPON_IMBUE_SET = {}, {}
 for _, key in ipairs(Config.WEAPON_KINDS) do WEAPON_KIND_SET[key] = true end
+for _, key in ipairs(Config.WEAPON_IMBUE_KINDS) do WEAPON_IMBUE_SET[key] = true end
 local function WeaponKind(value, default)
     if type(value) == "string" and WEAPON_KIND_SET[value] then return value end
     return default
+end
+-- A hand's imbue (#619). Before, one setting per hand held either layer: an
+-- imbue saved there moves here, once, while this one is unset.
+local function WeaponImbue(old)
+    return function(value, default, src)
+        if value == nil and type(src) == "table" then value = src[old] end
+        if type(value) == "string" and WEAPON_IMBUE_SET[value] then return value end
+        return default
+    end
 end
 -- The food a character chose (#544): 0, or an item ID of FoodBuffs.FOODS;
 -- anything else is the default. Read when settings load, after every file
@@ -417,6 +434,8 @@ Config.FIELD_VALIDATORS = {
     weaponBuffs = Bool,
     weaponMain = WeaponKind,
     weaponOff = WeaponKind,
+    weaponMainImbue = WeaponImbue("weaponMain"),
+    weaponOffImbue = WeaponImbue("weaponOff"),
     foodBuffs = Bool,
     foodItem = FoodItem,
     unlocked = Bool,

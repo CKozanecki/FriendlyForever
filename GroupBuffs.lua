@@ -34,7 +34,7 @@
 --
 -- Top-up timing (#42): a buff you give (whoever cast it) with less than the
 -- set time left (buffBack.topUpMinutes) counts as missing, so you can renew
--- it before it runs out. A buff whose full time is SHORT_SECONDS or less
+-- it before it runs out. A buff whose base time is 10 minutes or less
 -- (Thorns) counts at SHORT_LOW_SECONDS left instead (#397, the owner); a Top
 -- up of 0 still means never, for every buff. The same rule tells buff mode's
 -- trigger a buff is running low (GroupBuffs.Missing). Only a rank you can replace, or a group version
@@ -83,10 +83,13 @@ GroupBuffs.HELD_BACK_SECONDS = 15
 -- wow.boot). Only this line decides; the rest of the file follows it.
 GroupBuffs.SELF_ORDER = "first"
 
--- Top-up timing for short buffs (#397, the owner): a buff whose full time
--- is this long or shorter counts as running low with SHORT_LOW_SECONDS
--- left, not the Top up time (which would offer Thorns half-way through).
-GroupBuffs.SHORT_SECONDS = 600
+-- Top-up timing for short buffs (#397, the owner): a spell whose base time is
+-- 10 minutes or less (BuffTable's shortSpells, from Forever's data: never the
+-- aura's own time, which Permanence lengthens, #617) counts as running low
+-- with SHORT_LOW_SECONDS left, not the Top up time (which would offer Thorns
+-- half-way through).
+local SHORT = {}
+for _, id in ipairs(ns.BuffTable and ns.BuffTable.shortSpells or {}) do SHORT[id] = true end
 GroupBuffs.SHORT_LOW_SECONDS = 60
 
 -- Solo (#329): what the button says once you have all your own buffs.
@@ -239,19 +242,19 @@ local function TopUpSeconds()
         ns.Config.DEFAULTS.buffBack.topUpMinutes) * 60
 end
 
--- The "running low" time in seconds for a buff whose full time is duration
--- (a number): the Top up time, or SHORT_LOW_SECONDS for a buff of
--- SHORT_SECONDS or less (#397); 0 when Top up is 0 (never). The one rule for
--- group buffs and self-buffs (#402).
-function GroupBuffs.LowSeconds(duration)
+-- The "running low" time in seconds for an aura of spell spellId: the Top up
+-- time, or SHORT_LOW_SECONDS for a short spell (#397, #617); 0 when Top up is
+-- 0 (never). One that can't be read isn't short. The one rule for group buffs
+-- and self-buffs (#402).
+function GroupBuffs.LowSeconds(spellId)
     local threshold = TopUpSeconds()
-    if threshold > 0 and duration <= GroupBuffs.SHORT_SECONDS then threshold = GroupBuffs.SHORT_LOW_SECONDS end
+    if threshold > 0 and not Util.IsSecret(spellId) and SHORT[spellId] then threshold = GroupBuffs.SHORT_LOW_SECONDS end
     return threshold
 end
 
 -- Whether aura (readable, wearing buff) is yours to top up now: a rank you
 -- can replace with less than the top-up time left, or SHORT_LOW_SECONDS for
--- a buff whose full time is SHORT_SECONDS or less (#397). Its duration must
+-- a short spell (#397, #617). Its duration must
 -- be longer than that time, or a fresh one would be offered again at once.
 -- No, whenever its times are secret or not numbers: they're never compared.
 local function RunningLow(aura, buff)
@@ -259,7 +262,7 @@ local function RunningLow(aura, buff)
     local duration, expires = aura.duration, aura.expirationTime
     if Util.IsSecret(duration) or Util.IsSecret(expires) then return false end
     if type(duration) ~= "number" or type(expires) ~= "number" then return false end
-    local threshold = GroupBuffs.LowSeconds(duration)
+    local threshold = GroupBuffs.LowSeconds(aura.spellId)
     -- Each test says yes only for a real number, so NaN is a no. An expiry
     -- of 0 is an aura that never runs out.
     if not (duration > threshold and expires > 0 and expires - GetTime() < threshold) then return false end

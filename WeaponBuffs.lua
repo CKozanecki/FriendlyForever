@@ -1,30 +1,50 @@
 -- Weapon buffs (#45, off by default): in buff mode, once the
 -- button has nothing left for favours, your group or your own self-buffs,
--- it offers to put a weapon buff on a hand of yours that has no temporary
--- enchant: a sharpening stone, a weightstone, a wizard or mana oil, a
--- rogue's poison, or a shaman's weapon imbue. You choose one kind per hand
--- (buffBack.weaponMain, buffBack.weaponOff); the best rank of it you carry
--- and can use is offered. One press, one application, through the same
--- secure button: a click for a stone, oil or poison, as buff mode's key
--- never uses an item (the owner, #544: BuffButton.KeyWaits); the key or a
--- click for a shaman's imbue, a spell. Nothing here uses or casts anything.
+-- it offers to put a weapon buff on a hand of yours that lacks one. Each
+-- hand has two layers (#619): a stone or oil (a sharpening stone, a
+-- weightstone, a wizard or mana oil), and an imbue (a rogue's poison, a
+-- shaman's weapon imbue, a warlock's Firestone or Spellstone). You choose
+-- one kind per layer per hand (buffBack.weaponMain and weaponOff for stones
+-- and oils, weaponMainImbue and weaponOffImbue for imbues); the best rank of
+-- it you carry and can use is offered, the imbue first. One press, one
+-- application, through the same secure button: a click for a stone, oil,
+-- poison, Firestone or Spellstone, as buff mode's key never uses an item
+-- (the owner, #544: BuffButton.KeyWaits); the key or a click for a spell (a
+-- shaman's imbue, or Create Firestone or Create Spellstone when you carry
+-- none). Nothing here uses or casts anything.
 --
 -- The press: "/use item:<id>" then "/use 16" (main hand) or "/use 17" (off
 -- hand), built from fixed text and two whole numbers, the item one of the
--- listed IDs below; or a shaman's "/cast [@player,nodead] <imbue>" then
--- "/use 16", by the name the client gives the rank you know. Forever's data
--- gives the imbues (and poisons) another enchant effect than Classic's
--- (#409), so whether the game then waits for a weapon to be picked is
--- unknown: "/use 16" picks the main hand if it does, and does nothing if it
--- doesn't, as that weapon has no Use of its own (Q6 holds for imbues too).
+-- listed IDs below; a shaman's "/cast [@player,nodead] <imbue>" then
+-- "/use 16", by the name the client gives the rank you know; or a warlock's
+-- "/cast Create Firestone" (or Spellstone) alone. Forever's data gives the
+-- imbues (and poisons, Firestones and Spellstones) another enchant effect
+-- than Classic's (#409), so whether the game then waits for a weapon to be
+-- picked is unknown: "/use 16" picks the main hand if it does, and does
+-- nothing if it doesn't, as that weapon has no Use of its own (Q6 holds for
+-- imbues too).
+--
+-- Two layers on one hand (#619; docs/forever-facts.md, "Two weapon buffs on
+-- one hand"): Forever lets an imbue share a hand with a stone or oil only
+-- where Blizzard says so: a shaman's imbue with a sharpening stone,
+-- weightstone or wizard oil; a poison with a sharpening stone or
+-- weightstone; Firestone or Spellstone with wizard oil (STACKS). Any other
+-- pair is taken not to stack, and the second is never offered over the
+-- first: one press would replace it. Which kind is on a hand is read from
+-- its enchant ID; one that isn't one of ours stacks with nothing.
 --
 -- What it reads, and what "can't tell" does (the owner's decisions on #45):
---   your weapons' enchants: GetWeaponEnchantInfo(), positions 1 (main hand)
---   and 5 (off hand) are "has a temporary enchant". Only a flag that reads
---   exactly false is a bare hand; true is covered; anything else (a secret,
---   no such function, an error, junk) means can't tell, and nothing is
---   offered for that hand. A running enchant is never topped up: replacing
---   one makes the game ask "Replace?" (Q4);
+--   your weapons' enchants: C_Item.GetWeaponEnchantInfo(hand), each hand's
+--   list of { hasEnchant, enchantType, enchantID, ... } (#619: Blizzard's
+--   own buff frame reads it, one icon per entry). enchantType 2
+--   (Temporary) is the stone or oil layer, 3 (Imbue) the imbue layer, 1
+--   (Permanent) neither. Only a list whose every entry reads plainly says
+--   which layers are bare; a secret, no such function, an error, junk, two
+--   of one layer, or a type that is none of these, means can't tell, and
+--   nothing is offered for that hand. (The old GetWeaponEnchantInfo() gives
+--   one enchant per hand, an imbue before a stone, so it can't tell the
+--   layers apart.) A running enchant is never topped up: replacing one
+--   makes the game ask "Replace?" (Q4);
 --   the weapon in the hand: GetInventoryItemID, and the client must say it
 --   is a weapon (item class 2). A shield, a held item or an empty hand gets
 --   nothing, silently;
@@ -44,7 +64,8 @@
 --   by hand does (the game's own unshift); the macro never cancels a form
 --   itself. If the game refuses instead, the press shows its reason.
 --
--- Where the IDs come from: docs/forever-facts.md ("Weapon buffs").
+-- Where the IDs come from: docs/forever-facts.md ("Weapon buffs", and "Two
+-- weapon buffs on one hand" for Firestone and Spellstone).
 local _, ns = ...
 local Util = ns.Util
 
@@ -69,46 +90,100 @@ WeaponBuffs.STOP_SECONDS = 300
 
 -- The Buff Back settings the Weapon buffs page shows. The Buff Back tab's
 -- Reset leaves them as they are (Core.lua's ns.ResetType, #425).
-WeaponBuffs.FIELDS = { "weaponBuffs", "weaponMain", "weaponOff" }
+WeaponBuffs.FIELDS = { "weaponBuffs", "weaponMain", "weaponOff", "weaponMainImbue", "weaponOffImbue" }
 
--- The hands: inventory slot, the position of its "has an enchant" flag in
--- GetWeaponEnchantInfo's answer, the words for it, and its setting.
+-- The hands: inventory slot, its place in C_Item.GetWeaponEnchantInfo
+-- (Enum.WeaponSlot), the words for it, and its two settings: the stone or
+-- oil (field), and the imbue (imbueField).
 WeaponBuffs.HANDS = {
-    { slot = 16, flag = 1, words = "main hand", field = "weaponMain" },
-    { slot = 17, flag = 5, words = "off hand", field = "weaponOff" },
+    { slot = 16, weaponSlot = 0, words = "main hand", field = "weaponMain", imbueField = "weaponMainImbue" },
+    { slot = 17, weaponSlot = 1, words = "off hand", field = "weaponOff", imbueField = "weaponOffImbue" },
 }
+
+-- The game's enchant types (Enum.ItemEnchantType) and the layer each is.
+local TEMPORARY, IMBUE, PERMANENT = 2, 3, 1
 
 -- What each kind is: its items as { item ID, the spell the item casts },
--- best first; or a shaman's imbue, its spell's ranks, best first. class:
--- only that class may choose it; mainHand: the main hand only. Every ID is
--- Forever's own (see the facts file), checked by spec/weaponbuffs_data_spec.lua.
+-- best first; or a shaman's imbue, its spell's ranks, best first; and the
+-- enchant ID each item or rank leaves, in the same order. imbue: of the
+-- imbue layer (else a stone or oil). class: only that class may choose it;
+-- mainHand: the main hand only. create: a warlock's stone's Create spell,
+-- its ranks best first, cast when you carry none. Every ID is Forever's own
+-- (see the facts file), checked by spec/weaponbuffs_data_spec.lua.
 WeaponBuffs.KINDS = {
     sharpening = { label = "Sharpening stone", items = {
-        { 18262, 22756 }, { 12404, 16138 }, { 7964, 9900 }, { 2871, 2830 }, { 2863, 2829 }, { 2862, 2828 } } },
+        { 18262, 22756 }, { 12404, 16138 }, { 7964, 9900 }, { 2871, 2830 }, { 2863, 2829 }, { 2862, 2828 } },
+        enchants = { 2506, 1643, 483, 14, 13, 40 } },
     weightstone = { label = "Weightstone", items = {
-        { 12643, 16622 }, { 7965, 9903 }, { 3241, 3114 }, { 3240, 3113 }, { 3239, 3112 } } },
+        { 12643, 16622 }, { 7965, 9903 }, { 3241, 3114 }, { 3240, 3113 }, { 3239, 3112 } },
+        enchants = { 1703, 484, 21, 20, 19 } },
     wizardOil = { label = "Wizard oil", items = {
-        { 20749, 25122 }, { 20750, 25121 }, { 20746, 25119 }, { 20744, 25117 } } },
-    manaOil = { label = "Mana oil", items = { { 20748, 25123 }, { 20747, 25120 }, { 20745, 25118 } } },
-    instantPoison = { label = "Instant Poison", class = "ROGUE", items = {
-        { 8928, 11340 }, { 8927, 11339 }, { 8926, 11338 }, { 6950, 8688 }, { 6949, 8686 }, { 6947, 8679 } } },
-    deadlyPoison = { label = "Deadly Poison", class = "ROGUE", items = {
-        { 20844, 25351 }, { 8985, 11356 }, { 8984, 11355 }, { 2893, 2824 }, { 2892, 2823 } } },
-    cripplingPoison = { label = "Crippling Poison", class = "ROGUE", items = { { 3776, 11202 }, { 3775, 3408 } } },
-    mindNumbingPoison = { label = "Mind-numbing Poison", class = "ROGUE", items = {
-        { 9186, 11399 }, { 6951, 8693 }, { 5237, 5761 } } },
-    woundPoison = { label = "Wound Poison", class = "ROGUE", items = {
-        { 10922, 13227 }, { 10921, 13226 }, { 10920, 13225 }, { 10918, 13219 } } },
-    rockbiter = { label = "Rockbiter Weapon", class = "SHAMAN", mainHand = true,
-        ranks = { 16316, 16315, 16314, 10399, 8019, 8018, 8017 } },
-    flametongue = { label = "Flametongue Weapon", class = "SHAMAN", mainHand = true,
-        ranks = { 16342, 16341, 16339, 8030, 8027, 8024 } },
-    frostbrand = { label = "Frostbrand Weapon", class = "SHAMAN", mainHand = true,
-        ranks = { 16356, 16355, 10456, 8038, 8033 } },
-    windfury = { label = "Windfury Weapon", class = "SHAMAN", mainHand = true,
-        ranks = { 16362, 10486, 8235, 8232 } },
+        { 20749, 25122 }, { 20750, 25121 }, { 20746, 25119 }, { 20744, 25117 } },
+        enchants = { 2628, 2627, 2626, 2623 } },
+    manaOil = { label = "Mana oil", items = { { 20748, 25123 }, { 20747, 25120 }, { 20745, 25118 } },
+        enchants = { 2629, 2625, 2624 } },
+    instantPoison = { label = "Instant Poison", class = "ROGUE", imbue = true, items = {
+        { 8928, 11340 }, { 8927, 11339 }, { 8926, 11338 }, { 6950, 8688 }, { 6949, 8686 }, { 6947, 8679 } },
+        enchants = { 625, 624, 623, 325, 324, 323 } },
+    deadlyPoison = { label = "Deadly Poison", class = "ROGUE", imbue = true, items = {
+        { 20844, 25351 }, { 8985, 11356 }, { 8984, 11355 }, { 2893, 2824 }, { 2892, 2823 } },
+        enchants = { 2630, 627, 626, 8, 7 } },
+    cripplingPoison = { label = "Crippling Poison", class = "ROGUE", imbue = true,
+        items = { { 3776, 11202 }, { 3775, 3408 } }, enchants = { 603, 22 } },
+    mindNumbingPoison = { label = "Mind-numbing Poison", class = "ROGUE", imbue = true, items = {
+        { 9186, 11399 }, { 6951, 8693 }, { 5237, 5761 } }, enchants = { 643, 23, 35 } },
+    woundPoison = { label = "Wound Poison", class = "ROGUE", imbue = true, items = {
+        { 10922, 13227 }, { 10921, 13226 }, { 10920, 13225 }, { 10918, 13219 } }, enchants = { 706, 705, 704, 703 } },
+    rockbiter = { label = "Rockbiter Weapon", class = "SHAMAN", mainHand = true, imbue = true,
+        ranks = { 16316, 16315, 16314, 10399, 8019, 8018, 8017 }, enchants = { 1664, 683, 1663, 503, 1, 6, 29 } },
+    flametongue = { label = "Flametongue Weapon", class = "SHAMAN", mainHand = true, imbue = true,
+        ranks = { 16342, 16341, 16339, 8030, 8027, 8024 }, enchants = { 1666, 1665, 523, 3, 4, 5 } },
+    frostbrand = { label = "Frostbrand Weapon", class = "SHAMAN", mainHand = true, imbue = true,
+        ranks = { 16356, 16355, 10456, 8038, 8033 }, enchants = { 1668, 1667, 524, 12, 2 } },
+    windfury = { label = "Windfury Weapon", class = "SHAMAN", mainHand = true, imbue = true,
+        ranks = { 16362, 10486, 8235, 8232 }, enchants = { 1669, 525, 284, 283 } },
+    -- Which hand a Firestone or Spellstone may go on is unconfirmed (#620
+    -- says how to check): the main hand only, the pessimistic choice.
+    firestone = { label = "Firestone", class = "WARLOCK", mainHand = true, imbue = true, items = {
+        { 13701, 17949 }, { 13700, 17947 }, { 13699, 17945 }, { 1254, 758 } }, enchants = { 1825, 1824, 1823, 1803 },
+        create = { name = "Create Firestone", ranks = { 17953, 17952, 17951, 6366 } } },
+    spellstone = { label = "Spellstone", class = "WARLOCK", mainHand = true, imbue = true, items = {
+        { 13603, 1237159 }, { 13602, 1237156 }, { 5522, 1237152 } }, enchants = { 8061, 8060, 8059 },
+        create = { name = "Create Spellstone", ranks = { 17728, 17727, 2362 } } },
 }
-for key, kind in pairs(WeaponBuffs.KINDS) do kind.key = key end
+-- Each kind of the imbue layer, with the stones and oils Forever lets share
+-- its hand: only the pairs Blizzard names (docs/forever-facts.md, "Two weapon
+-- buffs on one hand", #619). Mana oil names none, so it shares a hand with
+-- nothing: anything unconfirmed doesn't stack (the owner, #619).
+local SHAMAN_STACKS = { sharpening = true, weightstone = true, wizardOil = true }
+local POISON_STACKS = { sharpening = true, weightstone = true }
+local WARLOCK_STACKS = { wizardOil = true }
+WeaponBuffs.STACKS = {
+    rockbiter = SHAMAN_STACKS, flametongue = SHAMAN_STACKS, frostbrand = SHAMAN_STACKS, windfury = SHAMAN_STACKS,
+    instantPoison = POISON_STACKS, deadlyPoison = POISON_STACKS, cripplingPoison = POISON_STACKS,
+    mindNumbingPoison = POISON_STACKS, woundPoison = POISON_STACKS,
+    firestone = WARLOCK_STACKS, spellstone = WARLOCK_STACKS,
+}
+-- [enchant ID] = the kind that leaves it; [create key] = the kind a Create
+-- spell makes (an offer's weaponKind for it, so its refusals count apart).
+local KIND_OF_ENCHANT, CREATE_OF = {}, {}
+for key, kind in pairs(WeaponBuffs.KINDS) do
+    kind.key = key
+    for _, enchant in ipairs(kind.enchants) do KIND_OF_ENCHANT[enchant] = kind end
+    if kind.create then
+        kind.create.key = key .. "Create"
+        kind.create.handListed = true -- "/cast <name>" only for a rank the client names so (#350)
+        CREATE_OF[kind.create.key] = kind
+    end
+end
+
+-- Whether an imbue and a stone or oil (kinds) may share a hand.
+function WeaponBuffs.Stacks(a, b)
+    local imbue, stone = a, b
+    if b.imbue then imbue, stone = b, a end
+    local with = WeaponBuffs.STACKS[imbue.key]
+    return with ~= nil and with[stone.key] == true
+end
 
 -- The listed items, [item ID] = the spell it casts: the only items a macro is built for.
 local ITEM_SPELL = {}
@@ -120,9 +195,21 @@ end
 local WEAPON_CLASS = 2
 
 local justGiven = {} -- [slot] = GetTime() a weapon buff landed on it
-local refused = {}   -- [slot] = { weapon = item ID, kind = kind key, count, at = GetTime() } the game's refusals
+-- [slot .. layer] = { weapon = item ID, kind = kind key, count, at = GetTime() }: the game's refusals
+local refused = {}
 local skippedAt      -- GetTime() you right-clicked a weapon buff
 local said = {}      -- reasons said in debug, while they hold
+
+-- A kind's layer, by its key or its Create spell's key: true for the imbue layer.
+local function LayerOf(key)
+    local kind = WeaponBuffs.KINDS[key] or CREATE_OF[key]
+    return kind ~= nil and kind.imbue == true
+end
+
+-- Where a hand's refusals for a layer are kept: each layer counts its own.
+local function RefusalKey(slot, imbue)
+    return slot .. (imbue and "imbue" or "stone")
+end
 
 local function Recently(at, seconds)
     return at ~= nil and GetTime() - at < seconds
@@ -154,23 +241,26 @@ local function Setting(field)
     return cfg[field]
 end
 
--- The kind chosen for a hand, if your class may use it there.
-local function ChosenKind(hand, class)
-    local key = Setting(hand.field)
+-- The kind chosen for a hand's layer (imbue: the imbue layer), if your
+-- class may use it there.
+local function ChosenKind(hand, class, imbue)
+    local key = Setting(imbue and hand.imbueField or hand.field)
     local kind = type(key) == "string" and WeaponBuffs.KINDS[key] or nil
     if not kind then return nil end
+    if (kind.imbue == true) ~= imbue then return nil end
     if kind.class and kind.class ~= class then return nil end
     if kind.mainHand and hand.slot ~= 16 then return nil end
     return kind
 end
 
--- The kinds your class may choose for a hand, in the options' order; with
--- no class (it can't be read), every class's.
-function WeaponBuffs.KindsFor(class, slot)
+-- The kinds of a layer (imbue: the imbue layer) your class may choose for a
+-- hand, in the options' order; with no class (it can't be read), every class's.
+function WeaponBuffs.KindsFor(class, slot, imbue)
     local out = {}
-    for _, key in ipairs(ns.Config.WEAPON_KINDS) do
+    for _, key in ipairs(imbue and ns.Config.WEAPON_IMBUE_KINDS or ns.Config.WEAPON_KINDS) do
         local kind = WeaponBuffs.KINDS[key]
-        if kind and (class == nil or not kind.class or kind.class == class) and not (kind.mainHand and slot ~= 16) then
+        if kind and (kind.imbue == true) == (imbue == true)
+            and (class == nil or not kind.class or kind.class == class) and not (kind.mainHand and slot ~= 16) then
             out[#out + 1] = key
         end
     end
@@ -200,17 +290,33 @@ local function Resting()
     return "can't tell whether you're resting"
 end
 
--- The has-an-enchant flags of your weapons, as GetWeaponEnchantInfo gives
--- them, or nil when it can't be asked.
-local function Enchants()
-    return Answers(GetWeaponEnchantInfo)
-end
-
--- Whether a hand has a temporary enchant: true, false, or nil (can't tell).
-local function HasEnchant(enchants, hand)
-    local flag = enchants[hand.flag]
-    if Util.IsSecret(flag) or type(flag) ~= "boolean" then return nil end
-    return flag
+-- What a hand's two layers hold, from C_Item.GetWeaponEnchantInfo (see the
+-- top): { stone = layer, imbue = layer }, where each is false when bare, or
+-- the kind on it (KINDS), or true when it holds an enchant that isn't one of
+-- ours or can't be named; nil when the game's answer can't tell them apart.
+local function Layers(hand)
+    local got = Answers(C_Item and C_Item.GetWeaponEnchantInfo, hand.weaponSlot)
+    local list = got and got[1]
+    if Util.IsSecret(list) or type(list) ~= "table" then return nil end
+    local layers = { stone = false, imbue = false }
+    for _, entry in pairs(list) do
+        if Util.IsSecret(entry) or type(entry) ~= "table" then return nil end
+        local has, kind = entry.hasEnchant, entry.enchantType
+        if Util.IsSecret(has) or type(has) ~= "boolean" then return nil end
+        if has then
+            if Util.IsSecret(kind) or type(kind) ~= "number" then return nil end
+            if kind ~= PERMANENT then
+                local layer = (kind == TEMPORARY and "stone") or (kind == IMBUE and "imbue") or nil
+                if not layer or layers[layer] then return nil end
+                local id = Id(entry.enchantID)
+                local found = id and KIND_OF_ENCHANT[id] or true
+                -- One of ours in the other layer: the game's answer isn't the one read here.
+                if found ~= true and (found.imbue == true) ~= (layer == "imbue") then return nil end
+                layers[layer] = found
+            end
+        end
+    end
+    return layers
 end
 
 -- The weapon in a hand: its item ID; false when the hand holds no weapon;
@@ -268,8 +374,30 @@ local function ItemIcon(item)
     if type(icon) == "number" or (type(icon) == "string" and icon ~= "") then return icon end
 end
 
+-- The offer to cast a spell on yourself for a hand (spell: a shaman's
+-- imbue kind, or a kind's create), or nil, why not, and whether that passes
+-- by itself (true: not settled).
+local function SpellOffer(me, hand, spell, label)
+    local id = ns.BuffData.KnownRank(spell)
+    if id == nil then return nil, "you don't know " .. label, false end
+    local name = ns.BuffData.CastName(spell)
+    if not name then return nil, "the name of " .. label .. " can't be read", false end
+    local fn = C_Spell and C_Spell.IsSpellUsable
+    if type(fn) ~= "function" then fn = IsUsableSpell end
+    local usable, noPower = Util.ReadGameValues(fn, id)
+    if usable == false then
+        return nil, (noPower == true and "not enough mana for " or "can't cast ") .. name .. " now", noPower == true
+    end
+    if usable ~= true then return nil, "can't tell whether " .. name .. " can be cast now", true end
+    local ids = {}
+    for _, rank in ipairs(spell.ranks) do ids[rank] = true end
+    return { name = me, self = true, weapon = true, slot = hand.slot, hand = hand.words,
+        castName = name, castIds = ids, spell = name, icon = ns.BuffData.Icon(spell) }
+end
+
 -- The offer for an item kind on a hand, or nil, why not, and whether that
--- passes by itself (true: not settled).
+-- passes by itself (true: not settled). A warlock carrying no stone of the
+-- kind is offered its Create spell instead (#619).
 local function ItemOffer(me, hand, kind, weapon)
     local hasUse = HasUse(weapon)
     if hasUse == nil then return nil, "can't tell whether your " .. hand.words .. " weapon has a Use", true end
@@ -298,6 +426,14 @@ local function ItemOffer(me, hand, kind, weapon)
     if unread then return nil, "can't count your " .. kind.label, true end
     if unreadUse then return nil, "can't tell whether you can use " .. unreadUse, true end
     if tooLow then return nil, "can't use " .. tooLow .. " yet", false end
+    if kind.create then
+        local offer, why, open = SpellOffer(me, hand, kind.create, kind.create.name)
+        if offer then
+            offer.create, offer.weaponKind = true, kind.create.key
+            return offer
+        end
+        return nil, "no " .. kind.label .. " in your bags, and " .. why, open
+    end
     return nil, "no " .. kind.label .. " in your bags", false
 end
 
@@ -308,21 +444,27 @@ local function ImbueOffer(me, hand, kind, weapon)
     if hasUse then
         return nil, "your " .. hand.words .. " weapon has its own Use: cast " .. kind.label .. " by hand", false
     end
-    local id = ns.BuffData.KnownRank(kind)
-    if id == nil then return nil, "you don't know " .. kind.label, false end
-    local name = ns.BuffData.CastName(kind)
-    if not name then return nil, "the name of " .. kind.label .. " can't be read", false end
-    local fn = C_Spell and C_Spell.IsSpellUsable
-    if type(fn) ~= "function" then fn = IsUsableSpell end
-    local usable, noPower = Util.ReadGameValues(fn, id)
-    if usable == false then
-        return nil, (noPower == true and "not enough mana for " or "can't cast ") .. name .. " now", noPower == true
+    return SpellOffer(me, hand, kind, kind.label)
+end
+
+-- An offer held back by the game's refusals of the same kind (an offer's
+-- weaponKind: a Create spell counts apart) on the same weapon and layer: for
+-- a moment after one, so the next press tries something else, and for
+-- STOP_SECONDS after REFUSALS_TO_STOP in a row. Else the offer as it was.
+local function Refused(offer, why, waits, key, weapon, kind, hand)
+    if not offer then return offer, why, waits end
+    local refusal = refused[key]
+    local what = offer.weaponKind or kind.key
+    if not refusal or refusal.weapon ~= weapon or refusal.kind ~= what then return offer end
+    local label = offer.create and kind.create.name or kind.label
+    if refusal.count >= WeaponBuffs.REFUSALS_TO_STOP and Recently(refusal.at, WeaponBuffs.STOP_SECONDS) then
+        return nil, "the game refused your " .. label .. " on your " .. hand.words
+            .. " weapon twice: trying again in a few minutes, or change the weapon or the kind", false
     end
-    if usable ~= true then return nil, "can't tell whether " .. name .. " can be cast now", true end
-    local ids = {}
-    for _, rank in ipairs(kind.ranks) do ids[rank] = true end
-    return { name = me, self = true, weapon = true, slot = hand.slot, hand = hand.words,
-        castName = name, castIds = ids, spell = name, icon = ns.BuffData.Icon(kind) }
+    if Recently(refusal.at, WeaponBuffs.HELD_BACK_SECONDS) then
+        return nil, "the game refused your last " .. label .. " on your " .. hand.words, true
+    end
+    return offer
 end
 
 -- Say each reason once in debug while it holds.
@@ -344,10 +486,13 @@ function WeaponBuffs.Next(out)
     if Setting("weaponBuffs") ~= true then return nil, nil, true end
     local _, class = Util.ReadGameValues(UnitClass, "player")
     if type(class) ~= "string" then class = nil end
+    -- Each hand's imbue first, then its stone or oil (#619).
     local hands = {}
     for _, hand in ipairs(WeaponBuffs.HANDS) do
-        local kind = ChosenKind(hand, class)
-        if kind then hands[#hands + 1] = { hand = hand, kind = kind } end
+        for _, imbue in ipairs({ true, false }) do
+            local kind = ChosenKind(hand, class, imbue)
+            if kind then hands[#hands + 1] = { hand = hand, kind = kind } end
+        end
     end
     if #hands == 0 then
         Say({})
@@ -369,38 +514,43 @@ function WeaponBuffs.Next(out)
     end
     local cant, cantOpen = YouCant()
     if cant then return Stop(cant, cantOpen) end
-    local enchants = Enchants()
-    if not enchants then return Stop("can't read your weapon enchants", true) end
     local first, firstWhy, open, reasons = nil, nil, false, {}
+    local read, offered = {}, {} -- [slot] = Layers(hand); [slot] = the kind offered for it in this look
     for _, chosen in ipairs(hands) do
         local hand, kind = chosen.hand, chosen.kind
-        local has = HasEnchant(enchants, hand)
+        if read[hand.slot] == nil then read[hand.slot] = Layers(hand) or false end
+        local layers = read[hand.slot]
+        local mine, other
+        if layers then
+            mine, other = layers[kind.imbue and "imbue" or "stone"], layers[kind.imbue and "stone" or "imbue"]
+            -- The other layer as it will be once this look's offer for it lands.
+            other = other or offered[hand.slot] or false
+        end
         local offer, why, waits, weapon
-        if has == true then refused[hand.slot] = nil end
-        if has == nil then
-            why, waits = "can't read your " .. hand.words .. "'s enchant", true
-        elseif has == false and not Recently(justGiven[hand.slot], WeaponBuffs.JUST_GIVEN_SECONDS) then
+        local key = RefusalKey(hand.slot, kind.imbue)
+        if mine then refused[key] = nil end
+        -- A layer already covered is never topped up (Q4).
+        if not layers then
+            why, waits = "can't read your " .. hand.words .. "'s enchants", true
+        elseif not mine and other and (other == true or not WeaponBuffs.Stacks(kind, other)) then
+            why, waits = "your " .. (other == true and "weapon buff" or other.label) .. " on your " .. hand.words
+                .. " doesn't share it with " .. kind.label, false
+        elseif not mine and not Recently(justGiven[hand.slot], WeaponBuffs.JUST_GIVEN_SECONDS) then
             weapon = WeaponIn(hand)
             if weapon == nil then
                 why, waits = "can't tell what's in your " .. hand.words, true
             elseif weapon then
-                local refusal = refused[hand.slot]
-                if refusal and (refusal.weapon ~= weapon or refusal.kind ~= kind.key) then refusal = nil end
-                if refusal and refusal.count >= WeaponBuffs.REFUSALS_TO_STOP
-                    and Recently(refusal.at, WeaponBuffs.STOP_SECONDS) then
-                    why, waits = "the game refused your " .. kind.label .. " on your " .. hand.words
-                        .. " weapon twice: trying again in a few minutes, or change the weapon or the kind", false
-                elseif refusal and Recently(refusal.at, WeaponBuffs.HELD_BACK_SECONDS) then
-                    why, waits = "the game refused your last " .. kind.label .. " on your " .. hand.words, true
-                elseif kind.items then
+                if kind.items then
                     offer, why, waits = ItemOffer(me, hand, kind, weapon)
                 else
                     offer, why, waits = ImbueOffer(me, hand, kind, weapon)
                 end
+                offer, why, waits = Refused(offer, why, waits, key, weapon, kind, hand)
             end
         end
         if offer then
-            offer.weaponItem, offer.weaponKind = weapon, kind.key
+            offer.weaponItem, offer.weaponKind = weapon, offer.weaponKind or kind.key
+            offered[hand.slot] = kind
             -- A look that stops at the first offer saw only some of the
             -- reasons: only a full look says them (as SelfBuffs.Next, #44).
             if not out then return offer end
@@ -419,7 +569,9 @@ end
 
 -- The macro for a weapon offer, or nil when a part isn't one it may hold:
 -- an item only by a listed ID, on slot 16 or 17; an imbue only on the main
--- hand, by a name safe in a macro, then "/use 16" (see the top).
+-- hand, by a name safe in a macro, then "/use 16"; a Create spell (#619) by
+-- a name safe in a macro, alone, as it makes a stone and touches no weapon
+-- (see the top).
 function WeaponBuffs.Macro(offer)
     if type(offer) ~= "table" or not offer.weapon then return nil end
     local slot = offer.slot
@@ -430,24 +582,31 @@ function WeaponBuffs.Macro(offer)
         return string.format("/use item:%d\n/use %d", item, slot)
     end
     local name = offer.castName
-    if slot ~= 16 or not ns.BuffButton.IsSafeMacroArgument(name) then return nil end
+    if not ns.BuffButton.IsSafeMacroArgument(name) then return nil end
+    if offer.create then return "/cast " .. name end
+    if slot ~= 16 then return nil end
     return "/cast [@player,nodead] " .. name .. "\n/use 16"
 end
 
--- A weapon buff landed on a hand (the game said so).
-function WeaponBuffs.NoteGiven(slot)
+-- A weapon buff of kind (an offer's weaponKind) landed on a hand (the game
+-- said so). True when it was a Create spell instead (#619): a stone made,
+-- nothing on the hand yet, so its next look offers to apply it.
+function WeaponBuffs.NoteGiven(slot, kind)
+    if CREATE_OF[kind] then return true end
     justGiven[slot] = GetTime()
-    refused[slot] = nil
+    refused[RefusalKey(slot, true)], refused[RefusalKey(slot, false)] = nil, nil
+    return false
 end
 
--- The game refused a weapon buff of kind (its key) on the weapon (item ID)
--- in slot: try the other hand first for a moment, and count it, in a row
--- for that weapon and kind.
+-- The game refused a weapon buff of kind (its key, or a Create spell's) on
+-- the weapon (item ID) in slot: try something else first for a moment, and
+-- count it, in a row for that weapon, kind and layer.
 function WeaponBuffs.NoteRefused(slot, weapon, kind)
-    local last = refused[slot]
+    local key = RefusalKey(slot, LayerOf(kind))
+    local last = refused[key]
     local count = 1
     if last and last.weapon == weapon and last.kind == kind then count = last.count + 1 end
-    refused[slot] = { weapon = weapon, kind = kind, count = count, at = GetTime() }
+    refused[key] = { weapon = weapon, kind = kind, count = count, at = GetTime() }
 end
 
 -- Right-click: leave your weapon buffs out for a while.

@@ -349,4 +349,9 @@ ns.BuffTable = {
     },
     -- Spells of buffs the game no longer has (the removed list): an aura with one is passed over.
     removedSpells = { 1038, 16864, 19977, 19978, 19979, 25890, 25895 },
+    -- Spells whose base duration is 10 minutes or less (#617): renewed with a minute left.
+    shortSpells = {
+        131, 324, 325, 467, 588, 602, 782, 905, 945, 976, 1006, 1075, 5242, 5697, 6192, 6673, 7128, 8134,
+        8914, 9756, 9910, 10431, 10432, 10951, 10952, 10957, 10958, 11549, 11550, 11551, 25289,
+    },
 }

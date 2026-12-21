@@ -1,4 +1,4 @@
--- Spec: #209, #44, #350, #380, #379, #459
+-- Spec: #209, #44, #350, #380, #379, #459, #617
 -- The buff table (BuffTable.lua) is generated from Forever's own spell data
 -- by scripts/gen_spell_table.py, once per game version. The addon never looks
 -- IDs up while you play. This spec checks the committed table is valid, that
@@ -116,6 +116,19 @@ local function problems(t)
     for _, id in ipairs(t.removedSpells) do
         if not validId(id) then bad("removed spell " .. tostring(id)) end
         if rankOwner[id] then bad("removed but a rank: " .. tostring(id)) end
+    end
+    -- #617: each short spell is a rank or group version of a buff, once.
+    local ofBuff, short = {}, {}
+    for _, list in pairs(t.classes) do
+        for _, buff in ipairs(list) do
+            for _, id in ipairs(buff.ranks or {}) do ofBuff[id] = true end
+            for _, id in ipairs(buff.group or {}) do ofBuff[id] = true end
+        end
+    end
+    for _, id in ipairs(t.shortSpells or {}) do
+        if not validId(id) or not ofBuff[id] then bad("short spell " .. tostring(id)) end
+        if short[id] then bad("short spell twice: " .. tostring(id)) end
+        short[id] = true
     end
     return out
 end
@@ -581,6 +594,8 @@ describe("The generated buff table", function()
             assert.are_not.same({}, damaged(function(t) t.classes.DRUID[2].ranks[1] = t.classes.DRUID[1].ranks[1] end),
                 "a rank of two buffs")
             assert.are_not.same({}, damaged(function(t) t.classes.DRUID[1].name = nil end), "no name")
+            assert.are_not.same({}, damaged(function(t) t.shortSpells = { 1 } end), "a short spell of no buff")
+            assert.are_not.same({}, damaged(function(t) t.shortSpells = { 9910, 9910 } end), "a short spell twice")
             assert.are_not.same({}, damaged(function(t) t.classes.DRUID[1].groupCast.spells[1].id = 1 end),
                 "a group cast that is not a group version")
             assert.are_not.same({}, damaged(function(t) t.classes.DRUID[1].groupCast.scope = "raid" end),
@@ -711,6 +726,16 @@ describe("The generated buff table", function()
                         end
                     end
                 end
+                -- #617: the short spells are exactly the ranks the report shows
+                -- lasting 10 minutes (6) or 2 minutes (25), read from its text.
+                local short, reported = {}, 0
+                for _, id in ipairs(ns.BuffTable.shortSpells) do short[id] = true end
+                for id, index in text:gmatch("%f[%d](%d+) %([^)]*, duration (%d+): [^)]+%)") do
+                    id, index = tonumber(id), tonumber(index)
+                    if index == 6 or index == 25 then reported = reported + 1 end
+                    assert.are.equal(index == 6 or index == 25, short[id] == true, "short spell " .. id)
+                end
+                assert.are.equal(#ns.BuffTable.shortSpells, reported, "every short spell is in the report")
                 assert.is_truthy(text:find("16864 (Omen of Clarity, duration 0: no duration)", 1, true), text)
                 assert.is_truthy(text:find("WARNING  omen: passive (Attributes_0 has 0x40), not a buff you cast: [16864]", 1, true), text)
                 -- Ranks 1 and 2 are hand-listed (#379), so the gap isn't a warning any more.

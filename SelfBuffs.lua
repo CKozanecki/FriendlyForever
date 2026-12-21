@@ -16,7 +16,7 @@
 -- Which are missing, from your own buffs (C_UnitAuras, "player"):
 --   timed (Inner Fire, the armors, Lightning Shield, Righteous Fury, Battle
 --   Shout, Trueshot Aura): missing, or yours and running low: with
---   a minute left if its full time is 10 minutes or less, else under the
+--   a minute left if its base time is 10 minutes or less (#617), else under the
 --   top-up time (buffBack.topUpMinutes); 0 is never (#44 Q5, #402).
 --   Charges aren't counted (Q7). Anyone's copy counts as having it: another
 --   warrior's Battle Shout or another hunter's Trueshot Aura is never cast
@@ -111,10 +111,10 @@ local function RunningLow(aura, buff)
     if type(duration) ~= "number" or type(expires) ~= "number" then return false end
     -- Each test says yes only for a real number, so NaN is a no. 0 never runs out.
     if not (duration > 0 and expires > 0) then return false end
-    -- The one rule for group buffs too (#397, #402): a minute left for a buff
-    -- of 10 minutes or less, else the Top up time; Top up 0 never.
+    -- The one rule for group buffs too (#397, #402): a minute left for a spell
+    -- whose base time is 10 minutes or less (#617), else the Top up time; Top up 0 never.
     -- Its full time must exceed that, or a fresh one would be offered at once.
-    local low = ns.GroupBuffs.LowSeconds(duration)
+    local low = ns.GroupBuffs.LowSeconds(aura.spellId)
     if duration > low and expires - GetTime() < low then return ns.BuffData.CanReplace(buff, aura.spellId) end
     return false
 end

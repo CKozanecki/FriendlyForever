@@ -162,7 +162,7 @@ describe("A shaman's buffs in Ghost Wolf (#466)", function()
         for _, reading in ipairs(READINGS) do
             it(reading.name .. ": a weapon imbue is a spell: it waits for a click, as any buff (#544)", function()
                 boot({ solo = true, wolf = true, reading = reading, known = { [WINDFURY_4] = true },
-                    db = { buffBack = { weaponBuffs = true, weaponMain = "windfury", soloOwnBuffs = false } } })
+                    db = { buffBack = { weaponBuffs = true, weaponMainImbue = "windfury", soloOwnBuffs = false } } })
                 assert.are.equal("/cast [@player,nodead] Windfury Weapon\n/use 16", clickMacro())
                 assert.is_nil(keyMacro())
                 scroll()
@@ -197,7 +197,7 @@ describe("A shaman's buffs in Ghost Wolf (#466)", function()
 
         it("the key casts a weapon imbue in Ghost Wolf too, as any buff (#544)", function()
             boot({ solo = true, wolf = true, known = { [WINDFURY_4] = true }, db = { buffBack = {
-                weaponBuffs = true, weaponMain = "windfury", soloOwnBuffs = false, fastCastInForm = true } } })
+                weaponBuffs = true, weaponMainImbue = "windfury", soloOwnBuffs = false, fastCastInForm = true } } })
             assert.are.equal("/cast [@player,nodead] Windfury Weapon\n/use 16", keyMacro())
             scroll()
             assert.are.equal(1, #wow.applied)

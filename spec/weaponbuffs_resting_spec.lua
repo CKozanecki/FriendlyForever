@@ -21,8 +21,9 @@ describe("Weapon buffs while resting (#449)", function()
     -- opts.noMode.
     local function boot(opts)
         opts = opts or {}
-        ns = wow.boot({ db = { buffBack = { weaponBuffs = true, weaponMain = opts.main or "wizardOil",
-            weaponOff = "none" } }, buffSelf = true, autoBuffMode = opts.auto, before = function(state)
+        ns = wow.boot({ db = { buffBack = { weaponBuffs = true,
+            weaponMain = opts.main or (opts.mainImbue and "none" or "wizardOil"), weaponOff = "none",
+            weaponMainImbue = opts.mainImbue or "none", weaponOffImbue = "none" } }, buffSelf = true, autoBuffMode = opts.auto, before = function(state)
                 state.class = opts.class or "MAGE"
                 state.knownSpells = {}
                 for _, id in ipairs(opts.known or {}) do state.knownSpells[id] = true end
@@ -89,7 +90,7 @@ describe("Weapon buffs while resting (#449)", function()
         end)
 
         it("a shaman's imbue waits too, and is offered again once you leave", function()
-            boot({ class = "SHAMAN", main = "rockbiter", known = { ROCKBITER_4 }, resting = true })
+            boot({ class = "SHAMAN", mainImbue = "rockbiter", known = { ROCKBITER_4 }, resting = true })
             nothingOffered("you're resting")
             assert.are.equal(0, #wow.weaponCasts, "no imbue cast")
             wow.rest(false)

@@ -81,12 +81,12 @@ describe("Each character's own buff settings (#508)", function()
             login("Bo", logout())
             assert.are.same({ false, "none", "none" }, weapons(), "Bo's start unset, not Ann's")
             ns.db.buffBack.weaponBuffs = true
-            ns.db.buffBack.weaponMain = "windfury"
+            ns.db.buffBack.weaponMain = "weightstone"
             ns.db.buffBack.weaponOff = "sharpening"
             login("Ann", logout())
             assert.are.same({ true, "manaOil", "none" }, weapons())
             login("Bo", logout())
-            assert.are.same({ true, "windfury", "sharpening" }, weapons())
+            assert.are.same({ true, "weightstone", "sharpening" }, weapons())
             assert.are.same({}, wow.errors)
         end)
 
@@ -137,10 +137,10 @@ describe("Each character's own buff settings (#508)", function()
             login("Di", logout())
             assert.are.same(V150C, live(), "the account's 1.5.0 values, not Ann's since")
             assert.are.equal("F", rec("Di").settings.buffModeKey, "the copy is recorded at once")
-            ns.db.buffBack.weaponMain = "rockbiter"
+            ns.db.buffBack.weaponMain = "wizardOil"
             ns.db.buffBack.buffModeKey = "H"
             login("Di", logout())
-            assert.are.equal("rockbiter", ns.db.buffBack.weaponMain, "not copied again")
+            assert.are.equal("wizardOil", ns.db.buffBack.weaponMain, "not copied again")
             assert.are.equal("H", ns.db.buffBack.buffModeKey)
             -- Even with Ann's settings live and the seed still kept.
             login("Ann", logout())
@@ -161,7 +161,7 @@ describe("Each character's own buff settings (#508)", function()
             login("Bo", logout())
             assert.are.equal("Bo", ns.Profiles.Active(), "a new character gets a profile of its own (#519)")
             assert.are.equal("manaOil", ns.db.buffBack.weaponMain, "a copy of the live settings, Party's")
-            ns.db.buffBack.weaponMain = "windfury"
+            ns.db.buffBack.weaponMain = "weightstone"
             slash("profile use Default")
             assert.are.equal("none", ns.db.buffBack.weaponMain, "Bo's own")
             slash("profile use Party")
@@ -186,7 +186,7 @@ describe("Each character's own buff settings (#508)", function()
             login("Bo", logout())
             assert.are.equal("Party", ns.Profiles.Active(), "Bo still chose Party")
             assert.are.equal("weightstone", ns.db.buffBack.weaponOff)
-            assert.are.equal("windfury", ns.db.profiles.Bo.buffBack.weaponMain, "Bo's own profile kept its edit")
+            assert.are.equal("weightstone", ns.db.profiles.Bo.buffBack.weaponMain, "Bo's own profile kept its edit")
             assert.are.equal("manaOil", ns.db.buffBack.weaponMain, "never reaching Party")
             assert.are.same({}, wow.errors)
         end)
@@ -316,10 +316,10 @@ describe("Each character's own buff settings (#508)", function()
             assert.are.equal(10, ns.db.schemaVersion)
             slash("profile use Old")
             assert.are.same({ false, "none", "none" }, weapons(), "a profile stored by 1.5.0 is reset as it is used")
-            ns.db.buffBack.weaponMain = "rockbiter"
+            ns.db.buffBack.weaponMain = "wizardOil"
             slash("profile use Default")
             slash("profile use Old")
-            assert.are.equal("rockbiter", ns.db.buffBack.weaponMain, "one saved since keeps its choice")
+            assert.are.equal("wizardOil", ns.db.buffBack.weaponMain, "one saved since keeps its choice")
         end)
 
         -- The architecture review of #514: a 1.5.x account whose last
@@ -354,7 +354,7 @@ describe("Each character's own buff settings (#508)", function()
             login("Cy", logout()) -- made after the update, with Default left active
             assert.are.equal("Default", ns.Profiles.Active(), "with Default active, a new character starts on it")
             assert.are.same({ "M", false }, { ns.db.buffBack.buffModeKey, ns.db.buffBack.weaponBuffs })
-            ns.db.buffBack.weaponMain = "rockbiter"
+            ns.db.buffBack.weaponMain = "wizardOil"
             login("Ann", logout())
             assert.are.same({ "M", "none" }, { ns.db.buffBack.buffModeKey, ns.db.buffBack.weaponMain })
             login("Bo", logout())
@@ -379,7 +379,7 @@ describe("Each character's own buff settings (#508)", function()
             login("Bo", logout())
             local db = logout()
             db.characters[key("Ann")] = { settings = { weaponBuffs = "yes", weaponMain = "laser",
-                weaponOff = "windfury", buffModeKey = "ESCAPE", buffOrder = { "nope", "motw", "motw" }, selfBuffs = 3,
+                weaponOff = "weightstone", buffModeKey = "ESCAPE", buffOrder = { "nope", "motw", "motw" }, selfBuffs = 3,
                 whoChoice = "kept", whoGets = { motw = { rule = "all" } } }, profile = 42, welcomed = "yes" }
             db.characters["R:Ghost-X"] = "junk"
             db.characters[7] = {}
@@ -391,7 +391,7 @@ describe("Each character's own buff settings (#508)", function()
             assert.is_nil(ns.db.characters[string.rep("a", 200) .. ":B-C"])
             assert.is_nil(rec("Ann").profile, "a damaged profile choice is Default")
             assert.is_nil(rec("Ann").welcomed)
-            assert.are.same({ weaponBuffs = false, weaponMain = "none", weaponOff = "windfury", selfBuffs = true,
+            assert.are.same({ weaponBuffs = false, weaponMain = "none", weaponOff = "weightstone", selfBuffs = true,
                 buffModeKey = "MOUSEWHEELUP", buffOrder = { "motw" }, neverOffer = {} }, live())
             assert.are.same({}, ns.db.buffBack.whoGets, "checked across fields: kept rules leave 1.3.3's behind")
             assert.is_nil(ns.db.characters["R:Ghost-X"])
@@ -525,7 +525,7 @@ describe("Each character's own buff settings (#508)", function()
         it("a character whose remembered profile is gone uses its own", function()
             login("Ann", v150())
             login("Bo", logout())
-            ns.db.buffBack.weaponMain = "windfury"
+            ns.db.buffBack.weaponMain = "weightstone"
             local db = logout()
             db.characters[key("Ann")].profile = "Gone"
             login("Ann", db)
@@ -547,12 +547,12 @@ describe("Each character's own buff settings (#508)", function()
 
         it("Default is there to go back to even after it was deleted", function()
             login("Ann", v150())
-            ns.db.buffBack.weaponMain = "rockbiter"
+            ns.db.buffBack.weaponMain = "wizardOil"
             slash("profile new Party")
             ns.db.buffBack.weaponMain = "manaOil"
             assert.are.equal("Default", ns.Profiles.Delete("Default"))
             assert.are.equal("Default", ns.Profiles.Use("Default"))
-            assert.are.equal("rockbiter", ns.db.buffBack.weaponMain, "Ann's own")
+            assert.are.equal("wizardOil", ns.db.buffBack.weaponMain, "Ann's own")
         end)
 
         it("going back to Default lends the character's own buff mode key", function()
@@ -574,7 +574,7 @@ describe("Each character's own buff settings (#508)", function()
             function()
             login("Ann", v150())
             login("Bo", logout())
-            ns.db.buffBack.weaponMain = "windfury"
+            ns.db.buffBack.weaponMain = "weightstone"
             login("Ann", logout())
             slash("profile new Party")
             ns.db.buffBack.weaponMain = "manaOil"
@@ -583,7 +583,7 @@ describe("Each character's own buff settings (#508)", function()
             login("Ann", db)
             assert.are.equal("Party", ns.Profiles.Active())
             login("Bo", logout())
-            assert.are.equal("windfury", ns.db.buffBack.weaponMain, "Bo's own, not Party's")
+            assert.are.equal("weightstone", ns.db.buffBack.weaponMain, "Bo's own, not Party's")
         end)
 
         it("even if the logout save didn't run, the next login keeps the last character's settings as theirs",
@@ -696,8 +696,8 @@ describe("Each character's own buff settings (#508)", function()
 
         it("keeps a record current when the character logs out", function()
             login("Ann", v150())
-            ns.db.buffBack.weaponMain = "rockbiter"
-            assert.are.equal("rockbiter", logout().characters[key("Ann")].settings.weaponMain)
+            ns.db.buffBack.weaponMain = "wizardOil"
+            assert.are.equal("wizardOil", logout().characters[key("Ann")].settings.weaponMain)
         end)
 
         it("a character 1.5.x remembered on a profile keeps it", function()
@@ -783,7 +783,7 @@ describe("Each character's own buff settings (#508)", function()
     end)
 
     describe("red: chaos over damaged and partial 1.5.0 settings", function()
-        local KINDS = { "none", "sharpening", "wizardOil", "manaOil", "windfury", "rockbiter" }
+        local KINDS = { "none", "sharpening", "wizardOil", "manaOil", "weightstone" }
         local KEYS = { "MOUSEWHEELUP", "F", "G", "SHIFT-T", "BUTTON4" }
         local ORDERS = { {}, { "motw" }, { "intellect", "motw" }, { "fortitude" } }
         local JUNK = { "x", 42, true, {}, { 1, 2 }, -1 }

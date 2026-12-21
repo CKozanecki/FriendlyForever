@@ -1,6 +1,7 @@
--- Spec: #397
--- A buff running low counts by the buff's length: one whose full time is 10
--- minutes or less (Thorns) runs low at 1 minute left, a longer one at the
+-- Spec: #397, #617
+-- A buff running low counts by the buff's length: one whose base time is 10
+-- minutes or less (Thorns; Forever's data, whatever Permanence makes it last,
+-- #617) runs low at 1 minute left, a longer one at the
 -- Top up time. The same rule decides what the button tops up and what turns
 -- buff mode back on (BuffModeAuto.lua's missing-buff trigger, #272). Buff
 -- mode you turn off yourself isn't turned back on by the same member's same
@@ -112,12 +113,40 @@ describe("Buff mode and top-up for a buff running low (#397)", function()
             assert.is_true(offers("Ann-Vale", name), "under 10 minutes")
         end)
 
-        it("a buff exactly 10 minutes long is short; one a second longer isn't", function()
-            joinTankAndAnn()
-            wow.wearBuff("party1", THORNS, { source = "player", duration = TEN_MINUTES + 1 })
-            leave("party1", THORNS, 120)
-            assert.is_true(offers("Tom-Tank", "Thorns"), "over 10 minutes: the Top up time")
+        -- #617: short goes by the spell's base time (BuffTable's shortSpells,
+        -- from Forever's data), never the aura's own: Permanence makes a
+        -- caster's buffs last 50 or 100% longer.
+        it("the same 10-minute Thorns lasting 15 or 20 minutes (Permanence) still runs low at a minute (#617)",
+            function()
+                for _, minutes in ipairs({ 15, 20 }) do
+                    joinTankAndAnn()
+                    wow.wearBuff("party1", THORNS, { source = "player", duration = minutes * 60 })
+                    leave("party1", THORNS, 120)
+                    assert.is_false(offers("Tom-Tank", "Thorns"), minutes .. " minutes: still short")
+                    leave("party1", THORNS, 59)
+                    assert.is_true(offers("Tom-Tank", "Thorns"), minutes .. " minutes: a minute left")
+                end
+            end)
+
+        it("an hour-long buff lengthened to 90 minutes is still topped up at the Top up time (#617)", function()
+            boot({ class = "PRIEST", known = { [FORTITUDE] = true } })
+            wow.setGroup("party", { "Ann-Vale" })
+            wow.state.units.party1.class = "MAGE"
+            wow.wearBuff("party1", FORTITUDE, { source = "player", duration = 5400 })
+            wow.fire("GROUP_ROSTER_UPDATE")
+            leave("party1", FORTITUDE, 299)
+            assert.is_true(offers("Ann-Vale", "Power Word: Fortitude"), "under 5 minutes")
         end)
+
+        it("a short buff lasting only 2 minutes (a shorter rank) runs low at a minute, never at once (#617)",
+            function()
+                joinTankAndAnn()
+                wow.wearBuff("party1", THORNS, { source = "player", duration = 120 })
+                leave("party1", THORNS, 90)
+                assert.is_false(offers("Tom-Tank", "Thorns"), "90 seconds left of 2 minutes")
+                leave("party1", THORNS, 59)
+                assert.is_true(offers("Tom-Tank", "Thorns"))
+            end)
     end)
 
     describe("turning buff mode on (white)", function()

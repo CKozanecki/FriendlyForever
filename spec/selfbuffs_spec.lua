@@ -1,4 +1,4 @@
--- Spec: #44, #329, #402, #408, #45, #379, #419, #483, #491, #589, #595
+-- Spec: #44, #329, #402, #408, #45, #379, #419, #483, #491, #589, #595, #617
 -- Self-buffs: in buff mode, once the favours you owe and your group are
 -- done, the button offers your own missing self-buffs (Inner Fire, armors,
 -- Aspects, auras, Battle Shout...), one per press, on you, through the same
@@ -221,6 +221,17 @@ describe("Self-buffs in buff mode", function()
             refresh()
             assert.is_nil(macro(), "nor a fresh 30-second one")
         end)
+
+        it("Inner Fire lasting 20 minutes (Permanence) is still low only under a minute: its base time (#617)",
+            function()
+                wear(INNER_FIRE, 1200)
+                wow.state.playerAuras[1].expirationTime = wow.now + 120
+                refresh()
+                assert.is_nil(macro(), "2 minutes left: under Top up, but Inner Fire is short")
+                wow.state.playerAuras[1].expirationTime = wow.now + 59
+                refresh()
+                assert.are.equal("/cast [@player,nodead] Inner Fire", macro())
+            end)
 
         it("tops up with 0 top-up minutes only once it's gone", function()
             ns.db.buffBack.topUpMinutes = 0
