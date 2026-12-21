@@ -343,6 +343,17 @@ function BuffData.CastFor(buff, unit, self)
     return nil, "they're too low level for your " .. Spell(), true
 end
 
+-- The spell ID a cast text from CastFor names (#612): the rank "Spell(Rank
+-- N)" names, or for the plain name, the highest rank you know (the one it
+-- casts). nil for anything else.
+function BuffData.CastId(buff, text)
+    if type(text) ~= "string" then return nil end
+    for _, id in ipairs(buff.ranks) do
+        if KnownAs(buff, id) and (RankName(buff, id) == text or RankedName(buff, id) == text) then return id end
+    end
+    return nil
+end
+
 -- The name to cast buff by: the name of the highest rank you know, which is
 -- what "/cast <name>" casts. For a self-buff of two spells (Ice Armor and
 -- Frost Armor, #44) that is the one you know best. nil when you know none,

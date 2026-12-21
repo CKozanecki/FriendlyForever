@@ -1,4 +1,4 @@
--- Spec: #466, #544
+-- Spec: #466, #544, #612
 -- In Ghost Wolf, buff mode's key waits for a shaman's spell buffs, as it
 -- does for a druid in a form (#452; the owner's decision on #466, 17 Nov):
 -- the button still shows the buff and a click casts it (the game takes you
@@ -98,8 +98,12 @@ describe("A shaman's buffs in Ghost Wolf (#466)", function()
             assert.matches("click to buff (you're in Ghost Wolf)", button.mode:GetText(), 1, true)
             local lines = table.concat(ns.BuffButton.StatusLines(), "\n")
             assert.matches("buff mode's key waits: you're in Ghost Wolf", lines, 1, true)
+            -- The key is handed back meanwhile (#612): the wheel does its own job.
+            assert.matches("MOUSEWHEELUP does its own job", lines, 1, true)
+            local actions = #wow.keyActions
             scroll()
-            assert.matches("Click the button to buff: you're in Ghost Wolf.", button.result:GetText(), 1, true)
+            assert.are.equal(actions + 1, #wow.keyActions)
+            assert.are.equal(0, castCount())
         end)
 
         for _, reading in ipairs(READINGS) do

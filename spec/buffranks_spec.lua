@@ -1,4 +1,4 @@
--- Spec: #459, #483
+-- Spec: #459, #483, #612
 -- The rank a player's level allows (#459, the owner's decision of 17 Nov):
 -- a buff for another player is cast by name and rank, the highest rank you
 -- know whose level (Forever's SpellLevels data) is at most theirs + 10. A
@@ -68,6 +68,10 @@ describe("Buffing a player with the rank their level allows (#459)", function()
     local function party(names, levels)
         wow.setGroup("party", names)
         for i, level in ipairs(levels or {}) do wow.state.units["party" .. i].level = level end
+        -- The roster's event, and the refresh it asks for: buff mode lends its
+        -- key once there's something to cast (#612).
+        wow.fire("GROUP_ROSTER_UPDATE")
+        wow.advance(0)
     end
 
     local function stranger(token, name, surname, spec)
