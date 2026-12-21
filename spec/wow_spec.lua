@@ -613,6 +613,53 @@ describe("The simulated client's group versions (#41)", function()
         assert.are.equal(0, wow.state.items[17020])
     end)
 
+    it("answers the usable check for a group version from its reagent, Reagent Economy and "
+        .. "state.usableIgnoresReagents, and casts to match (white, #611, #613)", function()
+        local AB = 23028
+        -- A reagent: castable, and the cast uses it.
+        boot()
+        assert.are.same({ true, false }, { C_Spell.IsSpellUsable(AB) })
+        assert.are.same({ true, false }, { IsUsableSpell("Arcane Brilliance") })
+        cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
+        assert.is_nil(wow.casts[1].failed)
+        assert.are.equal(0, wow.state.items[17020])
+        -- None: not castable, and not for want of power; the cast fails.
+        assert.are.same({ false, false }, { C_Spell.IsSpellUsable(AB) })
+        assert.are.same({ false, false }, { IsUsableSpell("Arcane Brilliance") })
+        boot({})
+        cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
+        assert.are.equal("Missing reagent", wow.casts[1].failed)
+        -- Reagent Economy: castable with none, lands, and uses none,
+        -- also with some in the bags, also once the server has answered.
+        boot({})
+        wow.state.reagentFree = true
+        assert.are.same({ true, false }, { C_Spell.IsSpellUsable(AB) })
+        cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
+        assert.is_nil(wow.casts[1].failed)
+        assert.are.same({ AB }, wow.state.units.raid1.auras)
+        assert.is_nil(wow.state.items[17020])
+        boot({ [17020] = 2 })
+        wow.state.reagentFree, wow.state.castLatency = true, 1
+        cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
+        wow.advance(2)
+        assert.are.same({ AB }, wow.state.units.raid1.auras)
+        assert.are.equal(2, wow.state.items[17020])
+        -- The other reading (#613): the check says yes with none, and the
+        -- cast then fails for want of the reagent.
+        boot({})
+        wow.state.usableIgnoresReagents = true
+        assert.are.same({ true, false }, { C_Spell.IsSpellUsable(AB) })
+        cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
+        assert.are.equal("Missing reagent", wow.casts[1].failed)
+        assert.is_nil(wow.state.units.raid1.auras)
+        -- No reagent and short of mana: the missing reagent answers first.
+        boot({})
+        wow.state.unusable["Arcane Brilliance"] = "power"
+        assert.are.same({ false, false }, { C_Spell.IsSpellUsable(AB) })
+        wow.state.reagentFree = true
+        assert.are.same({ false, true }, { C_Spell.IsSpellUsable(AB) })
+    end)
+
     it("flags you for a covered player who is flagged, whoever the target is", function()
         boot()
         wow.state.units.raid3.pvp = true

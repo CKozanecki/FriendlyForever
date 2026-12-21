@@ -1,4 +1,4 @@
--- Spec: #41, #233, #256, #302, #346
+-- Spec: #41, #233, #256, #302, #346, #611
 -- Greater Blessings in buff mode (Kings, Wisdom, Might): in a raid, a
 -- paladin is offered the Greater Blessing for a class when enough of that
 -- class are missing the Blessing, they all can have it under your rules, and

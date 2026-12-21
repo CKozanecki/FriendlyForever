@@ -337,7 +337,9 @@ describe("The raid leader's buff assignments (#497)", function()
                     local roll = random.random(1, 4)
                     local who = PALADINS[random.random(1, 3)]
                     if roll <= 2 then
-                        -- A new list: each Blessing unassigned, or split at a cut between two paladins.
+                        -- A new list: each Blessing unassigned, given to one paladin for
+                        -- groups 1..cut and to another for the rest, or given for groups
+                        -- 1..cut only, so it is met in some groups and not others (#615).
                         local want, list = {}, {}
                         for _, key in ipairs(BLESSINGS) do
                             if random.random(1, 3) > 1 then
@@ -345,7 +347,7 @@ describe("The raid leader's buff assignments (#497)", function()
                                 local a, b = PALADINS[random.random(1, 3)], PALADINS[random.random(1, 3)]
                                 want[#want + 1] = { key = key, groups = groups(1, cut), to = a }
                                 list[#list + 1] = item(key, groups(1, cut), a)
-                                if cut < 8 then
+                                if cut < 8 and random.random(1, 2) == 1 then
                                     want[#want + 1] = { key = key, groups = groups(cut + 1, 8), to = b }
                                     list[#list + 1] = item(key, groups(cut + 1, 8), b)
                                 end
@@ -356,9 +358,6 @@ describe("The raid leader's buff assignments (#497)", function()
                         if ok then
                             items = want
                             reach.assigned = reach.assigned + 1
-                            for _, it in ipairs(want) do
-                                if not it.groups[8] or not it.groups[1] then reach.partial = reach.partial + 1 end
-                            end
                         else
                             reach.refused = reach.refused + 1
                         end
@@ -385,6 +384,22 @@ describe("The raid leader's buff assignments (#497)", function()
                     -- The invariant, in every paladin's own split, judged
                     -- from the storm's record: who is in the raid, who set
                     -- Blessings by hand, what the leader assigned to whom.
+                    -- The case #615's Strip half is about: all three paladins
+                    -- drafting while a Blessing is assigned in some groups only.
+                    local drafting = true
+                    for _, q in ipairs(PALADINS) do
+                        if not inRaid[q] or handSet[q] then drafting = false end
+                    end
+                    local covered = {}
+                    for _, it in ipairs(items) do
+                        covered[it.key] = covered[it.key] or {}
+                        for g in pairs(it.groups) do covered[it.key][g] = true end
+                    end
+                    for _, set in pairs(covered) do
+                        local n = 0
+                        for _ in pairs(set) do n = n + 1 end
+                        if drafting and n < 8 then reach.partial = reach.partial + 1 end
+                    end
                     for _, viewer in ipairs(PALADINS) do
                         if inRaid[viewer] then
                             local split = byGroup(byName[viewer])
