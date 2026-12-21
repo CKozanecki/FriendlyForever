@@ -1,4 +1,4 @@
--- Spec: #597
+-- Spec: #597, #612
 -- While you're mounted or on a flight path (Util.Riding), the missing-buff
 -- trigger (#272, #397, #426) doesn't turn buff mode on: a flight can last
 -- 15 minutes, and buff mode would hold your key with the button hidden

@@ -1,4 +1,4 @@
--- Spec: #495
+-- Spec: #495, #612
 -- Fast-cast in form, back into the form (#495, the owner's decisions of 18
 -- Nov). With "Fast-cast buffs in form" on, in buff mode, a buff press that
 -- takes you out of a druid's Cat, Bear (or Dire Bear) or Travel Form, or a

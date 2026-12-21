@@ -1,4 +1,4 @@
--- Spec: #453, #459, #483
+-- Spec: #453, #459, #483, #612
 -- The debug log folds a run of identical press and result lines (#453): a
 -- wheel notch presses the button many times, and each press logged a line,
 -- pushing decisions out of the log. The first line of a run is logged, the

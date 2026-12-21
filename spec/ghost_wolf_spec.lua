@@ -1,4 +1,4 @@
--- Spec: #466, #544
+-- Spec: #466, #544, #612
 -- In Ghost Wolf, buff mode's key waits for a shaman's spell buffs, as it
 -- does for a druid in a form (#452; the owner's decision on #466, 17 Nov):
 -- the button still shows the buff and a click casts it (the game takes you

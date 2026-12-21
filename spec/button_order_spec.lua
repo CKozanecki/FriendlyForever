@@ -1,4 +1,4 @@
--- Spec: #510, #507, #509, #606
+-- Spec: #510, #507, #509, #606, #612
 -- The buff button in 1.5.1 (the owner's decisions of 19 Nov):
 --   #510: the shift back into a form (#495) comes straight after your own
 --         buffs and your group's, and before passers-by and strangers'

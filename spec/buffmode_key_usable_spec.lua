@@ -267,6 +267,34 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
             assert.is_false(scroll(), "running out mid-scroll: the next scroll zooms (decision 8)")
         end)
 
+        it("a scroll in the frame you shift into a form finds no action: no cast, says why, handed back", function()
+            boot()
+            assert.is_truthy(lent())
+            local casts = #wow.casts
+            wow.setForm(CAT)
+            wow.pressKey(KEY) -- the same frame: the key is still lent
+            assert.are.equal(casts, #wow.casts, "nothing cast")
+            assert.are.equal("Click the button to buff: you're in a form.", button.result:GetText())
+            frame()
+            assert.is_nil(lent(), "handed back on the next frame")
+            wow.advance(ns.BuffButton.ANSWER_WINDOW_SECONDS + 1)
+            assert.is_nil(friendlyStatus():find("No answer", 1, true), "no press to answer")
+        end)
+
+        it("a press of the key delivered on release only finds no action too, and says why", function()
+            boot()
+            assert.is_truthy(lent())
+            local casts = #wow.casts
+            wow.setForm(CAT) -- the same frame: still lent
+            wow.pressHalf(button, ns.BuffButton.KEY_BUTTON, false)
+            assert.are.equal(casts, #wow.casts)
+            assert.are.equal("Click the button to buff: you're in a form.", button.result:GetText())
+            frame()
+            assert.is_nil(lent(), "handed back on the next frame")
+            wow.advance(ns.BuffButton.ANSWER_WINDOW_SECONDS + 1)
+            assert.is_nil(friendlyStatus():find("No answer", 1, true), "no press to answer")
+        end)
+
         it("a scroll that finds nothing to cast hands the key back on the next frame, before the re-check", function()
             boot()
             assert.is_truthy(lent())
@@ -611,18 +639,22 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
     end)
 
     describe("storm (red)", function()
-        -- Forms, buffs dropping and landing, range, mounts, fights, the
+        -- Forms, buffs dropping and landing, range, mana, mounts, fights, the
         -- button unlocked, scrolls, clicks, buff mode on and off, at random.
-        -- After every step and a re-check, out of a fight, the key is lent
-        -- exactly while buff mode is on and the button holds an action for
-        -- the key, read off the button and the client's bindings; no
-        -- binding changes in a fight; and steps that only change the world
-        -- say nothing in chat. Every seed must reach each state.
+        -- Each state that takes the key away is entered now and then and left
+        -- soon, so most steps can lend it. After every step and a re-check,
+        -- out of a fight, the key is lent exactly while buff mode is on and
+        -- the button holds an action for the key; never in Cat Form, never
+        -- while the button's click casts a spell the game says can't be cast
+        -- now, never while riding or with the button unlocked: those read off
+        -- the simulated client alone. No binding changes in a fight, and steps
+        -- that only change the world say nothing in chat. Every seed must
+        -- reach each state, each counted only in exactly its own state.
         it("lends the key exactly while it can cast, and never changes a binding in a fight", function()
-            local reached = { lent = 0, back = 0, fight = 0, form = 0, riding = 0, unlocked = 0, noMana = 0 }
             for _, seed in ipairs({ 7, 612, 2026, 31337, 90210 }) do
                 random.seed(seed)
                 boot()
+                local reached = { lent = 0, back = 0, fight = 0, form = 0, riding = 0, unlocked = 0, noMana = 0 }
                 local inFight = 0
                 local realSet, realClear = _G.SetOverrideBindingClick, _G.ClearOverrideBindings
                 _G.SetOverrideBindingClick = function(...)
@@ -635,39 +667,56 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
                 end
                 local unlocked = false
                 local function member() return ({ "party1", "party2" })[random.random(2)] end
+                -- Into a state now and then (one in four), out of it at once.
+                local function sometimes() return random.random(4) == 1 end
+                local function noMana() return wow.state.unusable["Mark of the Wild"] ~= nil end
                 -- Each: a function, and whether it only changes the world (no chat expected).
                 local actions = {
+                    { function() wow.state.units[member()].auras = {} end, true },
                     { function() wow.state.units[member()].auras = {} end, true },
                     { function() buffAll() end, true },
                     { function() wow.wearBuff(member(), MOTW, { source = "player", duration = 1800 }) end, true },
                     { function()
                         local u = wow.state.units[member()]
-                        u.outOfRange = not u.outOfRange
+                        u.outOfRange = not u.outOfRange and sometimes() or nil
                     end, true },
                     { function()
                         if wow.state.inCombat then return end
-                        wow.setForm(wow.state.form == 0 and CAT or 0)
+                        if wow.state.form ~= 0 then wow.setForm(0) elseif sometimes() then wow.setForm(CAT) end
                     end, true },
                     { function()
                         if wow.state.inCombat then return end
-                        if wow.state.mounted then wow.dismount() else wow.mount() end
+                        if wow.state.mounted then wow.dismount() elseif sometimes() then wow.mount() end
                     end, true },
-                    { function() if wow.state.inCombat then wow.leaveCombat() else wow.enterCombat() end end, false },
                     { function()
-                        if wow.state.inCombat then return end
+                        if wow.state.inCombat then wow.leaveCombat() elseif sometimes() then wow.enterCombat() end
+                    end, false },
+                    { function()
+                        if wow.state.inCombat or not (unlocked or sometimes()) then return end
                         unlocked = not unlocked
                         slash("move")
                     end, false },
-                    { function() slash(({ "buffmode", "buffmode on", "buffmode off" })[random.random(3)]) end, false },
+                    { function()
+                        if ns.BuffMode.IsOn() and not sometimes() then return end
+                        slash(({ "buffmode", "buffmode on", "buffmode off" })[random.random(3)])
+                    end, false },
+                    { function()
+                        -- Settle: off your mount, the button locked again.
+                        if wow.state.inCombat then return end
+                        if wow.state.mounted then wow.dismount() end
+                        if unlocked then
+                            unlocked = false
+                            slash("move")
+                        end
+                    end, false },
                     { function() wow.pressKey(KEY) end, false },
                     { function() wow.press(button) end, false },
                     { function() wow.advance(random.random() * 8) end, true },
                     { function()
-                        wow.state.unusable["Mark of the Wild"] = not wow.state.unusable["Mark of the Wild"]
-                            and "power" or nil
+                        wow.state.unusable["Mark of the Wild"] = not noMana() and sometimes() and "power" or nil
                     end, true },
                 }
-                for step = 1, 300 do
+                for step = 1, 400 do
                     local which = random.random(#actions)
                     local printed = #wow.printed
                     actions[which][1]()
@@ -685,23 +734,29 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
                         assert.are.equal("FriendlyForeverBuffButton", o.button, at)
                         assert.are.equal(ns.BuffButton.KEY_BUTTON, o.mouseButton, at)
                     end
+                    local click = button:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText)
+                    local castsMotw = click ~= nil and click:find("/cast %[[^%]]*%] Mark of the Wild") ~= nil
                     if wow.state.inCombat then
                         assert.are.equal(0, count, at .. ": a key lent in a fight")
                         reached.fight = reached.fight + 1
                     else
                         local should = ns.BuffMode.IsOn() and keyAction() == "macro"
                         assert.are.equal(should and 1 or 0, count, at .. ": the key doesn't match what it can cast")
+                        -- From the client's state alone.
+                        if wow.state.form == CAT then assert.are.equal(0, count, at .. ": lent in Cat Form") end
+                        if wow.state.mounted then assert.are.equal(0, count, at .. ": lent while riding") end
+                        if unlocked then assert.are.equal(0, count, at .. ": lent while unlocked") end
+                        if castsMotw and noMana() then
+                            assert.are.equal(0, count, at .. ": lent for a buff the game won't cast")
+                        end
                         if should then reached.lent = reached.lent + 1 end
                         if ns.BuffMode.IsOn() and not should then
                             reached.back = reached.back + 1
-                            if wow.state.form ~= 0 and button:GetAttribute(
-                                ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText) then
-                                reached.form = reached.form + 1
-                            end
+                            local only = not wow.state.mounted and not unlocked
+                            if wow.state.form == CAT and click and only then reached.form = reached.form + 1 end
                             if wow.state.mounted then reached.riding = reached.riding + 1 end
                             if unlocked then reached.unlocked = reached.unlocked + 1 end
-                            if wow.state.unusable["Mark of the Wild"] and button:GetAttribute(
-                                ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText) then
+                            if castsMotw and noMana() and wow.state.form == 0 and only then
                                 reached.noMana = reached.noMana + 1
                             end
                         end
@@ -710,9 +765,11 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
                 if wow.state.inCombat then wow.leaveCombat() end
                 _G.SetOverrideBindingClick, _G.ClearOverrideBindings = realSet, realClear
                 assert.are.equal(0, inFight, "seed " .. seed .. ": a binding changed in a fight")
-            end
-            for key, n in pairs(reached) do
-                assert.is_true(n > 0, "the storm never reached " .. key)
+                for key, n in pairs(reached) do
+                    assert.is_true(n > 0, "seed " .. seed .. " never reached " .. key)
+                end
+                -- The key is lent on a good share of the steps, so the lent side is judged too.
+                assert.is_true(reached.lent >= 40, "seed " .. seed .. ": lent on only " .. reached.lent .. " steps")
             end
         end)
     end)

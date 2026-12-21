@@ -1,4 +1,4 @@
--- Spec: #256, #491
+-- Spec: #256, #491, #612
 -- What buff mode recasts (#256, part 2): your buff goes over one someone
 -- outside the group put up, never over a group member's; your own earlier
 -- buff goes out once more in the round that starts as you enter a dungeon or

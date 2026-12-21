@@ -1,4 +1,4 @@
--- Spec: #28, #76, #46, #384, #491
+-- Spec: #28, #76, #46, #384, #491, #612
 -- Buff mode: a key of your choice lent to the buff-back button while it's
 -- on, handed back when it ends and during fights.
 local wow = require("spec.support.wow")

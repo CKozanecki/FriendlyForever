@@ -1,4 +1,4 @@
--- Spec: #329, #408, #426, #491
+-- Spec: #329, #408, #426, #491, #612
 -- Buff mode when solo: in no group, buff mode still offers you your own copy
 -- of the buffs you give, as #198 does in a group, under the same rules (your
 -- buff order, Never offer, who gets each buff, top-up time), single versions

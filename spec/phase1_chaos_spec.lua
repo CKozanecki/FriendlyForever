@@ -1,4 +1,4 @@
--- Spec: #52, #281, #384, #387, #508, #519
+-- Spec: #52, #281, #384, #387, #508, #519, #612
 -- Phase 1 under damage and chaos: the ignore list, snooze, profiles,
 -- export/import with undo and the favour ledger, damaged mid-session (black)
 -- and in seeded random storms (red). Mid-session damage stands for another

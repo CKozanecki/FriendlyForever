@@ -1,4 +1,4 @@
--- Spec: #41, #256, #302, #165, #408, #461, #459, #491
+-- Spec: #41, #256, #302, #165, #408, #461, #459, #491, #612
 -- Group versions in buff mode: Arcane Brilliance, the Prayers and Gift of the
 -- Wild are offered before the single buff when you know them, carry the
 -- reagent, and enough of the party (in a raid, the subgroup) is missing the

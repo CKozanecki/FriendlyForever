@@ -1,4 +1,4 @@
--- Spec: #508, #519, #544, #574, #599
+-- Spec: #508, #519, #544, #574, #599, #612
 -- Each character's own buff settings (#508, the owner's decisions of 19 Nov
 -- 2026): weapon buffs, buff mode's key, self-buffs, the buff order and who
 -- gets each buff are each character's. A character on a shared profile uses
@@ -564,13 +564,28 @@ describe("Each character's own buff settings (#508)", function()
             slash("profile new Other") -- Default's stored copy now holds Bo's key
             login("Ann", logout())
             assert.are.equal("Party", ns.Profiles.Active())
+            -- Something for the key to cast, so it is lent (#612): Ann, a
+            -- mage, and Cid, a priest who lacks her Arcane Intellect.
+            wow.state.knownSpells[10157] = true
+            wow.fire("SPELLS_CHANGED")
+            wow.setGroup("party", { "Cid-Rock" })
+            local cid = wow.state.units.party1
+            cid.class, cid.level, cid.role = "PRIEST", 60, "TANK" -- Ann's saved settings offer it to tanks
+            wow.fire("GROUP_ROSTER_UPDATE")
+            wow.advance(0)
             ns.BuffMode.Set(true, { yours = true })
-            -- The key buff mode lends once it can cast (#612: Ann has nothing
-            -- to cast here, so it isn't lent yet).
             assert.are.equal("F", ns.BuffMode.Key())
+            assert.is_truthy(wow.state.overrides.F, "Ann's key lent")
+            assert.is_nil(wow.state.overrides.H)
             slash("profile use Default")
             assert.are.equal("F", ns.BuffMode.Key(), "Ann's own key, not the one Default's copy held")
-            assert.matches("F does its own job", ns.BuffMode.StatusLine(), 1, true)
+            assert.is_truthy(wow.state.overrides.F, "still Ann's key lent")
+            assert.is_nil(wow.state.overrides.H, "never the one Default's copy held")
+            assert.are.equal(1, (function()
+                local n = 0
+                for _ in pairs(wow.state.overrides) do n = n + 1 end
+                return n
+            end)())
         end)
 
         it("a damaged file naming another character on a shared profile never keeps its settings as theirs",

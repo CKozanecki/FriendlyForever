@@ -1,4 +1,4 @@
--- Spec: #206, #397
+-- Spec: #206, #397, #612
 -- Top-up timing for group versions: a group version you can cast (Arcane
 -- Brilliance, the Prayers, Gift of the Wild, the Greater Blessings) counts as
 -- the single rank of the same strength. When a member's has less than the

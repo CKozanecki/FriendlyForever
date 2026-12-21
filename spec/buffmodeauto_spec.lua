@@ -1,4 +1,4 @@
--- Spec: #29, #71, #76, #99, #245, #259, #268, #272, #491
+-- Spec: #29, #71, #76, #99, #245, #259, #268, #272, #491, #612
 -- When buff mode turns on and off by itself.
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")

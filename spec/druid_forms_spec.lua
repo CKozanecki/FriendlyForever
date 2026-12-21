@@ -1,4 +1,4 @@
--- Spec: #452, #459, #461, #544
+-- Spec: #452, #459, #461, #544, #612
 -- In a druid's form, buff mode's key doesn't cast your buffs (#452, the
 -- owner's decision of 17 Nov): the button still shows the buff and a click
 -- casts it (the game takes you out of the form), but scrolling never knocks

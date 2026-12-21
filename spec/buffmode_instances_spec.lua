@@ -1,4 +1,4 @@
--- Spec: #256
+-- Spec: #256, #612
 -- Buff mode in a dungeon or raid: it turns on there with your group, and
 -- waits until every member is in and has your buffs, or the first pull.
 local wow = require("spec.support.wow")
