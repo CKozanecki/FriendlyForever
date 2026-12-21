@@ -24,10 +24,20 @@ local BOB = "raid1"
 
 describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", function()
     local ns
-    -- model[token] = { [caster token] = Blessing key }: what each member
-    -- wears, the spec's own record, pushed into the game by Apply.
-    local model
+    -- model[token] = { [caster] = Blessing key }: what each member wears,
+    -- the spec's own record, pushed into the game by Apply; since[token] =
+    -- { [caster] = when it went up }. A caster is "player" (you), BOB, or
+    -- STRANGER: a paladin outside the group, whom the game doesn't name.
+    local model, since
     local TOKENS = { "player", "raid1", "raid2", "raid3", "raid4" }
+    local STRANGER = "stranger"
+    local FULL = 3600 -- a Blessing's time
+
+    -- The caster as the game gives it: nil for the stranger.
+    local function sourceOf(source)
+        if source == STRANGER then return nil end
+        return source
+    end
 
     -- Put a member's Blessings into the game: on you, your own auras; on the
     -- others, their unit's.
@@ -37,14 +47,31 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
                 if KEY[wow.state.playerAuras[i].spellId] then table.remove(wow.state.playerAuras, i) end
             end
             for source, key in pairs(model.player) do
-                wow.gainBuff({ spellId = ID[key], sourceUnit = source, duration = 3600, expirationTime = wow.now + 3600 })
+                wow.gainBuff({ spellId = ID[key], sourceUnit = sourceOf(source), duration = FULL,
+                    expirationTime = since.player[source] + FULL })
             end
             return
         end
         local u = wow.state.units[token]
         u.auras, u.auraSources, u.auraDurations, u.auraExpires = {}, {}, {}, {}
         for source, key in pairs(model[token]) do
-            wow.wearBuff(token, ID[key], { source = source, duration = 3600 })
+            wow.wearBuff(token, ID[key], { source = sourceOf(source) or false, duration = FULL })
+            for i, id in ipairs(u.auras) do
+                if id == ID[key] then u.auraExpires[i] = since[token][source] + FULL end
+            end
+        end
+    end
+
+    -- Blessings whose time is up are gone, from the record as from the game.
+    local function Prune()
+        for _, token in ipairs(TOKENS) do
+            local gone = false
+            for source in pairs(model[token]) do
+                if since[token][source] + FULL <= wow.now then
+                    model[token][source], since[token][source], gone = nil, nil, true
+                end
+            end
+            if gone then Apply(token) end
         end
     end
 
@@ -56,6 +83,7 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
             if k == key then worn[other] = nil end -- the same Blessing from you replaces theirs
         end
         worn[source] = key
+        since[token][source] = wow.now
         Apply(token)
     end
 
@@ -73,8 +101,8 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
             local u = wow.state.units["raid" .. i]
             u.class, u.role = "PALADIN", "DAMAGER"
         end
-        model = {}
-        for _, token in ipairs(TOKENS) do model[token] = {} end
+        model, since = {}, {}
+        for _, token in ipairs(TOKENS) do model[token], since[token] = {}, {} end
         wow.fire("GROUP_ROSTER_UPDATE")
         wow.advance(0)
         ns.BuffButton.Refresh()
@@ -88,17 +116,28 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
     end
 
     -- One press of buff mode's key. A cast that went off lands, from you;
-    -- returns { token, key } or nil when nothing was cast.
+    -- returns { token, key, wore = what they wore before, left = each
+    -- copy's time left then } or nil when nothing was cast.
     local function press()
-        local before = #wow.casts
+        local before, now = #wow.casts, wow.now
+        local record = {}
+        for _, token in ipairs(TOKENS) do
+            record[token] = { wore = {}, left = {} }
+            for source, k in pairs(model[token]) do
+                record[token].wore[source] = k
+                record[token].left[source] = since[token][source] + FULL - now
+                record[token].since = record[token].since or {}
+                record[token].since[source] = since[token][source]
+            end
+        end
         wow.pressKey("MOUSEWHEELUP")
         local cast = wow.casts[before + 1]
         wow.advance(1)
         if not cast or cast.failed then return nil end
         local token = tokenOf(cast.target)
         assert.is_not_nil(token, "cast at someone not in the raid: " .. tostring(cast.target))
-        local given = { token = token, key = KEY[cast.id], wore = {} }
-        for source, k in pairs(model[token]) do given.wore[source] = k end
+        local given = { token = token, key = KEY[cast.id], wore = record[token].wore, left = record[token].left,
+            since = record[token].since or {} }
         Land(token, given.key, "player")
         ns.BuffButton.Refresh()
         return given
@@ -224,33 +263,63 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
         assert.are.same({ "raid1", "kings" }, { press().token, model.raid1.player })
     end)
 
-    it("a storm of presses, in any order and with races, never casts over a Blessing already there, "
-        .. "and ends with each member wearing one from each paladin, different (red)", function()
-        local reach = { mine = 0, bob = 0, race = 0, replacedYours = 0 }
+    it("a storm of presses, in any order, with races, a stranger, time passing and a round, never casts over "
+        .. "another's Blessing, and ends with each member wearing one from each paladin, different (red)", function()
+        local reach = { mine = 0, bob = 0, race = 0, replacedYours = 0, stranger = 0, bobLow = 0, bobLowFirst = 0, bobRound = 0,
+            topUp = 0, dispelled = 0 }
         local ORDERS = {
             { "kings", "wisdom", "might" }, { "wisdom", "kings", "might" }, { "might", "wisdom", "kings" },
             { "kings", "might", "wisdom" },
         }
+        local LOW = 300 -- the Top up time
+        local function rank(order, key)
+            for i, k in ipairs(order) do
+                if k == key then return i end
+            end
+        end
         for _, seed in ipairs({ 1, 2, 3, 4, 5, 6 }) do
             random.seed(seed)
             local myOrder, bobOrder = ORDERS[random.random(#ORDERS)], ORDERS[random.random(#ORDERS)]
             boot(myOrder)
-            for step = 1, 40 do
-                local roll = random.random(1, 5)
-                if roll <= 2 then
+            local roundAt -- when you entered the raid instance (a round began)
+            for step = 1, 60 do
+                Prune()
+                local roll = random.random(1, 12)
+                if roll <= 4 then
                     local g = press()
                     if g then
                         reach.mine = reach.mine + 1
                         -- Judged on what they wore before the cast, from the spec's record.
                         local label = string.format("seed %d step %d: you gave %s to %s", seed, step, g.key, g.token)
-                        assert.is_nil(g.wore.player, label .. " over your " .. tostring(g.wore.player))
+                        -- Your own copy may be topped up; never another of yours on top.
+                        assert.is_true(g.wore.player == nil or g.wore.player == g.key,
+                            label .. " over your " .. tostring(g.wore.player))
+                        if g.wore.player == g.key then reach.topUp = reach.topUp + 1 end
                         for source, k in pairs(g.wore) do
-                            assert.are_not.equal(g.key, k, label .. " over " .. source .. "'s")
+                            if source ~= "player" then
+                                assert.are_not.equal(g.key, k, label .. " over " .. source .. "'s")
+                                -- The states the rule must hold in, giving them a new one of
+                                -- yours: Bob's copy running low or old at a round, or a stranger's.
+                                if g.wore.player == nil then
+                                    if source == BOB and g.left[source] < LOW then
+                                        reach.bobLow = reach.bobLow + 1
+                                        -- His low copy comes before yours in your order:
+                                        -- a top-up of anyone's copy would have given it.
+                                        if rank(myOrder, k) < rank(myOrder, g.key) then
+                                            reach.bobLowFirst = reach.bobLowFirst + 1
+                                        end
+                                    end
+                                    if source == BOB and roundAt and g.since[source] < roundAt - LOW then
+                                        reach.bobRound = reach.bobRound + 1
+                                    end
+                                    if source == STRANGER then reach.stranger = reach.stranger + 1 end
+                                end
+                            end
                         end
                     end
-                elseif roll <= 4 then
+                elseif roll <= 6 then
                     if bobGives(TOKENS[random.random(#TOKENS)], bobOrder) then reach.bob = reach.bob + 1 end
-                else
+                elseif roll == 7 then
                     -- A race: Bob's press went out before he saw yours, so his
                     -- first Blessing lands whatever you gave (and may replace it).
                     local token = TOKENS[random.random(#TOKENS)]
@@ -260,10 +329,47 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
                         ns.BuffButton.Refresh()
                         reach.race = reach.race + 1
                     end
+                elseif roll == 8 then
+                    -- A paladin outside the group, with no addon, gives anyone any Blessing.
+                    local token = TOKENS[random.random(#TOKENS)]
+                    Land(token, ORDERS[1][random.random(3)], STRANGER)
+                    ns.BuffButton.Refresh()
+                elseif roll == 9 then
+                    -- Time passes: up to most of a Blessing's hour.
+                    wow.advance(random.random(60, FULL - 200))
+                    Prune()
+                    ns.BuffButton.Refresh()
+                elseif roll == 12 then
+                    -- Someone wears a Blessing Bob gave them long ago (before
+                    -- they joined, say), near its end, and lost yours.
+                    local token = TOKENS[random.random(#TOKENS)]
+                    if not model[token][BOB] then
+                        model[token].player, since[token].player = nil, nil
+                        Land(token, ORDERS[1][random.random(3)], BOB)
+                        since[token][BOB] = wow.now - FULL + random.random(20, LOW - 20)
+                        Apply(token)
+                        ns.BuffButton.Refresh()
+                    end
+                elseif roll == 11 then
+                    -- Someone loses your Blessing (dispelled, or cancelled).
+                    local token = TOKENS[random.random(#TOKENS)]
+                    if model[token].player then
+                        model[token].player, since[token].player = nil, nil
+                        Apply(token)
+                        ns.BuffButton.Refresh()
+                        reach.dispelled = reach.dispelled + 1
+                    end
+                elseif not roundAt then
+                    -- You enter a raid instance: a round begins.
+                    roundAt = wow.now
+                    wow.enterDungeon(409, "Molten Core", "raid")
+                    wow.advance(0)
+                    ns.BuffButton.Refresh()
                 end
             end
             -- Then both finish, Bob as his copy would and you by the key.
             for _ = 1, 20 do
+                Prune()
                 local any = false
                 for _, token in ipairs(TOKENS) do
                     if bobGives(token, bobOrder) then any = true end

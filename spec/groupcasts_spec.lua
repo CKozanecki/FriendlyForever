@@ -431,6 +431,9 @@ describe("Group versions in buff mode (#41)", function()
                 secret = function() wow.state.selfSecrets.usable = true end,
                 gone = function() _G.C_Spell.IsSpellUsable, _G.IsUsableSpell = nil, nil end,
                 string = function() _G.C_Spell.IsSpellUsable = function() return "yes" end end,
+                -- Junk with a second answer that reads: still unreadable.
+                stringPower = function() _G.C_Spell.IsSpellUsable = function() return "yes", true end end,
+                numberNoPower = function() _G.C_Spell.IsSpellUsable = function() return 1, false end end,
                 none = function() _G.C_Spell.IsSpellUsable = function() end end,
                 throws = function() _G.C_Spell.IsSpellUsable = function() error("boom") end end,
                 secretPower = function()

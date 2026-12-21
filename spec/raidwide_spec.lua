@@ -461,6 +461,16 @@ describe("Group buffs cover the whole raid (#611)", function()
             assert.are.equal("Dot Moss: Arcane Intellect", armed())
         end)
 
+        it("in a party, one close by but beyond the spell's own reach still counts, as before (#611 is raids only)",
+            function()
+            boot({ party = true })
+            wow.wearBuff("party1", INTELLECT, { source = "player" })
+            wow.state.playerAuras = { { isHelpful = true, spellId = INTELLECT, sourceUnit = "player",
+                auraInstanceID = 1 } }
+            wow.state.units.party4.outOfSpellRange = true -- in UnitInRange's reach, not the spell's
+            assert.are.equal("Bo Fern: Arcane Brilliance", armed(), "Bo, Cid and Dot: enough")
+        end)
+
         it("solo, only your own single buff", function()
             boot({ solo = true, buffSelf = true, db = { buffBack = { soloOwnBuffs = true } } })
             assert.are.equal("me: Arcane Intellect", armed())
