@@ -1,4 +1,4 @@
--- Spec: #256
+-- Spec: #256, #612
 -- Buff mode in a dungeon or raid: it turns on there with your group, and
 -- waits until every member is in and has your buffs, or the first pull.
 local wow = require("spec.support.wow")
@@ -36,6 +36,9 @@ describe("Buff mode in a dungeon or raid (#256)", function()
     -- Scroll once and let the buff show on whoever it reached.
     local function scroll()
         local before = #wow.casts
+        -- A frame passes before a press, as in the game: the key is lent on
+        -- the refresh after an event, once it can cast (#612).
+        wow.advance(0)
         wow.pressKey("MOUSEWHEELUP")
         local cast = wow.casts[before + 1]
         if cast then

@@ -1,4 +1,4 @@
--- Spec: #28, #76, #46, #384, #491
+-- Spec: #28, #76, #46, #384, #491, #612
 -- Buff mode: a key of your choice lent to the buff-back button while it's
 -- on, handed back when it ends and during fights.
 local wow = require("spec.support.wow")
@@ -140,6 +140,7 @@ describe("Buff mode", function()
         it("is in /friendly buffback", function()
             slash("buffback")
             assert.is_true(printedHas("buff mode: off (key: MOUSEWHEELUP)"))
+            owed() -- something the key can cast (#612)
             slash("buffmode on")
             wow.printed = {}
             slash("buffback")
@@ -154,6 +155,7 @@ describe("Buff mode", function()
             wow.run(ns.Options.widgets.tabs.buffs, "OnClick")
             assert.is_true(chooser():IsShown())
             assert.are.equal("Buff mode key: MOUSEWHEELUP", chooser():GetText())
+            owed() -- something the key can cast (#612)
             slash("buffmode on")
             wow.run(chooser(), "OnClick")
             assert.are.equal(ns.Options.KEY_PROMPT, chooser():GetText())
@@ -244,6 +246,7 @@ describe("Buff mode", function()
         end)
 
         it("turning it on in a fight waits for the fight to end, without an error", function()
+            owed() -- something the key can cast (#612)
             wow.enterCombat()
             slash("buffmode on")
             assert.are.same({}, lent())
@@ -270,12 +273,20 @@ describe("Buff mode", function()
         it("after a reload mid-fight, waits for the button before lending", function()
             boot()
             wow.reset()
-            ns = wow.boot({ before = function(state) state.inCombat = true end })
+            ns = wow.boot({ before = function(state)
+                state.inCombat = true
+                state.class = "DRUID"
+                state.knownSpells = { [MOTW_1] = true, [MOTW] = true }
+            end })
             slash("buffmode on")
             assert.is_nil(ns.BuffButton.Frame())
             wow.state.inCombat = false
             wow.fire("PLAYER_REGEN_ENABLED")
             assert.is_truthy(ns.BuffButton.Frame())
+            -- Nothing the key can cast yet (#612): it does its own job.
+            assert.are.same({}, lent())
+            owed()
+            wow.advance(0)
             assert.are.same({ MOUSEWHEELUP = "FriendlyForeverBuffButton" }, lent())
             assert.are.same({}, wow.errors)
         end)
@@ -293,6 +304,7 @@ describe("Buff mode", function()
 
         it("falls back to the mouse wheel, with a message, for a key damaged mid-session", function()
             ns.db.buffBack.buffModeKey = "ESCAPE"
+            owed() -- something the key can cast (#612)
             slash("buffmode on")
             assert.are.same({ MOUSEWHEELUP = "FriendlyForeverBuffButton" }, lent())
             assert.is_true(printedHas("buff mode: the saved key isn't one that can be used; using MOUSEWHEELUP."))
@@ -304,6 +316,7 @@ describe("Buff mode", function()
         it("falls back to the mouse wheel when the game won't lend a key, and turns off if it won't lend that", function()
             ns.db.buffBack.buffModeKey = "F"
             wow.state.unbindable = { F = true }
+            owed() -- something the key can cast (#612)
             slash("buffmode on")
             assert.are.same({ MOUSEWHEELUP = "FriendlyForeverBuffButton" }, lent())
             assert.is_true(printedHas("buff mode: the game wouldn't lend F; using MOUSEWHEELUP."))
@@ -337,6 +350,7 @@ describe("Buff mode", function()
         end)
 
         it("keeps working when Buff Back's settings are damaged mid-session", function()
+            owed() -- something the key can cast (#612)
             slash("buffmode on")
             ns.db.buffBack.buffModeKey = { "x" }
             ns.BuffButton.Refresh()
@@ -387,7 +401,8 @@ describe("Buff mode", function()
                         if favour then owed() end
                         slash("buffmode on")
                         local where = label(value) .. (favour and ", a favour owed" or ", nothing owed")
-                        assert.are.same({ MOUSEWHEELUP = "FriendlyForeverBuffButton" }, lent(), where)
+                        -- Lent only with something the key can cast (#612).
+                        assert.are.same(favour and { MOUSEWHEELUP = "FriendlyForeverBuffButton" } or {}, lent(), where)
                         damage(value)
                         wow.pressKey("MOUSEWHEELUP") -- no refresh in between
                         assert.are.same({}, wow.errors, where)
@@ -519,7 +534,11 @@ describe("Buff mode", function()
                         assert.are.equal(0, count, where .. ": a key lent in a fight")
                     else
                         local allowed = ns.db.enabled and intact() and ns.db.buffBack.enabled
-                        local should = ns.BuffMode.IsOn() and allowed
+                        -- Lent only while the key can cast what the button holds
+                        -- (#612): the button's own action for it, read off the button.
+                        local b = ns.BuffButton.Frame()
+                        local casts = b ~= nil and b:GetAttribute("*type-BuffModeKey") == "macro"
+                        local should = ns.BuffMode.IsOn() and allowed and casts
                         assert.are.equal(should and 1 or 0, count, where .. ": lent doesn't match buff mode")
                         if should then
                             assert.is_truthy(wow.state.overrides[ns.BuffMode.LentKey()], where)

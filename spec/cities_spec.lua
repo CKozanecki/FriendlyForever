@@ -1,4 +1,4 @@
--- Spec: #34, #101, #36, #140, #269, #408, #491, #581
+-- Spec: #34, #101, #36, #140, #269, #408, #491, #581, #612
 -- Quiet mode in capital cities: no thank-yous and no buff-back button there,
 -- unless buff mode is on; the ledger and the favours still count.
 local wow = require("spec.support.wow")
@@ -46,7 +46,8 @@ describe("Quiet mode in capital cities", function()
 
     local function ledger() return ns.db.ledger.entries end
     local function thanksSent() return #wow.sentTo("SAY") + #wow.sentTo("WHISPER") + #wow.emotes end
-    -- Buff mode as the client sees it: a key lent to the button.
+    -- A key lent to the button, as the client sees it. Buff mode can be on
+    -- with its key handed back (#612: lent only while it can cast).
     local function keyLent()
         for _, o in pairs(wow.state.overrides) do
             if o.button == ns.BuffButton.FRAME_NAME then return true end
@@ -608,10 +609,12 @@ describe("Quiet mode in capital cities", function()
             for step = 1, 400 do
                 local where = ("seed %d, step %d"):format(seed, step)
                 local before = thanksSent()
-                -- In a fight the key is handed back whatever buff mode is,
-                -- so the client can't tell: those steps aren't judged.
-                local judged = not wow.state.inCombat
-                local quiet = judged and CAPITAL_IDS[wow.state.mapId or -1] and not keyLent()
+                -- Fights are judged too: buff mode is read as it is, not by
+                -- its key, which a fight hands back (#612).
+                local judged = true
+                -- Buff mode, not its key, ends the quiet (#612: the key is lent
+                -- only while it can cast).
+                local quiet = judged and CAPITAL_IDS[wow.state.mapId or -1] and not ns.BuffMode.IsOn()
                 actions[random.random(#actions)]()
                 local sent = thanksSent() - before
                 -- Moving and buff mode take effect at once; sending happens
