@@ -1,4 +1,4 @@
--- Spec: #206, #397, #611
+-- Spec: #206, #397, #611, #612
 -- Top-up timing for group versions: a group version you can cast (Arcane
 -- Brilliance, the Prayers, Gift of the Wild, the Greater Blessings) counts as
 -- the single rank of the same strength. When a member's has less than the
@@ -414,8 +414,11 @@ describe("Top-up timing renews group versions (#206)", function()
                     function() wow.advance(random.random() * 400) end,
                     function() wow.advance(random.random() * 10) end,
                     function() wow.pressKey("MOUSEWHEELUP") end,
-                    function() wow.pressKey("MOUSEWHEELUP") end,
-                    function() wow.pressKey("MOUSEWHEELUP") end,
+                    -- After the refresh the game's events would bring: the key
+                    -- is lent only once the button holds something it can cast
+                    -- (#612), and the storm changes the client's state silently.
+                    function() ns.BuffButton.Refresh() wow.pressKey("MOUSEWHEELUP") end,
+                    function() ns.BuffButton.Refresh() wow.pressKey("MOUSEWHEELUP") end,
                 }
                 for step = 1, 400 do
                     local before = #wow.casts

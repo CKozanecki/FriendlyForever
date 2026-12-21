@@ -1,4 +1,4 @@
--- Spec: #41, #256, #302, #165, #408, #461, #459, #491, #611
+-- Spec: #41, #256, #302, #165, #408, #461, #459, #491, #611, #612
 -- Group versions in buff mode: Arcane Brilliance, the Prayers and Gift of the
 -- Wild are offered before the single buff when you know them, carry the
 -- reagent, and enough of the party (in a raid, the whole raid: #611) is
@@ -1124,7 +1124,8 @@ describe("Group versions in buff mode (#41)", function()
                 -- enough lacking and nothing else in the way.
                 local function hazards(iAmFlagged, rule)
                     local found = {}
-                    if wow.state.inCombat or ns.BuffMode.LentKey() == nil then return found end
+                    -- Buff mode at work, its key lent or not (#612).
+                    if wow.state.inCombat or not ns.BuffMode.Active() then return found end
                     if not ns.db.buffBack.groupVersions or wow.state.selfSecrets.usable or wow.state.rosterSecret then
                         return found
                     end
