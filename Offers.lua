@@ -270,9 +270,13 @@ local function WornOff(aura, buff)
 end
 
 -- The same test with the share given: under share of its full time left.
--- Passers-by use a half (#39, the owner's Q4).
+-- Passers-by use a half (#39, the owner's Q4). Only your own copy of a
+-- Blessing (a buff with a family) is ever worn off: another paladin's is
+-- theirs, whatever its time left, and one whose caster can't be read fails
+-- closed (#623, the owner's decision 15 on #611, as GroupBuffs keeps it).
 function Offers.WornOffBelow(aura, buff, share)
     if not IsSingleRank(buff, aura.spellId) then return false end
+    if buff.family and Util.CastByYou(aura.sourceUnit) ~= true then return false end
     local duration, left = TimesOf(aura)
     if not duration then return false end
     if left >= duration * share then return false end

@@ -223,7 +223,8 @@ end
 
 -- A copy (readable, of buff) that is half gone: a single rank yours can
 -- replace, whose times the game shows, with under half its full time left
--- (the owner, #39 Q4). It doesn't count as worn, so it's topped up.
+-- (the owner, #39 Q4). It doesn't count as worn, so it's topped up. A
+-- Blessing never is unless it's yours (#623, Offers.WornOffBelow).
 local function HalfGone(aura, buff)
     return ns.Offers.WornOffBelow(aura, buff, PassersBy.HALF)
 end
