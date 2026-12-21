@@ -214,6 +214,19 @@ describe("Greater Blessings in buff mode (#41)", function()
             assert.are.equal("Ann Vale: Greater Blessing of Kings", armed())
         end)
 
+        it("is not offered over another paladin's copy of it, running low or a stranger's (#611, decision 15)",
+            function()
+            for _, source in ipairs({ "raid1", false }) do
+                boot()
+                raid(WARRIORS)
+                wow.wearBuff("raid3", KINGS, { source = source })
+                wow.advance(3400) -- 200 s left: under the Top up time
+                assert.are.equal("Ann Vale: Blessing of Kings", armed(), tostring(source))
+                assert.is_truthy(button.subtitle:GetText():find("Blessing is another paladin's", 1, true),
+                    button.subtitle:GetText())
+            end
+        end)
+
         it("is not offered when whose Blessing it is can't be told", function()
             boot()
             raid(WARRIORS)

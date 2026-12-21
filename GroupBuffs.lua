@@ -60,8 +60,9 @@
 -- Never over anything stronger than a rank you know
 -- (BuffData.CanReplace: #41's rule, and the game would refuse it), and the
 -- one-Blessing rule stands. Two paladins need no split (#611): a Blessing
--- another paladin put up is a buff the member wears, so each of you gives
--- them a different one, and nothing is shared out between copies.
+-- another paladin put up is a buff the member wears, running low or not
+-- and in a round too (Wears), so each of you gives them a different one,
+-- and nothing is shared out between copies.
 local _, ns = ...
 local Util = ns.Util
 local Read = Util.ReadGameValues
@@ -329,7 +330,8 @@ end
 -- member rather than leave it be (#256): true when someone outside the group
 -- put it up, or the round recasts it (yours or a member's, old enough);
 -- false otherwise, and for anything stronger than a rank you know; nil when
--- who cast it can't be read.
+-- who cast it can't be read. Never asked for another paladin's Blessing:
+-- Wears leaves those be (#611).
 local function Renews(member, buff, aura, units)
     if not ns.BuffData.CanReplace(buff, aura.spellId) then return false end
     local who = CasterOf(aura.sourceUnit, units)
@@ -359,7 +361,13 @@ local function Wears(member, buff, units)
             -- caster that can't be read (#256). For Missing too (#397):
             -- what the button would top up is running low.
             local renews
-            if RunningLow(aura, buff) then
+            -- Another paladin's Blessing is theirs, low or not, and in a
+            -- round too: none is cast over a Blessing already there (#611,
+            -- the owner's decision 15). They get your next one. A caster
+            -- that can't be read goes the usual way, which fails closed.
+            local caster = buff.family and CasterOf(aura.sourceUnit, units)
+            local others = caster == "group" or caster == "outside"
+            if not others and RunningLow(aura, buff) then
                 renews = CasterOf(aura.sourceUnit, units) ~= nil or nil
                 if renews and presentOnly then
                     -- When it was put up, so a recast can be told (#397).
@@ -370,6 +378,8 @@ local function Wears(member, buff, units)
                 -- Any other copy at all is worn when only a missing (or
                 -- low) buff counts (#272), noting when it was put up.
                 presentOnly[member.name .. "\1" .. buff.key] = AppliedAt(aura) or true
+                return true
+            elseif others then
                 return true
             else
                 renews = Renews(member, buff, aura, units)
@@ -382,8 +392,9 @@ local function Wears(member, buff, units)
 end
 
 -- Why a group version of buff mustn't cover this member (#256), or nil: it
--- would replace a buff of theirs whose caster can't be read, or another
--- member's that isn't running low (and the round doesn't recast), or they
+-- would replace a buff of theirs whose caster can't be read, another
+-- paladin's Blessing (#611), or another member's buff that isn't running
+-- low (and the round doesn't recast), or they
 -- wear buffs that can't be read at all. A group version covers everyone in its
 -- party (in a raid, the whole raid: #611) or class, not only those missing
 -- the buff.
@@ -404,6 +415,8 @@ local function CoverBlocked(entry, buff, units, equals)
         if ns.BuffData.Covers(buff, id) and not (at and equalsAt and at < equalsAt) then
             local caster = CasterOf(aura.sourceUnit, units)
             if caster == nil then return "can't tell who cast " .. who .. " buff" end
+            -- Another paladin's Blessing is always theirs (#611, decision 15).
+            if buff.family and caster ~= "you" then return who .. " Blessing is another paladin's" end
             -- Another member's buff is theirs until it runs low, or the
             -- round recasts it (#256, the owner).
             if caster == "group" and not RunningLow(aura, buff)

@@ -180,6 +180,34 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
         assert.are.equal("kings", model.player[BOB])
     end)
 
+    it("Bob's Kings running low is still his: you give Wisdom, never Kings over it (white, top-up #42)", function()
+        boot()
+        for _, token in ipairs(TOKENS) do Land(token, "kings", BOB) end
+        wow.advance(3400) -- 200 s left: under the Top up time
+        ns.BuffButton.Refresh()
+        for _ = 1, 5 do
+            local g = press()
+            assert.is_not_nil(g)
+            assert.are.equal("wisdom", g.key, g.token)
+        end
+        assert.is_nil(press())
+    end)
+
+    it("a round doesn't recast Bob's Kings: you give Wisdom (white, rounds #256)", function()
+        boot()
+        for _, token in ipairs(TOKENS) do Land(token, "kings", BOB) end
+        wow.advance(1200) -- his went up 20 minutes before the round
+        wow.enterDungeon(409, "Molten Core", "raid")
+        wow.advance(0)
+        ns.BuffButton.Refresh()
+        for _ = 1, 5 do
+            local g = press()
+            assert.is_not_nil(g)
+            assert.are.equal("wisdom", g.key, g.token)
+        end
+        assert.is_nil(press())
+    end)
+
     it("your aura on them is no Blessing of yours: they're still given one (white)", function()
         boot()
         -- Devotion Aura (rank 1, 465) shows on everyone in its reach, cast

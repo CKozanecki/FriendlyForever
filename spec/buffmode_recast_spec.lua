@@ -498,20 +498,20 @@ describe("What buff mode recasts (#256)", function()
     end)
 
     describe("in a raid with another paladin: no split, the one-Blessing rule (white, #611)", function()
-        it("recasts over a stranger's Blessing, leaves another member's alone and gives your next one", function()
+        it("leaves a stranger's Blessing and another member's alone, and gives your next one", function()
             boot({ class = "PALADIN", known = { [KINGS] = true, [MIGHT_1] = true }, order = { "kings", "might" } })
             group("raid", { "Ann-Vale", "Cid-Rock", "Pal-Dine" })
-            wow.wearBuff("raid1", KINGS, { source = false })   -- a stranger's: yours goes over it
+            wow.wearBuff("raid1", KINGS, { source = false })   -- a stranger's: none is cast over it
             wow.wearBuff("raid2", KINGS, { source = "raid3" }) -- the other paladin's: left alone
             wow.wearBuff("raid3", KINGS, { source = "raid3" })
             wow.wearBuff("raid3", MIGHT_1, { source = "player" }) -- Pal has yours already
             local cast = press()
             assert.are.equal("Ann-Vale", cast.target)
-            assert.are.equal(KINGS, cast.id)
+            assert.are.equal(MIGHT_1, cast.id, "Kings is there, a stranger's: yours is Might")
             cast = press()
             assert.are.equal("Cid-Rock", cast.target)
             assert.are.equal(MIGHT_1, cast.id, "Kings is there, the other paladin's: yours is Might")
-            assert.is_nil(press(), "Ann has your Kings: Might would replace it")
+            assert.is_nil(press(), "everyone has one of yours")
         end)
     end)
 
