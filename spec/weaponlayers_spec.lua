@@ -231,6 +231,20 @@ describe("Two weapon buffs per hand (#619)", function()
             assert.are.equal("/use item:20844\n/use 16", macro(), "still not shown: offered again")
         end)
 
+        it("counts each layer that landed apart: a second landing never frees the first", function()
+            boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "sharpening",
+                items = { [W.deadlyPoison5] = 2, [W.denseSharpeningStone] = 2 } })
+            press()
+            slow()
+            wow.advance(3)
+            assert.are.equal("/use item:12404\n/use 16", macro())
+            press()
+            wow.advance(1)
+            assert.is_nil(macro(), "neither again while the game is slow to show them")
+            wow.advance(ns.WeaponBuffs.JUST_GIVEN_SECONDS - 3)
+            assert.are.equal("/use item:20844\n/use 16", macro(), "the poison's time is up: offered again")
+        end)
+
         it("holds the whole hand for one of a kind it doesn't know", function()
             boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "sharpening",
                 items = { [W.deadlyPoison5] = 1, [W.denseSharpeningStone] = 1 } })

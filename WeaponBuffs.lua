@@ -194,8 +194,9 @@ end
 -- The game's item class for weapons (Enum.ItemClass.Weapon).
 local WEAPON_CLASS = 2
 
--- [slot] = { at = GetTime(), kind } a weapon buff of kind (true: unknown)
--- landed on it: until the game shows it, that layer counts as holding it (#619)
+-- [slot .. layer] = { at = GetTime(), kind } a weapon buff of kind (true:
+-- unknown) landed there: until the game shows it, that layer counts as
+-- holding it (#619)
 local justGiven = {}
 -- [slot .. layer] = { weapon = item ID, kind = kind key, count, at = GetTime() }: the game's refusals
 local refused = {}
@@ -215,6 +216,14 @@ end
 
 local function Recently(at, seconds)
     return at ~= nil and GetTime() - at < seconds
+end
+
+-- The kind that landed a moment ago in a hand's layer (imbue: the imbue
+-- layer), if any.
+local function Landed(slot, imbue)
+    local given = justGiven[RefusalKey(slot, imbue)]
+    if given and Recently(given.at, WeaponBuffs.JUST_GIVEN_SECONDS) then return given.kind end
+    return nil
 end
 
 -- All of fn's answers, as { n = count, ... }, or nil when it can't be asked
@@ -525,15 +534,11 @@ function WeaponBuffs.Next(out)
         local mine, other
         if layers then
             mine, other = layers[kind.imbue and "imbue" or "stone"], layers[kind.imbue and "stone" or "imbue"]
-            -- A weapon buff that landed a moment ago, in its layer, until the game shows it.
-            local given = justGiven[hand.slot]
-            local landed = given and Recently(given.at, WeaponBuffs.JUST_GIVEN_SECONDS) and given.kind
-            -- One of unknown kind (true) holds both layers.
-            if landed == true or (landed and (landed.imbue == true) == (kind.imbue == true)) then
-                mine = mine or landed
-            elseif landed then other = other or landed end
-            -- The other layer as it will be once this look's offer for it lands.
-            other = other or offered[hand.slot] or false
+            -- A weapon buff that landed a moment ago counts in its layer until
+            -- the game shows it; the other layer as it will be once this
+            -- look's offer for it lands.
+            mine = mine or Landed(hand.slot, kind.imbue)
+            other = other or Landed(hand.slot, not kind.imbue) or offered[hand.slot] or false
         end
         local offer, why, waits, weapon
         local key = RefusalKey(hand.slot, kind.imbue)
@@ -604,7 +609,10 @@ function WeaponBuffs.NoteGiven(slot, kind)
     if CREATE_OF[kind] then return true end
     -- Its layer's refusals end at the next look, which counts it covered;
     -- the other layer's still hold (#619).
-    justGiven[slot] = { at = GetTime(), kind = WeaponBuffs.KINDS[kind] or true }
+    -- One of unknown kind (true) is kept in the stone layer: it shares the
+    -- hand with nothing, so it holds both.
+    local given = WeaponBuffs.KINDS[kind]
+    justGiven[RefusalKey(slot, given and given.imbue)] = { at = GetTime(), kind = given or true }
     return false
 end
 
