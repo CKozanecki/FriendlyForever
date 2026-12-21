@@ -265,13 +265,13 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
 
     it("a storm of presses, in any order, with races, a stranger, time passing and a round, never casts over "
         .. "another's Blessing, and ends with each member wearing one from each paladin, different (red)", function()
-        local reach = { mine = 0, bob = 0, race = 0, replacedYours = 0, stranger = 0, bobLow = 0, bobLowFirst = 0, bobRound = 0,
-            topUp = 0, dispelled = 0 }
+        local reach = { mine = 0, bob = 0, race = 0, replacedYours = 0, stranger = 0, bobLow = 0, bobLowFirst = 0,
+            bobRound = 0, bobRoundFirst = 0, topUp = 0, dispelled = 0 }
         local ORDERS = {
             { "kings", "wisdom", "might" }, { "wisdom", "kings", "might" }, { "might", "wisdom", "kings" },
             { "kings", "might", "wisdom" },
         }
-        local LOW = 300 -- the Top up time
+        local LOW = 300 -- the Top up time, and how far before a round a buff is old (SYNCED_SECONDS)
         local function rank(order, key)
             for i, k in ipairs(order) do
                 if k == key then return i end
@@ -281,42 +281,81 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
             random.seed(seed)
             local myOrder, bobOrder = ORDERS[random.random(#ORDERS)], ORDERS[random.random(#ORDERS)]
             boot(myOrder)
-            local roundAt -- when you entered the raid instance (a round began)
-            for step = 1, 60 do
-                Prune()
-                local roll = random.random(1, 12)
-                if roll <= 4 then
-                    local g = press()
-                    if g then
-                        reach.mine = reach.mine + 1
-                        -- Judged on what they wore before the cast, from the spec's record.
-                        local label = string.format("seed %d step %d: you gave %s to %s", seed, step, g.key, g.token)
-                        -- Your own copy may be topped up; never another of yours on top.
-                        assert.is_true(g.wore.player == nil or g.wore.player == g.key,
-                            label .. " over your " .. tostring(g.wore.player))
-                        if g.wore.player == g.key then reach.topUp = reach.topUp + 1 end
-                        for source, k in pairs(g.wore) do
-                            if source ~= "player" then
-                                assert.are_not.equal(g.key, k, label .. " over " .. source .. "'s")
-                                -- The states the rule must hold in, giving them a new one of
-                                -- yours: Bob's copy running low or old at a round, or a stranger's.
-                                if g.wore.player == nil then
-                                    if source == BOB and g.left[source] < LOW then
-                                        reach.bobLow = reach.bobLow + 1
-                                        -- His low copy comes before yours in your order:
-                                        -- a top-up of anyone's copy would have given it.
-                                        if rank(myOrder, k) < rank(myOrder, g.key) then
-                                            reach.bobLowFirst = reach.bobLowFirst + 1
-                                        end
-                                    end
-                                    if source == BOB and roundAt and g.since[source] < roundAt - LOW then
-                                        reach.bobRound = reach.bobRound + 1
-                                    end
-                                    if source == STRANGER then reach.stranger = reach.stranger + 1 end
+            local roundAt -- when you entered the raid instance (a round began; nobody pulls, so it lasts)
+            local roundFirst = 0 -- this seed's presses in the round case (below)
+
+            -- One press, judged on what they wore before the cast, from the spec's record.
+            local function judgedPress(label)
+                local g = press()
+                if not g then return nil end
+                reach.mine = reach.mine + 1
+                label = string.format("seed %d %s: you gave %s to %s", seed, label, g.key, g.token)
+                -- Your own copy may be topped up; never another of yours on top.
+                assert.is_true(g.wore.player == nil or g.wore.player == g.key,
+                    label .. " over your " .. tostring(g.wore.player))
+                if g.wore.player == g.key then reach.topUp = reach.topUp + 1 end
+                for source, k in pairs(g.wore) do
+                    if source ~= "player" then
+                        assert.are_not.equal(g.key, k, label .. " over " .. source .. "'s")
+                        -- The states the rule must hold in, giving them a new one of
+                        -- yours: Bob's copy running low or old at a round, or a
+                        -- stranger's. "First": his key comes before the one you
+                        -- gave in your order, so a cast over his would have given it.
+                        if g.wore.player == nil then
+                            local first = rank(myOrder, k) < rank(myOrder, g.key)
+                            if source == BOB and g.left[source] < LOW then
+                                reach.bobLow = reach.bobLow + 1
+                                if first then reach.bobLowFirst = reach.bobLowFirst + 1 end
+                            end
+                            if source == BOB and roundAt and g.since[source] < roundAt - LOW then
+                                reach.bobRound = reach.bobRound + 1
+                                if first then
+                                    reach.bobRoundFirst = reach.bobRoundFirst + 1
+                                    roundFirst = roundFirst + 1
                                 end
                             end
+                            if source == STRANGER then reach.stranger = reach.stranger + 1 end
                         end
                     end
+                end
+                return g
+            end
+
+            -- Someone loses yours and wears Bob's copy of your first Blessing,
+            -- put up before the round and far from running low: the round case.
+            local function stageRound()
+                local token = TOKENS[random.random(#TOKENS)]
+                local at = roundAt - LOW - random.random(30, 600)
+                if at + FULL - wow.now < 2 * LOW then return end -- it would be running low
+                model[token].player, since[token].player = nil, nil
+                Land(token, myOrder[1], BOB)
+                since[token][BOB] = at
+                Apply(token)
+                ns.BuffButton.Refresh()
+                -- You press on, as anyone entering an instance does; a note
+                -- ("Already done by Bob") holds the key a moment, so look again.
+                for i = 1, #TOKENS do
+                    if not judgedPress("in the round, press " .. i) then
+                        wow.advance(ns.BuffButton.RECHECK_SECONDS)
+                        ns.BuffButton.Refresh()
+                        if not judgedPress("in the round, press " .. i .. ", again") then break end
+                    end
+                end
+            end
+
+            local function enterRound()
+                roundAt = wow.now
+                wow.enterDungeon(409, "Molten Core", "raid")
+                wow.advance(0)
+                stageRound()
+            end
+
+            for step = 1, 60 do
+                Prune()
+                if step == 30 and not roundAt then enterRound() end
+                local roll = random.random(1, 12)
+                if roll <= 4 then
+                    judgedPress("step " .. step)
                 elseif roll <= 6 then
                     if bobGives(TOKENS[random.random(#TOKENS)], bobOrder) then reach.bob = reach.bob + 1 end
                 elseif roll == 7 then
@@ -339,7 +378,18 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
                     wow.advance(random.random(60, FULL - 200))
                     Prune()
                     ns.BuffButton.Refresh()
-                elseif roll == 12 then
+                elseif roll == 10 then
+                    if not roundAt then enterRound() else stageRound() end
+                elseif roll == 11 then
+                    -- Someone loses your Blessing (dispelled, or cancelled).
+                    local token = TOKENS[random.random(#TOKENS)]
+                    if model[token].player then
+                        model[token].player, since[token].player = nil, nil
+                        Apply(token)
+                        ns.BuffButton.Refresh()
+                        reach.dispelled = reach.dispelled + 1
+                    end
+                else
                     -- Someone wears a Blessing Bob gave them long ago (before
                     -- they joined, say), near its end, and lost yours.
                     local token = TOKENS[random.random(#TOKENS)]
@@ -350,33 +400,27 @@ describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", f
                         Apply(token)
                         ns.BuffButton.Refresh()
                     end
-                elseif roll == 11 then
-                    -- Someone loses your Blessing (dispelled, or cancelled).
-                    local token = TOKENS[random.random(#TOKENS)]
-                    if model[token].player then
-                        model[token].player, since[token].player = nil, nil
-                        Apply(token)
-                        ns.BuffButton.Refresh()
-                        reach.dispelled = reach.dispelled + 1
-                    end
-                elseif not roundAt then
-                    -- You enter a raid instance: a round begins.
-                    roundAt = wow.now
-                    wow.enterDungeon(409, "Molten Core", "raid")
-                    wow.advance(0)
-                    ns.BuffButton.Refresh()
                 end
             end
-            -- Then both finish, Bob as his copy would and you by the key.
-            for _ = 1, 20 do
+            -- Then both finish, Bob as his copy would and you by the key. A
+            -- note ("Already done by Bob") holds the key for a moment, so look
+            -- again before deciding nothing is left.
+            for round = 1, 20 do
                 Prune()
                 local any = false
                 for _, token in ipairs(TOKENS) do
                     if bobGives(token, bobOrder) then any = true end
                 end
-                while press() do any = true end
+                while judgedPress("settling " .. round) do any = true end
+                if not any then
+                    wow.advance(ns.BuffButton.RECHECK_SECONDS)
+                    Prune()
+                    ns.BuffButton.Refresh()
+                    while judgedPress("settling " .. round .. ", again") do any = true end
+                end
                 if not any then break end
             end
+            assert.is_true(roundFirst > 0, "seed " .. seed .. ": the round case never happened")
             settledWell("seed " .. seed)
             for _, cast in ipairs(wow.casts) do assert.is_nil(cast.failed, "seed " .. seed) end
             assert.are.same({}, wow.errors, "seed " .. seed)
