@@ -41,9 +41,10 @@ describe("Two weapon buffs per hand (#619)", function()
     local ns, button
 
     -- opts: class, stone and imbue (the main hand's kinds), offStone and
-    -- offImbue, gear (the main hand's weapon), items, known, before.
+    -- offImbue, gear (the main hand's weapon), items, known, before; auto:
+    -- buff mode turned on by a trigger, not by you.
     local function boot(opts)
-        ns = wow.boot({ db = { buffBack = { weaponBuffs = true, weaponMain = opts.stone or "none",
+        ns = wow.boot({ autoBuffMode = opts.auto, db = { buffBack = { weaponBuffs = true, weaponMain = opts.stone or "none",
             weaponOff = opts.offStone or "none", weaponMainImbue = opts.imbue or "none",
             weaponOffImbue = opts.offImbue or "none" } }, buffSelf = true, before = function(state)
             state.class = opts.class
@@ -54,7 +55,7 @@ describe("Two weapon buffs per hand (#619)", function()
             if opts.before then opts.before(state) end
         end })
         button = ns.BuffButton.Frame()
-        slash("buffmode on")
+        if opts.auto then ns.BuffMode.Set(true, { auto = true, why = "a trigger" }) else slash("buffmode on") end
     end
     local function macro()
         ns.BuffButton.Refresh()
@@ -190,6 +191,65 @@ describe("Two weapon buffs per hand (#619)", function()
             ns.db.buffBack.weaponMainImbue = "sharpening"
             ns.db.buffBack.weaponMain = "deadlyPoison"
             assert.is_nil(macro())
+        end)
+    end)
+
+    describe("a weapon buff that just landed (white)", function()
+        -- The game slow to show what landed: the hand reads bare.
+        local function slow() _G.C_Item.GetWeaponEnchantInfo = function() return {} end end
+
+        it("keeps a trigger's buff mode on for the hand's other layer, offered at once", function()
+            boot({ class = "SHAMAN", imbue = "rockbiter", stone = "sharpening", known = { ROCKBITER_6 },
+                items = { [W.denseSharpeningStone] = 1 }, auto = true })
+            ns.db.buffBack.autoOffDone = true
+            assert.is_true(ns.BuffMode.IsAuto())
+            assert.are.equal(IMBUES.SHAMAN.macro, macro())
+            press()
+            ns.BuffButton.Refresh()
+            assert.is_true(ns.BuffMode.IsOn(), "the stone is still to come")
+            assert.are.equal("/use item:12404\n/use 16", macro())
+            press()
+            ns.BuffButton.Refresh()
+            assert.is_false(ns.BuffMode.IsOn(), "both on: done")
+        end)
+
+        it("counts it in its layer until the game shows it: the other layer only if they share the hand", function()
+            boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "sharpening",
+                items = { [W.deadlyPoison5] = 2, [W.denseSharpeningStone] = 1 } })
+            press()
+            slow()
+            assert.are.equal("/use item:12404\n/use 16", macro(), "the stone, never the poison again")
+            boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "wizardOil",
+                items = { [W.deadlyPoison5] = 2, [W.brilliantWizardOil] = 1 } })
+            press()
+            slow()
+            assert.is_nil(macro())
+            local _, reason, settled = ns.WeaponBuffs.Next()
+            assert.are.equal("your Deadly Poison on your main hand doesn't share it with Wizard oil", reason)
+            assert.is_true(settled)
+            settle()
+            assert.are.equal("/use item:20844\n/use 16", macro(), "still not shown: offered again")
+        end)
+
+        it("holds the whole hand for one of a kind it doesn't know", function()
+            boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "sharpening",
+                items = { [W.deadlyPoison5] = 1, [W.denseSharpeningStone] = 1 } })
+            ns.WeaponBuffs.NoteGiven(16, "somethingNew")
+            assert.is_nil(macro())
+            settle()
+            assert.are.equal("/use item:20844\n/use 16", macro())
+        end)
+
+        it("keeps the other layer's refusals when one lands", function()
+            boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "sharpening",
+                items = { [W.deadlyPoison5] = 1, [W.denseSharpeningStone] = 1 } })
+            ns.WeaponBuffs.NoteRefused(16, wow.GEAR.sword, "sharpening")
+            ns.WeaponBuffs.NoteRefused(16, wow.GEAR.sword, "sharpening")
+            press()
+            assert.are.equal(2630, wow.enchantOn(16, "imbue").id)
+            settle()
+            assert.is_nil(macro(), "the stone stays stopped")
+            assert.matches("refused your", why(), 1, true)
         end)
     end)
 

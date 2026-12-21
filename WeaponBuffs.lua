@@ -194,7 +194,9 @@ end
 -- The game's item class for weapons (Enum.ItemClass.Weapon).
 local WEAPON_CLASS = 2
 
-local justGiven = {} -- [slot] = GetTime() a weapon buff landed on it
+-- [slot] = { at = GetTime(), kind } a weapon buff of kind (true: unknown)
+-- landed on it: until the game shows it, that layer counts as holding it (#619)
+local justGiven = {}
 -- [slot .. layer] = { weapon = item ID, kind = kind key, count, at = GetTime() }: the game's refusals
 local refused = {}
 local skippedAt      -- GetTime() you right-clicked a weapon buff
@@ -523,6 +525,13 @@ function WeaponBuffs.Next(out)
         local mine, other
         if layers then
             mine, other = layers[kind.imbue and "imbue" or "stone"], layers[kind.imbue and "stone" or "imbue"]
+            -- A weapon buff that landed a moment ago, in its layer, until the game shows it.
+            local given = justGiven[hand.slot]
+            local landed = given and Recently(given.at, WeaponBuffs.JUST_GIVEN_SECONDS) and given.kind
+            -- One of unknown kind (true) holds both layers.
+            if landed == true or (landed and (landed.imbue == true) == (kind.imbue == true)) then
+                mine = mine or landed
+            elseif landed then other = other or landed end
             -- The other layer as it will be once this look's offer for it lands.
             other = other or offered[hand.slot] or false
         end
@@ -535,7 +544,7 @@ function WeaponBuffs.Next(out)
         elseif not mine and other and (other == true or not WeaponBuffs.Stacks(kind, other)) then
             why, waits = "your " .. (other == true and "weapon buff" or other.label) .. " on your " .. hand.words
                 .. " doesn't share it with " .. kind.label, false
-        elseif not mine and not Recently(justGiven[hand.slot], WeaponBuffs.JUST_GIVEN_SECONDS) then
+        elseif not mine then
             weapon = WeaponIn(hand)
             if weapon == nil then
                 why, waits = "can't tell what's in your " .. hand.words, true
@@ -593,8 +602,9 @@ end
 -- nothing on the hand yet, so its next look offers to apply it.
 function WeaponBuffs.NoteGiven(slot, kind)
     if CREATE_OF[kind] then return true end
-    justGiven[slot] = GetTime()
-    refused[RefusalKey(slot, true)], refused[RefusalKey(slot, false)] = nil, nil
+    -- Its layer's refusals end at the next look, which counts it covered;
+    -- the other layer's still hold (#619).
+    justGiven[slot] = { at = GetTime(), kind = WeaponBuffs.KINDS[kind] or true }
     return false
 end
 
