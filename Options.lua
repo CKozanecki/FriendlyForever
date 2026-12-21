@@ -1967,8 +1967,9 @@ end
 
 Options.WEAPON_HELP = "In buff mode, once your favours, your group and your self-buffs are done, "
     .. "the button offers the kind you choose for a hand that has none on it: the best one you carry and can "
-    .. "use. One click on the button puts it on: buff mode's key never uses an item (a shaman's imbue goes on "
-    .. "with it, as any buff). Nothing is ever put on by itself. Right-click skips your weapon buffs for 5 minutes."
+    .. "use. One click on the button puts it on: buff mode's key never uses an item (a spell, a shaman's imbue or "
+    .. "a warlock's Create Firestone or Create Spellstone, goes with it, as any buff). Nothing is ever put on by "
+    .. "itself. Right-click skips your weapon buffs for 5 minutes."
 Options.WEAPON_KIND_TEXT = { none = "nothing" }
 
 -- The hand's chosen kind, read from a section that may be damaged (#330).
@@ -1976,27 +1977,38 @@ local function WeaponKind(field)
     return Config.Field("buffBack", field)
 end
 
--- A dropdown of the kinds your class may use on a hand (all of them when
--- your class can't be read).
-local function WeaponDropdown(parent, slot, field)
-    local _, class = ns.Util.ReadGameValues(UnitClass, "player")
+-- A dropdown of the kinds of a layer (imbue: the imbue layer, #619) your
+-- class may use on a hand (all of them when your class can't be read), and
+-- how many that is.
+local function WeaponDropdown(parent, class, slot, field, imbue)
     local order = { "none" }
     local texts = { none = Options.WEAPON_KIND_TEXT.none }
-    for _, key in ipairs(ns.WeaponBuffs.KindsFor(type(class) == "string" and class or nil, slot)) do
+    local kinds = ns.WeaponBuffs.KindsFor(class, slot, imbue)
+    for _, key in ipairs(kinds) do
         order[#order + 1] = key
         texts[key] = ns.WeaponBuffs.KINDS[key].label
     end
     -- Without a class every class's kinds are listed; a dropdown always
     -- shows the current choice, even one the list doesn't hold.
-    for _, key in ipairs(Config.WEAPON_KINDS) do
+    for _, key in ipairs(imbue and Config.WEAPON_IMBUE_KINDS or Config.WEAPON_KINDS) do
         if not texts[key] then texts[key] = ns.WeaponBuffs.KINDS[key].label end
     end
     return Dropdown(parent, order, texts, 200, function() return WeaponKind(field) end, function(value)
         BuffBack()[field] = value
         Options.Refresh()
         ns.BuffButton.Refresh()
-    end)
+    end), #kinds
 end
+
+-- The weapon page's rows, in order: each hand's stone or oil, then its
+-- imbue (#619). Options.widgets.weapon[key] is the dropdown, [key .. "Label"]
+-- its label.
+Options.WEAPON_ROWS = {
+    { key = "main", text = "Main hand:", slot = 16, field = "weaponMain" },
+    { key = "mainImbue", text = "Main hand imbue:", slot = 16, field = "weaponMainImbue", imbue = true },
+    { key = "off", text = "Off hand:", slot = 17, field = "weaponOff" },
+    { key = "offImbue", text = "Off hand imbue:", slot = 17, field = "weaponOffImbue", imbue = true },
+}
 
 -- Your food (#544): the list shows the foods that give Well Fed you carry
 -- now, the highest level first, at most FOOD_ROWS of them, and your choice
@@ -2059,16 +2071,32 @@ function Options.CreateWeaponPage()
         ns.BuffButton.Refresh()
     end)
     w.enabled:SetPoint("TOPLEFT", w.help, "BOTTOMLEFT", -4, -10)
-    w.mainLabel = Label(page, "Main hand:")
-    w.mainLabel:SetPoint("TOPLEFT", w.enabled, "BOTTOMLEFT", 4, -16)
-    w.main = WeaponDropdown(page, 16, "weaponMain")
-    w.main:SetPoint("LEFT", w.mainLabel, "LEFT", 80, 0)
-    w.offLabel = Label(page, "Off hand:")
-    w.offLabel:SetPoint("TOPLEFT", w.mainLabel, "BOTTOMLEFT", 0, -18)
-    w.off = WeaponDropdown(page, 17, "weaponOff")
-    w.off:SetPoint("LEFT", w.offLabel, "LEFT", 80, 0)
-    w.note = Note(page, w.offLabel, "Stones and oils for anyone, poisons for rogues, a shaman's imbues for the "
-        .. "main hand. A hand whose weapon has its own Use is left for you to do by hand. In a druid's form or "
+    -- A row of a layer your class has no kind for is hidden (#619): every
+    -- class has stones and oils; rogues (poisons), shamans and warlocks have
+    -- imbues.
+    local _, class = ns.Util.ReadGameValues(UnitClass, "player")
+    class = type(class) == "string" and class or nil
+    local above, gap = w.enabled, { 4, -16 }
+    for _, row in ipairs(Options.WEAPON_ROWS) do
+        local label = Label(page, row.text)
+        local dd, kinds = WeaponDropdown(page, class, row.slot, row.field, row.imbue)
+        dd:SetPoint("LEFT", label, "LEFT", 130, 0)
+        w[row.key .. "Label"], w[row.key] = label, dd
+        if kinds > 0 then
+            label:SetPoint("TOPLEFT", above, "BOTTOMLEFT", gap[1], gap[2])
+            above, gap = label, { 0, -18 }
+        else
+            label:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+            label:Hide()
+            dd:Hide()
+        end
+    end
+    w.note = Note(page, above, "Stones and oils for anyone; poisons for rogues; a shaman's imbues, and a "
+        .. "warlock's Firestone or Spellstone, for the main hand (with none in your bags, the button casts Create "
+        .. "Firestone or Create Spellstone first). Both layers go on one hand only where Forever lets them share it: "
+        .. "a shaman's imbue with a sharpening stone, weightstone or wizard oil; a poison with a sharpening stone or "
+        .. "weightstone; a Firestone or Spellstone with wizard oil. Otherwise the second waits until the first wears "
+        .. "off. A hand whose weapon has its own Use is left for you to do by hand. In a druid's form or "
         .. "Ghost Wolf, a click may drop you out of the form to put it on, as doing it by hand would.")
     w.foodHelp = Note(page, w.note, Options.FOOD_HELP)
     w.foodEnabled = Checkbox(page, "Offer my food in buff mode, after my weapon buffs", function(on)
@@ -2088,8 +2116,7 @@ end
 FillWeapon = function()
     local w = widgets.weapon
     w.enabled:SetChecked(Config.Field("buffBack", "weaponBuffs") == true)
-    w.main.Fill()
-    w.off.Fill()
+    for _, row in ipairs(Options.WEAPON_ROWS) do w[row.key].Fill() end
     w.foodEnabled:SetChecked(Config.Field("buffBack", "foodBuffs") == true)
     w.food.SetChoices(Options.FoodChoices())
     w.food.Fill()

@@ -627,6 +627,10 @@ local function AnswerWeaponReads(saved)
     Replace(saved, _G, "GetWeaponEnchantInfo", function()
         return function() return false, 0, 0, 0, false, 0, 0, 0 end
     end)
+    -- What the addon reads (#619): each hand's enchants, none.
+    Replace(saved, _G.C_Item, "GetWeaponEnchantInfo", function()
+        return function() return {} end
+    end)
     Replace(saved, _G, "GetInventoryItemID", function(real)
         return function(unit, slot, ...)
             if unit == "player" and slot == W.slot then return W.weapon end

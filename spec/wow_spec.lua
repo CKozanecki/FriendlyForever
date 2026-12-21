@@ -1,4 +1,4 @@
--- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606, #611
+-- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606, #611, #614, #619
 -- The simulated client itself, where its test hooks could fool other specs.
 local wow = require("spec.support.wow")
 
@@ -1272,6 +1272,43 @@ describe("The simulated client's chat from players (#40)", function()
             assert.are.equal(60000, off[6])
             assert.are.equal(19, off[8])
             assert.is_false(off[9])
+        end)
+
+        it("keeps two layers a hand where they share it, and lists each, the imbue first (#619)", function()
+            wow.enchant(16, 1643, 60) -- a sharpening stone
+            wow.enchant(16, 1664, 30) -- Rockbiter: shares the hand with it
+            local list = _G.C_Item.GetWeaponEnchantInfo(0)
+            assert.are.equal(2, #list)
+            assert.are.same({ hasEnchant = true, enchantType = 3, timeLeft = 30000, charges = 0, enchantID = 1664,
+                enchantIconID = 134400 }, list[1])
+            assert.are.same({ 2, 1643 }, { list[2].enchantType, list[2].enchantID })
+            assert.are.same({}, _G.C_Item.GetWeaponEnchantInfo(1), "the off hand bare")
+            local old = { _G.GetWeaponEnchantInfo() }
+            assert.are.equal(1664, old[4], "the old reading: one a hand, the imbue first")
+            wow.enchant(16, 2629, 60) -- mana oil shares no hand: it replaces the stone, and the imbue goes
+            assert.are.equal(2629, wow.enchantOn(16, "stone").id)
+            assert.is_nil(wow.enchantOn(16, "imbue"))
+            wow.enchant(16, 2630, 60) -- a poison doesn't share it with mana oil either
+            assert.is_nil(wow.enchantOn(16, "stone"))
+            assert.are.equal(2630, wow.enchantOn(16, "imbue").id)
+            wow.enchant(16, 1703, 60) -- a weightstone does
+            assert.are.same({ 2630, 1703 }, { wow.enchantOn(16, "imbue").id, wow.enchantOn(16, "stone").id })
+            wow.state.weaponSecrets.enchantList = true
+            assert.is_true(_G.issecretvalue(_G.C_Item.GetWeaponEnchantInfo(0)))
+        end)
+
+        it("makes a stone with a warlock's Create spell, unless the game says it can't be cast (#619)", function()
+            wow.state.knownSpells[17953] = true
+            wow.runMacro("/cast Create Firestone")
+            assert.are.equal(1, wow.state.items[wow.WEAPON.majorFirestone])
+            assert.are.equal(1, #wow.created)
+            wow.state.unusable["Create Firestone"] = "other"
+            wow.runMacro("/cast Create Firestone")
+            assert.are.equal(1, wow.state.items[wow.WEAPON.majorFirestone])
+            wow.state.equipped[16] = wow.GEAR.sword
+            wow.runMacro("/use item:13701\n/use 16")
+            assert.are.equal(1825, wow.enchantOn(16, "imbue").id)
+            assert.are.equal(0, wow.state.items[wow.WEAPON.majorFirestone])
         end)
 
         it("puts an item on with /use item then /use 16, and fires a weapon's own Use only with nothing waiting", function()
@@ -2800,6 +2837,22 @@ describe("The simulated client's resurrection (#599)", function()
         assert.is_true(_G.issecretvalue((UnitCastingInfo("player"))))
         wow.state.castingInfoError = true
         assert.has_error(function() UnitCastingInfo("player") end)
+    end)
+
+    it("answers The Quick and the Dead's free window in both forms, and spends no mana in it (#614, white)", function()
+        boot(0)
+        wow.state.freeSpells = "empty"
+        assert.are.same({}, C_Spell.GetSpellPowerCost(REZ), "empty: no entry at all")
+        wow.state.freeSpells = "zero"
+        local cost = C_Spell.GetSpellPowerCost(REZ)
+        assert.are.equal(1, #cost, "zero: one mana entry")
+        assert.are.equal(0, cost[1].type)
+        assert.are.equal(0, cost[1].cost)
+        wow.killUnit("party1", { ghost = true })
+        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        assert.is_nil(wow.casts[1].failed, "no mana needed")
+        wow.advance(wow.RESURRECT_CAST_SECONDS + 0.1)
+        assert.are.equal(0, wow.state.mana)
     end)
 
     it("casts only on the dead, with the mana, for 10 seconds, on its way meanwhile; then spends the mana (white, black)", function()

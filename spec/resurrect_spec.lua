@@ -1,4 +1,4 @@
--- Spec: #599, #606
+-- Spec: #599, #606, #614
 -- The resurrect button (#606, the owner's decisions of 2026-12-10; first
 -- #599's "Resurrect with buff button"): off by default; on, a secure button
 -- of its own, just above the buff button, offers your out-of-combat
@@ -758,13 +758,72 @@ describe("The resurrect button (#606)", function()
             wow.state.costError = true
             notOffered("cost errors")
             wow.state.costError = nil
-            wow.state.costs = { [REZ.PRIEST] = {} }
-            notOffered("no cost entry")
-            wow.state.costs = { [REZ.PRIEST] = { { type = 3, name = "ENERGY", cost = 10 } } }
-            notOffered("a cost that isn't mana")
-            wow.state.costs = nil
+            -- #614: any entry that can't be read, or no list at all, refuses.
+            local readable = _G.C_Spell.GetSpellPowerCost
+            for what, answer in pairs({
+                ["no list"] = function() return nil end,
+                ["a secret list"] = function() return wow.secret({}) end,
+                ["a list that isn't one"] = function() return "free" end,
+                ["a secret entry"] = function() return { wow.secret({ type = 0, cost = 0 }) } end,
+                ["an entry that isn't one"] = function() return { "MANA" } end,
+                ["a secret kind"] = function() return { { type = wow.secret(0), cost = 0 } } end,
+                ["a secret cost"] = function() return { { type = 0, cost = wow.secret(0) } } end,
+                ["a secret cost on an entry that isn't mana"] = function()
+                    return { { type = 3, cost = wow.secret(10) } }
+                end,
+                ["a cost that isn't a number"] = function() return { { type = 0, cost = "0" } } end,
+                ["a negative cost"] = function() return { { type = 0, cost = -1 } } end,
+                ["a cost that is NaN"] = function() return { { type = 0, cost = 0 / 0 } } end,
+                ["an unreadable entry before a free one"] = function()
+                    return { { type = wow.secret(3), cost = 10 }, { type = 0, cost = 0 } }
+                end,
+            }) do
+                _G.C_Spell.GetSpellPowerCost = answer
+                notOffered(what)
+            end
+            _G.C_Spell.GetSpellPowerCost = readable
             refresh()
             assert.are.equal(rezMacro("party1"), macro())
+        end)
+
+        -- #614: The Quick and the Dead (a Legacy perk) makes your spells free
+        -- for a minute or two after you're resurrected. However the game says
+        -- so (no mana entry, or one of 0), the resurrection is offered with
+        -- no mana at all, and casts.
+        it("in a free window, with no mana entry or a mana entry of 0, with no mana: offered, and it casts (#614)",
+            function()
+                for _, form in ipairs({ "empty", "zero" }) do
+                    deadAnn({ mana = 0 })
+                    wow.state.freeSpells = form
+                    refresh()
+                    assert.are.equal(rezMacro("party1"), macro(), form)
+                    local cast = press()
+                    assert.are.equal(REZ.PRIEST, cast and cast.id, form)
+                    assert.is_nil(cast.failed, form)
+                    wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
+                    assert.are.equal(0, wow.state.mana, form .. ": nothing spent")
+                    wow.state.freeSpells = nil
+                end
+            end)
+
+        it("a readable list with no mana entry is free, whatever else it holds (#614)", function()
+            deadAnn({ mana = 0 })
+            wow.state.costs = { [REZ.PRIEST] = { { type = 3, name = "ENERGY", cost = 10 } } }
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro(), "an entry that isn't mana")
+            wow.state.costs = { [REZ.PRIEST] = {} }
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro(), "an empty list")
+        end)
+
+        it("outside the free window, its mana cost is checked as before (#614)", function()
+            local cost = wow.RESURRECT[REZ.PRIEST].cost
+            deadAnn({ mana = cost - 1 })
+            wow.state.freeSpells = "zero"
+            refresh()
+            assert.are.equal(rezMacro("party1"), macro(), "free")
+            wow.state.freeSpells = nil
+            notOffered("the window over: one short again")
         end)
 
         it("out of range, or when the game won't say", function()

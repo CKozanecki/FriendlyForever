@@ -130,6 +130,9 @@ end
 -- Its mana cost as the game gives it for the rank "/cast <name>" casts (by
 -- its ID, which the game and the UI simulator both take), or nil when that
 -- can't be read: the game's cost entry in mana (its full cost), a plain number.
+-- A readable list with no entry in mana, empty included, is free: 0 (#614,
+-- the Legacy perk The Quick and the Dead makes your spells free after you're
+-- resurrected). Any entry that can't be read is nil, as is no list at all.
 local function Cost(rank)
     local fn = C_Spell and C_Spell.GetSpellPowerCost
     if type(fn) ~= "function" then return nil end
@@ -144,8 +147,8 @@ local function Cost(rank)
             return cost
         end
     end
-    -- No entry in mana: a cost that isn't mana can't be compared with it.
-    return nil
+    -- No entry in mana: nothing to pay in mana (#614).
+    return 0
 end
 
 -- Your mana now, a plain number, or nil.

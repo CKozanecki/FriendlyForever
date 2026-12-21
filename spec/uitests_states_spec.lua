@@ -1,4 +1,4 @@
--- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599, #606, #611
+-- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599, #606, #611, #619
 -- The UI scenarios' game-event helpers (uitests/button_states.lua), run here
 -- against a stand-in for the simulator's A_Admin that records each call and
 -- event in order. They follow what wow-ui-sim does itself (its admin.rs and
@@ -293,7 +293,8 @@ end)
 describe("UI scenarios: a weapon buff picked in the list (#424)", function()
     local NAMES = { "GetWeaponEnchantInfo", "GetInventoryItemID", "GetItemInfoInstant", "GetItemSpell", "GetItemCount",
         "IsUsableItem" }
-    local ITEM_NAMES = { "GetItemInfoInstant", "GetItemSpell", "GetItemCount", "IsUsableItem", "GetItemNameByID" }
+    local ITEM_NAMES = { "GetItemInfoInstant", "GetItemSpell", "GetItemCount", "IsUsableItem", "GetItemNameByID",
+        "GetWeaponEnchantInfo" }
 
     -- The simulator's own functions, each answering its name, and a list
     -- with your weapon buff's row; put back after fn.
@@ -333,6 +334,8 @@ describe("UI scenarios: a weapon buff picked in the list (#424)", function()
             local enchants = { GetWeaponEnchantInfo() }
             assert.is_false(enchants[1], "the main hand has an enchant")
             assert.is_false(enchants[5], "the off hand has an enchant")
+            assert.are.same({}, _G.C_Item.GetWeaponEnchantInfo(0), "the main hand has an enchant (#619)")
+            assert.are.same({}, _G.C_Item.GetWeaponEnchantInfo(1), "the off hand has an enchant (#619)")
             assert.are.equal(W.weapon, GetInventoryItemID("player", W.slot))
             assert.are.equal("simulator's GetInventoryItemID", GetInventoryItemID("player", 17))
             assert.are.equal("simulator's GetInventoryItemID", GetInventoryItemID("target", W.slot))

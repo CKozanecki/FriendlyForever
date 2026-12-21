@@ -545,6 +545,12 @@ local function rezSpell(name, ids, costs, battle)
     nameSpell(name, ids)
     for i, id in ipairs(ids) do M.RESURRECT[id] = { cost = costs[i], battle = battle } end
 end
+-- What a resurrection costs now: nothing while state.freeSpells is set (the
+-- Legacy perk The Quick and the Dead's window, #614; see ASSUMPTIONS).
+local function rezCost(rez)
+    if M.state.freeSpells then return 0 end
+    return rez.cost
+end
 rezSpell("Resurrection", { 20770, 10881, 10880, 2010, 2006 }, { 1000, 800, 600, 380, 125 })
 rezSpell("Redemption", { 20773, 20772, 10324, 10322, 7328 }, { 1000, 800, 600, 380, 125 })
 rezSpell("Ancestral Spirit", { 20777, 20776, 20610, 20609, 2008 }, { 1000, 800, 600, 380, 125 })
@@ -667,16 +673,30 @@ for name, ids in pairs({
 -- Forever's own data (docs/forever-facts.md, "Weapon buffs"). Kept apart from
 -- the addon's table (WeaponBuffs.lua) so the specs check it rather than echo it.
 M.WEAPON = { brilliantWizardOil = 20749, lesserWizardOil = 20746, roughWeightstone = 3239,
-    denseWeightstone = 12643, denseSharpeningStone = 12404, instantPoison6 = 8928, deadlyPoison5 = 20844 }
+    denseWeightstone = 12643, denseSharpeningStone = 12404, instantPoison6 = 8928, deadlyPoison5 = 20844,
+    brilliantManaOil = 20748, majorFirestone = 13701, lesserFirestone = 1254, majorSpellstone = 13603 }
+-- family: what the game counts it as when two share a hand (#619, below).
+-- imbue: of the imbue layer (Forever's enchant effect 360), else a stone or
+-- oil (effect 54): docs/forever-facts.md, "Two weapon buffs on one hand".
 M.WEAPON_ITEMS = {
-    [20749] = { spell = 25122, spellName = "Brilliant Wizard Oil", enchant = 2628 },
-    [20746] = { spell = 25119, spellName = "Lesser Wizard Oil", enchant = 2626 },
-    [3239] = { spell = 3112, spellName = "Enhance Blunt Weapon", enchant = 19, fits = "blunt" },
-    [12643] = { spell = 16622, spellName = "Enhance Blunt Weapon V", enchant = 1703, fits = "blunt" },
-    [12404] = { spell = 16138, spellName = "Sharpen Blade V", enchant = 1643, fits = "blade" },
-    [8928] = { spell = 11340, spellName = "Instant Poison VI", enchant = 625 },
-    [20844] = { spell = 25351, spellName = "Deadly Poison V", enchant = 2630 },
+    [20749] = { spell = 25122, spellName = "Brilliant Wizard Oil", enchant = 2628, family = "wizardOil" },
+    [20746] = { spell = 25119, spellName = "Lesser Wizard Oil", enchant = 2626, family = "wizardOil" },
+    [20748] = { spell = 25123, spellName = "Brilliant Mana Oil", enchant = 2629, family = "manaOil" },
+    [3239] = { spell = 3112, spellName = "Enhance Blunt Weapon", enchant = 19, fits = "blunt", family = "weightstone" },
+    [12643] = { spell = 16622, spellName = "Enhance Blunt Weapon V", enchant = 1703, fits = "blunt",
+        family = "weightstone" },
+    [12404] = { spell = 16138, spellName = "Sharpen Blade V", enchant = 1643, fits = "blade", family = "sharpening" },
+    [8928] = { spell = 11340, spellName = "Instant Poison VI", enchant = 625, family = "poison", imbue = true },
+    [20844] = { spell = 25351, spellName = "Deadly Poison V", enchant = 2630, family = "poison", imbue = true },
+    [13701] = { spell = 17949, spellName = "Firestone", enchant = 1825, family = "warlock", imbue = true },
+    [1254] = { spell = 758, spellName = "Firestone", enchant = 1803, family = "warlock", imbue = true },
+    [13603] = { spell = 1237159, spellName = "Spellstone", enchant = 8061, family = "warlock", imbue = true },
 }
+-- A warlock's Create spells (#619): cast on yourself, each puts one stone
+-- in your bags. [spell ID] = the item it makes (Forever's data).
+M.CREATES = { [17953] = 13701, [6366] = 1254, [17728] = 13603 }
+nameSpell("Create Firestone", { 17953, 6366 })
+nameSpell("Create Spellstone", { 17728 })
 -- Every one lasts 30 minutes (Forever's data), imbues included.
 M.WEAPON_BUFF_SECONDS = 1800
 -- A shaman's imbues: cast on yourself, each puts its enchant on your main hand.
@@ -688,6 +708,18 @@ for name, ranks in pairs({ ["Rockbiter Weapon"] = { { 16316, 1664 }, { 10399, 50
         M.IMBUES[rank[1]] = rank[2]
     end
 end
+-- Two weapon buffs on one hand (#619): [enchant ID] = { family, imbue }, from
+-- the lists above. An imbue shares a hand with a stone or oil only where
+-- Blizzard says so (M.SHARES, docs/forever-facts.md); kept apart from the
+-- addon's table, so the specs check it rather than echo it.
+M.ENCHANT_FAMILY = {}
+for _, buff in pairs(M.WEAPON_ITEMS) do M.ENCHANT_FAMILY[buff.enchant] = { family = buff.family, imbue = buff.imbue } end
+for _, enchant in pairs(M.IMBUES) do M.ENCHANT_FAMILY[enchant] = { family = "shaman", imbue = true } end
+M.SHARES = {
+    shaman = { sharpening = true, weightstone = true, wizardOil = true },
+    poison = { sharpening = true, weightstone = true },
+    warlock = { wizardOil = true },
+}
 -- Things to wear: [item ID] = { class (2 a weapon, 4 armour), use = the name
 -- of its own Use effect, if it has one, edge = "blade" or "blunt" }. A stone
 -- goes only on the weapons its spell names (sharpening: a blade; weights: a
@@ -898,7 +930,28 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         in game, #409 says how to check each):
 --                         GetWeaponEnchantInfo gives has, ms left, charges
 --                         and enchant ID for slots 16, 17 and 18 in turn
---                         (the owner's dump: false at 1, 5 and 9 when bare).
+--                         (the owner's dump: false at 1, 5 and 9 when bare),
+--                         one per hand, an imbue before a stone or oil
+--                         (Forever's UI source, #619).
+--                         Two layers per hand (#619; Blizzard's class deep
+--                         dives say which share a hand, the rest
+--                         UNCONFIRMED in game, #620 says how to check):
+--                         C_Item.GetWeaponEnchantInfo(Enum.WeaponSlot) gives
+--                         a list with one entry per enchant on that hand
+--                         ({ hasEnchant, enchantType 2 for a stone or oil,
+--                         3 for an imbue, timeLeft, charges, enchantID,
+--                         enchantIconID }), the imbue first, an empty list
+--                         when bare. A shaman's imbue shares a hand with a
+--                         sharpening stone, weightstone or wizard oil, a
+--                         poison with a sharpening stone or weightstone, a
+--                         Firestone or Spellstone with wizard oil
+--                         (M.SHARES); any other pair doesn't, and the new one
+--                         replaces the other layer's (the pessimistic
+--                         reading). Two of one layer: the new replaces the
+--                         old. A Firestone or Spellstone goes on as a stone
+--                         does ("/use item:N" then "/use 16"); "/cast Create
+--                         Firestone" (or Spellstone) puts one in your bags,
+--                         unless state.unusable names it (no Soul Shard, say).
 --                         "/use item:N" then "/use 16" (or 17) puts item N
 --                         on that slot in one press, as a cast of the item's
 --                         spell; "/use 16" with no item waiting fires the
@@ -1138,6 +1191,12 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         (pessimistic), and UnitIsFeignDeath says so. The
 --                         costs are fixed numbers here; the game's are a
 --                         percent of base mana. [nocombat] holds out of a fight.
+--                         The Legacy perk The Quick and the Dead (#614;
+--                         UNCONFIRMED in game, #621 says how to check): while
+--                         state.freeSpells is set, a resurrection costs no
+--                         mana, and GetSpellPowerCost gives a list with no
+--                         mana entry ("empty", the pessimistic reading: no
+--                         number to compare) or a mana entry of 0 ("zero").
 --   Casts on members out of reach (#260): a cast on a unit that is hidden (out
 --                         of sight, or zoneOut) fails with "Target not in line
 --                         of sight", and one on a unit marked outOfRange with
@@ -1493,6 +1552,7 @@ M.LINE_OF_SIGHT_ERROR = "Target not in line of sight"
 
 local castCount = 0
 local imbue -- a shaman's imbue (#45), below
+local create -- a warlock's Create Firestone or Spellstone (#619), below
 local formStops -- whether your form stops an action (#45, #452), below
 local shift -- a form's spell (#495), below
 local function cast(args)
@@ -1539,6 +1599,8 @@ local function cast(args)
     end
     -- A shaman's imbue (#45) goes on your main hand.
     if M.IMBUES[id] then return imbue(id) end
+    -- A warlock's Create spell (#619) makes a stone.
+    if M.CREATES[id] then return create(id, name) end
     -- A form's spell (#495) shifts you.
     if M.FORM_STANCE[id] then return shift(id, bang) end
     -- Every buff here is "not while shapeshifted" in Forever's data (#452):
@@ -1597,7 +1659,7 @@ local function cast(args)
     -- (#599; Classic's text, see ASSUMPTIONS).
     if not failure and M.state.casting then failure = M.IN_PROGRESS_ERROR end
     if rez and not failure and not target.dead then failure = M.NOT_DEAD_ERROR end
-    if rez and not failure and (M.state.mana or 0) < rez.cost then failure = M.NO_MANA_ERROR end
+    if rez and not failure and (M.state.mana or 0) < rezCost(rez) then failure = M.NO_MANA_ERROR end
     -- A group version (#41) uses a reagent and covers the target's party.
     local reagent = M.GROUP_CASTS[id]
     local needsReagent = reagent and not M.state.reagentFree -- Reagent Economy (#611)
@@ -1620,7 +1682,7 @@ local function cast(args)
         toggledOff = toggledOff or nil, inCombat = M.state.inCombat or nil,
         resurrect = rez and true or nil, battle = rez and rez.battle or nil, targetGhost = target.ghost or nil,
         targetFeigning = target.feigning or nil, targetIncoming = target.incomingRez or nil,
-        mana = rez and M.state.mana or nil, cost = rez and rez.cost or nil,
+        mana = rez and M.state.mana or nil, cost = rez and rezCost(rez) or nil,
         targetOutOfRange = (target.outOfRange or target.outOfSpellRange or target.hidden) or nil }
     if covered then
         -- Who it reaches, and what each wore before: for the specs' invariants.
@@ -1731,7 +1793,7 @@ local function cast(args)
         M.gameAfter(M.RESURRECT_CAST_SECONDS + latency, function()
             if not (M.state.casting and M.state.casting.guid == guid) then return end
             M.state.casting = nil
-            M.state.mana = (M.state.mana or 0) - rez.cost
+            M.state.mana = (M.state.mana or 0) - rezCost(rez)
             answer()
         end)
         return
@@ -1758,20 +1820,44 @@ M.formsCancelled = 0   -- each time the game cancelled your form for an action (
 M.applied = {}         -- each weapon buff that went on: { slot, item or spell, at }
 M.weaponCasts = {}     -- each weapon buff sent: { slot, spell, at }
 
--- The enchant on a slot now, or nil (one past its time is gone).
-local function enchantOn(slot)
-    local e = M.state.weaponEnchants[slot]
+-- The enchant on a slot's layer now (layer "stone", in state.weaponEnchants,
+-- or "imbue", in state.weaponImbues, #619), or nil (one past its time is
+-- gone). With no layer: the imbue if there is one, else the stone or oil,
+-- as the old GetWeaponEnchantInfo() reads it.
+local function layerOn(slot, layer)
+    local held = layer == "imbue" and M.state.weaponImbues or M.state.weaponEnchants
+    local e = held[slot]
     if e and e.expires <= M.now then
-        M.state.weaponEnchants[slot] = nil
+        held[slot] = nil
         e = nil
     end
     return e
 end
-function M.enchantOn(slot) return enchantOn(slot) end
+local function enchantOn(slot, layer)
+    if layer then return layerOn(slot, layer) end
+    return layerOn(slot, "imbue") or layerOn(slot, "stone")
+end
+function M.enchantOn(slot, layer) return enchantOn(slot, layer) end
 
--- Put an enchant on a slot (a spec's shortcut, or a weapon buff landing).
+-- Put an enchant on a slot (a spec's shortcut, or a weapon buff landing),
+-- in its layer (#619): an imbue's own, else the stone or oil's. The other
+-- layer's goes if the two don't share a hand (M.SHARES; the pessimistic
+-- reading, see ASSUMPTIONS).
 function M.enchant(slot, id, seconds, charges)
-    M.state.weaponEnchants[slot] = { id = id, expires = M.now + (seconds or 1800), charges = charges or 0 }
+    local mine = M.ENCHANT_FAMILY[id] or {}
+    local layer, other = mine.imbue and "imbue" or "stone", mine.imbue and "stone" or "imbue"
+    local there = layerOn(slot, other)
+    if there then
+        local theirs = M.ENCHANT_FAMILY[there.id] or {}
+        local imbued, stoned = mine, theirs
+        if theirs.imbue then imbued, stoned = theirs, mine end
+        local shares = M.SHARES[imbued.family]
+        if not (shares and stoned.family and shares[stoned.family]) then
+            (other == "imbue" and M.state.weaponImbues or M.state.weaponEnchants)[slot] = nil
+        end
+    end
+    local held = layer == "imbue" and M.state.weaponImbues or M.state.weaponEnchants
+    held[slot] = { id = id, expires = M.now + (seconds or 1800), charges = charges or 0 }
 end
 
 -- Whether the game would stop an action for your form: a druid's forms and a
@@ -2082,12 +2168,49 @@ imbue = function(id)
     return true
 end
 
+-- A warlock's Create Firestone or Spellstone (#619): one stone in your
+-- bags, unless the game says the spell can't be cast now (no Soul Shard).
+M.created = {} -- each stone made: { spell, item, at }
+create = function(id, name)
+    if M.state.unusable[name] then
+        M.uiError("You can't do that right now.")
+        return true
+    end
+    weaponCast(nil, id, function()
+        local item = M.CREATES[id]
+        M.state.items[item] = (M.state.items[item] or 0) + 1
+        M.created[#M.created + 1] = { spell = id, item = item, at = M.now }
+    end)
+    return true
+end
+
 function M.installWeaponApi()
     local function read(field, value)
         if M.state.weaponSecrets[field] then return M.secret(value) end
         return value
     end
-    -- has, ms left, charges, enchant ID for the main hand, off hand and ranged slot.
+    -- Each enchant on a hand (#619): Enum.WeaponSlot 0 the main hand, 1 the
+    -- off hand, 2 ranged. state.weaponSecrets.enchantList: the list is a
+    -- secret; .enchants: every value in it is.
+    _G.C_Item.GetWeaponEnchantInfo = function(weaponSlot)
+        if M.state.weaponSecrets.error then error("weapon enchants unavailable") end
+        local slot = ({ [0] = 16, [1] = 17, [2] = 18 })[weaponSlot]
+        assert(slot, "the simulated client doesn't know weapon slot " .. tostring(weaponSlot))
+        local list = {}
+        for _, layer in ipairs({ { "imbue", 3 }, { "stone", 2 } }) do
+            local e = enchantOn(slot, layer[1])
+            if e then
+                list[#list + 1] = { hasEnchant = read("enchants", true), enchantType = read("enchants", layer[2]),
+                    timeLeft = read("enchants", math.floor((e.expires - M.now) * 1000)),
+                    charges = read("enchants", e.charges), enchantID = read("enchants", e.id),
+                    enchantIconID = read("enchants", 134400) }
+            end
+        end
+        if M.state.weaponSecrets.enchantList then return M.secret(list) end
+        return list
+    end
+    -- has, ms left, charges, enchant ID for the main hand, off hand and
+    -- ranged slot: one per hand, the imbue first (Forever's shim, #619).
     _G.GetWeaponEnchantInfo = function()
         if M.state.weaponSecrets.error then error("weapon enchants unavailable") end
         local out = {}
@@ -2572,7 +2695,7 @@ function M.reset()
     M.timers, M.frames, M.sent, M.blocked, M.printed = {}, {}, {}, {}, {}
     M.casts = {}
     M.landed = {} -- casts the server said landed: { spell, id, target } (see cast; deliverBuffs)
-    M.weaponUses, M.formsCancelled, M.applied, M.weaponCasts = {}, 0, {}, {} -- weapon buffs (#45)
+    M.weaponUses, M.formsCancelled, M.applied, M.weaponCasts, M.created = {}, 0, {}, {}, {} -- weapon buffs (#45, #619)
     M.meals, M.fed, M.foodSends, M.itemUses = {}, {}, {}, {} -- food buffs (#544)
     M.keyActions = {}
     M.ridingActions = {} -- every /cast or /use run while mounted or on a flight path (#589)
@@ -2601,9 +2724,11 @@ function M.reset()
         -- A shaman's Ghost Wolf (#466; M.setGhostWolf says how it reads).
         ghostWolf = false,
         -- Weapon buffs (#45; see ASSUMPTIONS): what you wear in each slot
-        -- ([slot] = item ID), the enchant on it ([slot] = { expires, charges,
-        -- id }), items the game won't let you use yet, and secrets.
-        equipped = { [16] = M.GEAR.sword }, weaponEnchants = {}, unusableItems = {}, weaponSecrets = {},
+        -- ([slot] = item ID), the stone or oil on it ([slot] = { expires,
+        -- charges, id }), its imbue (the same, #619), items the game won't
+        -- let you use yet, and secrets.
+        equipped = { [16] = M.GEAR.sword }, weaponEnchants = {}, weaponImbues = {}, unusableItems = {},
+        weaponSecrets = {},
         -- overrides: [key] = { owner, button, mouseButton, priority } (SetOverrideBindingClick).
         -- bindings: [key] = the key's own binding action. mods: modifier keys held now.
         overrides = {}, bindings = {}, mods = {},
@@ -3130,7 +3255,9 @@ function M.reset()
     -- cost for a resurrection spell (M.RESURRECT), nothing for the rest.
     -- state.costError makes it fail, state.selfSecrets.cost makes the
     -- cost a secret, state.costs[id] overrides it ({} for no cost at all,
-    -- or a list of entries as the game gives them).
+    -- or a list of entries as the game gives them). state.freeSpells (#614,
+    -- The Quick and the Dead's window): "empty", no entry at all, the
+    -- pessimistic reading; "zero", a mana entry of 0.
     _G.C_Spell.GetSpellPowerCost = function(spell)
         if M.state.costError then error("GetSpellPowerCost failed") end
         local id = spell
@@ -3138,8 +3265,8 @@ function M.reset()
         if not id or not M.SPELL_NAMES[id] then return nil end
         if M.state.costs and M.state.costs[id] then return M.state.costs[id] end
         local rez = M.RESURRECT[id]
-        if not rez then return {} end
-        return { { type = 0, name = "MANA", cost = selfRead("cost", rez.cost), minCost = rez.cost, costPercent = 0,
+        if not rez or M.state.freeSpells == "empty" then return {} end
+        return { { type = 0, name = "MANA", cost = selfRead("cost", rezCost(rez)), minCost = rezCost(rez), costPercent = 0,
             costPerSec = 0, hasRequiredAura = false, requiredAuraID = 0 } }
     end
     -- Group members: unit fields outOfRange (true: out of range), rangeUnknown
@@ -3699,7 +3826,7 @@ function M.boot(opts)
     local weaponsGiven = {}
     local current = not (type(opts.db) == "table" and opts.db.schemaVersion ~= nil) -- read before loading sets it
     if givenBuffBack and current then
-        for _, field in ipairs({ "weaponBuffs", "weaponMain", "weaponOff" }) do
+        for _, field in ipairs({ "weaponBuffs", "weaponMain", "weaponOff", "weaponMainImbue", "weaponOffImbue" }) do
             weaponsGiven[field] = givenBuffBack[field]
         end
     end

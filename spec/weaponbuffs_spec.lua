@@ -1,4 +1,4 @@
--- Spec: #45, #483, #544, #589
+-- Spec: #45, #483, #544, #589, #619
 -- Weapon buffs (off by default): in buff mode, after your
 -- group and your self-buffs, the button offers the kind you chose for a hand
 -- with no temporary enchant: the best you carry and can use. One press puts
@@ -20,8 +20,10 @@ describe("Weapon buffs", function()
     -- unless opts.noMode. opts.before changes the client first.
     local function boot(opts)
         opts = opts or {}
-        local db = opts.db or { buffBack = { weaponBuffs = opts.off ~= true, weaponMain = opts.main or "wizardOil",
-            weaponOff = opts.offHand or "none" } }
+        local db = opts.db or { buffBack = { weaponBuffs = opts.off ~= true,
+            weaponMain = opts.main or ((opts.mainImbue or opts.offImbue) and "none" or "wizardOil"),
+            weaponOff = opts.offHand or "none", weaponMainImbue = opts.mainImbue or "none",
+            weaponOffImbue = opts.offImbue or "none" } }
         ns = wow.boot({ db = db, buffSelf = true, autoBuffMode = opts.auto, before = function(state)
             state.class = opts.class or "MAGE"
             state.knownSpells = {}
@@ -75,7 +77,7 @@ describe("Weapon buffs", function()
         end)
 
         it("puts a rogue's poisons on the main hand first, then the off hand with /use 17", function()
-            boot({ class = "ROGUE", main = "deadlyPoison", offHand = "instantPoison",
+            boot({ class = "ROGUE", mainImbue = "deadlyPoison", offImbue = "instantPoison",
                 items = { [W.deadlyPoison5] = 1, [W.instantPoison6] = 1 },
                 before = function(s) s.equipped[17] = wow.GEAR.dagger end })
             assert.are.equal("/use item:20844\n/use 16", macro())
@@ -88,7 +90,7 @@ describe("Weapon buffs", function()
         end)
 
         it("casts a shaman's imbue, the best rank known, on the main hand", function()
-            boot({ class = "SHAMAN", main = "rockbiter", known = { ROCKBITER_1, ROCKBITER_4 } })
+            boot({ class = "SHAMAN", mainImbue = "rockbiter", known = { ROCKBITER_1, ROCKBITER_4 } })
             assert.are.equal("/cast [@player,nodead] Rockbiter Weapon\n/use 16", macro())
             assert.are.equal("Rockbiter Weapon on your main hand", subtitle())
             press()
@@ -98,7 +100,7 @@ describe("Weapon buffs", function()
         end)
 
         it("puts an imbue on the main hand when the game waits for a weapon to be picked, too", function()
-            boot({ class = "SHAMAN", main = "windfury", known = { WINDFURY_4 },
+            boot({ class = "SHAMAN", mainImbue = "windfury", known = { WINDFURY_4 },
                 before = function(s)
                     s.imbuePicks = true
                     s.equipped[17] = wow.GEAR.mace
@@ -110,13 +112,13 @@ describe("Weapon buffs", function()
         end)
 
         it("leaves an imbue for a weapon with its own Use to you, as an item", function()
-            boot({ class = "SHAMAN", main = "rockbiter", known = { ROCKBITER_4 },
+            boot({ class = "SHAMAN", mainImbue = "rockbiter", known = { ROCKBITER_4 },
                 before = function(s) s.equipped[16] = wow.GEAR.useSword end })
             refresh()
             assert.is_nil(macro())
             assert.matches("Weapons: your main hand weapon has its own Use: cast Rockbiter Weapon by hand", subtitle(), 1, true)
             -- And when whether it has one can't be read, nothing either.
-            boot({ class = "SHAMAN", main = "rockbiter", known = { ROCKBITER_4 },
+            boot({ class = "SHAMAN", mainImbue = "rockbiter", known = { ROCKBITER_4 },
                 before = function(s) s.weaponSecrets.itemSpell = true end })
             refresh()
             assert.is_nil(macro())
@@ -124,11 +126,11 @@ describe("Weapon buffs", function()
         end)
 
         it("leaves a hand that has an enchant alone, and offers the other", function()
-            boot({ class = "ROGUE", main = "deadlyPoison", offHand = "instantPoison",
+            boot({ class = "ROGUE", mainImbue = "deadlyPoison", offImbue = "instantPoison",
                 items = { [W.deadlyPoison5] = 1, [W.instantPoison6] = 1 },
                 before = function(s)
                     s.equipped[17] = wow.GEAR.dagger
-                    s.weaponEnchants[16] = { id = 19, expires = 1e9, charges = 0 }
+                    s.weaponImbues[16] = { id = 2630, expires = 1e9, charges = 0 }
                 end })
             assert.are.equal("/use item:8928\n/use 17", macro())
             wow.enchant(17, 625)
@@ -163,7 +165,7 @@ describe("Weapon buffs", function()
         end)
 
         it("lists the hand in the list beside the button", function()
-            boot({ class = "ROGUE", main = "deadlyPoison", offHand = "instantPoison",
+            boot({ class = "ROGUE", mainImbue = "deadlyPoison", offImbue = "instantPoison",
                 items = { [W.deadlyPoison5] = 1, [W.instantPoison6] = 1 },
                 before = function(s) s.equipped[17] = wow.GEAR.dagger end })
             local shown = ns.BuffList.ShownOffers()
@@ -172,7 +174,7 @@ describe("Weapon buffs", function()
         end)
 
         it("buff mode's key casts a shaman's imbue: it's a spell, not an item (#544)", function()
-            boot({ class = "SHAMAN", main = "rockbiter", known = { ROCKBITER_4 } })
+            boot({ class = "SHAMAN", mainImbue = "rockbiter", known = { ROCKBITER_4 } })
             local key = button:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.keyMacroText)
             assert.are.equal("/cast [@player,nodead] Rockbiter Weapon\n/use 16", key)
             pressKey()
@@ -182,9 +184,12 @@ describe("Weapon buffs", function()
         it("buff mode's key never puts on an item, whatever Fast-cast buffs in form says; a click does (#544)",
             function()
             for _, case in ipairs({ { "MAGE", "wizardOil", false }, { "MAGE", "wizardOil", true },
-                { "ROGUE", "deadlyPoison", false }, { "ROGUE", "deadlyPoison", true } }) do
+                { "ROGUE", "deadlyPoison", false }, { "ROGUE", "deadlyPoison", true },
+                { "WARLOCK", "firestone", false }, { "WARLOCK", "firestone", true } }) do
                 local what = table.concat({ case[1], case[2], tostring(case[3]) }, " ")
-                boot({ class = case[1], main = case[2], items = { [W.brilliantWizardOil] = 1, [W.deadlyPoison5] = 1 } })
+                local stone = case[2] == "wizardOil"
+                boot({ class = case[1], main = stone and case[2] or "none", mainImbue = not stone and case[2] or nil,
+                    items = { [W.brilliantWizardOil] = 1, [W.deadlyPoison5] = 1, [W.majorFirestone] = 1 } })
                 ns.db.buffBack.fastCastInForm = case[3]
                 refresh()
                 assert.is_truthy(macro():find("^/use item:"), what)
@@ -273,7 +278,7 @@ describe("Weapon buffs", function()
         end)
 
         it("says each reason once in debug while it holds, however often buff mode asks", function()
-            boot({ class = "ROGUE", main = "instantPoison", offHand = "deadlyPoison",
+            boot({ class = "ROGUE", mainImbue = "instantPoison", offImbue = "deadlyPoison",
                 items = { [W.instantPoison6] = 2, [W.deadlyPoison5] = 1 },
                 before = function(s) s.equipped[17] = wow.GEAR.dagger end })
             local said = 0
@@ -395,14 +400,19 @@ describe("Weapon buffs", function()
                     if row.value == value then wow.run(row, "OnClick", "LeftButton") end
                 end
             end
-            pick(w.main, "deadlyPoison")
-            assert.are.equal("deadlyPoison", ns.db.buffBack.weaponMain)
-            pick(w.off, "instantPoison")
-            assert.are.equal("instantPoison", ns.db.buffBack.weaponOff)
+            pick(w.mainImbue, "deadlyPoison")
+            assert.are.equal("deadlyPoison", ns.db.buffBack.weaponMainImbue)
+            pick(w.offImbue, "instantPoison")
+            assert.are.equal("instantPoison", ns.db.buffBack.weaponOffImbue)
+            pick(w.main, "sharpening")
+            assert.are.equal("sharpening", ns.db.buffBack.weaponMain)
+            pick(w.off, "weightstone")
+            assert.are.equal("weightstone", ns.db.buffBack.weaponOff)
+            assert.are.equal("deadlyPoison", ns.db.buffBack.weaponMainImbue, "each layer its own")
         end)
 
         it("take effect on the button at once, both ways, with no time passing", function()
-            boot({ class = "ROGUE", main = "deadlyPoison", items = { [W.deadlyPoison5] = 1, [W.instantPoison6] = 1 } })
+            boot({ class = "ROGUE", mainImbue = "deadlyPoison", items = { [W.deadlyPoison5] = 1, [W.instantPoison6] = 1 } })
             local w = ns.Options.widgets.weapon
             assert.are.equal("/use item:20844\n/use 16", macro())
             w.enabled:SetChecked(false)
@@ -411,7 +421,7 @@ describe("Weapon buffs", function()
             w.enabled:SetChecked(true)
             wow.run(w.enabled, "OnClick", "LeftButton")
             assert.are.equal("/use item:20844\n/use 16", macro())
-            for _, row in ipairs(w.main.rows) do
+            for _, row in ipairs(w.mainImbue.rows) do
                 if row.value == "instantPoison" then wow.run(row, "OnClick", "LeftButton") end
             end
             assert.are.equal("/use item:8928\n/use 16", macro(), "the new kind, at once")
@@ -424,18 +434,45 @@ describe("Weapon buffs", function()
                 return out
             end
             boot({ db = {}, class = "MAGE" })
-            local mage = values(ns.Options.widgets.weapon.main)
-            assert.is_true(mage.none and mage.wizardOil and mage.sharpening)
+            local w = ns.Options.widgets.weapon
+            local mage = values(w.main)
+            assert.is_true(mage.none and mage.wizardOil and mage.sharpening and mage.manaOil)
             assert.is_nil(mage.instantPoison)
             assert.is_nil(mage.rockbiter)
+            assert.is_true(w.main:IsShown() and w.off:IsShown(), "stones and oils for every class")
+            assert.is_false(w.mainImbue:IsShown() or w.mainImbueLabel:IsShown() or w.offImbue:IsShown(),
+                "a mage has no imbue: no second choice (#619)")
             boot({ db = {}, class = "SHAMAN" })
-            assert.is_true(values(ns.Options.widgets.weapon.main).windfury)
-            assert.is_nil(values(ns.Options.widgets.weapon.off).windfury)
-            assert.is_nil(values(ns.Options.widgets.weapon.main).deadlyPoison)
+            w = ns.Options.widgets.weapon
+            assert.is_true(values(w.mainImbue).windfury)
+            assert.is_nil(values(w.main).windfury, "an imbue isn't a stone or oil")
+            assert.is_nil(values(w.mainImbue).deadlyPoison)
+            assert.is_true(w.mainImbue:IsShown())
+            assert.are.equal("Main hand imbue:", w.mainImbueLabel:GetText())
+            assert.is_false(w.offImbue:IsShown(), "a shaman's imbues are for the main hand")
+            -- Each row shown follows the one shown before it, and the note the last (#619).
+            local function below(frame) return (select(2, frame:GetPoint())) end
+            assert.are.equal(w.mainLabel, below(w.mainImbueLabel))
+            assert.are.equal(w.mainImbueLabel, below(w.offLabel))
+            assert.are.equal(w.offLabel, below(w.note), "the hidden row is skipped")
+            boot({ db = {}, class = "ROGUE" })
+            w = ns.Options.widgets.weapon
+            assert.is_true(w.mainImbue:IsShown() and w.offImbue:IsShown())
+            assert.are.equal("Off hand imbue:", w.offImbueLabel:GetText())
+            assert.is_true(values(w.offImbue).instantPoison)
+            assert.are.equal(w.enabled, below(w.mainLabel))
+            assert.are.equal(w.mainLabel, below(w.mainImbueLabel))
+            assert.are.equal(w.mainImbueLabel, below(w.offLabel))
+            assert.are.equal(w.offLabel, below(w.offImbueLabel))
+            assert.are.equal(w.offImbueLabel, below(w.note))
+            boot({ db = {}, class = "WARLOCK" })
+            w = ns.Options.widgets.weapon
+            assert.is_true(values(w.mainImbue).firestone and values(w.mainImbue).spellstone)
+            assert.is_false(w.offImbue:IsShown(), "a Firestone or Spellstone goes on the main hand only (#620)")
         end)
 
         it("ignore a kind your class can't use", function()
-            boot({ main = "instantPoison", items = { [W.instantPoison6] = 1 } })
+            boot({ mainImbue = "instantPoison", items = { [W.instantPoison6] = 1 } })
             assert.is_nil(macro())
         end)
     end)
@@ -460,10 +497,10 @@ describe("Weapon buffs", function()
 
         it("offers nothing and says why when the enchants can't be read", function()
             for name, change in pairs({
-                missing = function() _G.GetWeaponEnchantInfo = nil end,
+                missing = function() _G.C_Item.GetWeaponEnchantInfo = nil end,
                 ["an error"] = function() wow.state.weaponSecrets.error = true end,
-                secret = function() wow.state.weaponSecrets.enchants = true end,
-                junk = function() _G.GetWeaponEnchantInfo = function() return "no" end end,
+                ["a secret list"] = function() wow.state.weaponSecrets.enchantList = true end,
+                junk = function() _G.C_Item.GetWeaponEnchantInfo = function() return "no" end end,
             }) do
                 boot()
                 change()
@@ -475,8 +512,8 @@ describe("Weapon buffs", function()
 
         it("offers nothing when the weapon's enchant flag is a secret or not a yes or no", function()
             boot()
-            _G.GetWeaponEnchantInfo = function() return nil end
-            reasonShown("can't read your main hand's enchant")
+            _G.C_Item.GetWeaponEnchantInfo = function() return nil end
+            reasonShown("can't read your main hand's enchants")
         end)
 
         it("offers nothing when your bags can't be counted, are empty or the item can't be used yet", function()
@@ -565,7 +602,7 @@ describe("Weapon buffs", function()
         end)
 
         it("a shaman in Ghost Wolf is offered the imbue too", function()
-            boot({ class = "SHAMAN", main = "windfury", known = { WINDFURY_4 },
+            boot({ class = "SHAMAN", mainImbue = "windfury", known = { WINDFURY_4 },
                 before = function(s) s.form = 1 end })
             assert.are.equal("/cast [@player,nodead] Windfury Weapon\n/use 16", macro())
         end)
@@ -597,15 +634,15 @@ describe("Weapon buffs", function()
         end)
 
         it("a shaman who doesn't know the imbue, or can't cast it now, is told why", function()
-            boot({ class = "SHAMAN", main = "rockbiter" })
+            boot({ class = "SHAMAN", mainImbue = "rockbiter" })
             reasonShown("you don't know Rockbiter Weapon")
-            boot({ class = "SHAMAN", main = "rockbiter", known = { ROCKBITER_4 },
+            boot({ class = "SHAMAN", mainImbue = "rockbiter", known = { ROCKBITER_4 },
                 before = function(s) s.unusable["Rockbiter Weapon"] = "power" end })
             reasonShown("not enough mana for Rockbiter Weapon now")
-            boot({ class = "SHAMAN", main = "rockbiter", known = { ROCKBITER_4 },
+            boot({ class = "SHAMAN", mainImbue = "rockbiter", known = { ROCKBITER_4 },
                 before = function(s) s.unusable["Rockbiter Weapon"] = "other" end })
             reasonShown("can't cast Rockbiter Weapon now")
-            boot({ class = "SHAMAN", main = "rockbiter", known = { ROCKBITER_4 },
+            boot({ class = "SHAMAN", mainImbue = "rockbiter", known = { ROCKBITER_4 },
                 before = function(s) s.selfSecrets.usable = true end })
             reasonShown("can't tell whether Rockbiter Weapon can be cast now")
         end)
@@ -632,7 +669,7 @@ describe("Weapon buffs", function()
         end)
 
         it("isn't answered by the same poison put on by hand meanwhile, with its own cast", function()
-            boot({ class = "ROGUE", main = "instantPoison", items = { [W.instantPoison6] = 3 },
+            boot({ class = "ROGUE", mainImbue = "instantPoison", items = { [W.instantPoison6] = 3 },
                 before = function(s)
                     s.castLatency = 2
                     s.weaponRefusal = "You can't do that while moving."
@@ -656,7 +693,7 @@ describe("Weapon buffs", function()
         end)
 
         it("never puts an imbue on the off hand", function()
-            boot({ class = "SHAMAN", main = "none", offHand = "windfury", known = { WINDFURY_4 },
+            boot({ class = "SHAMAN", main = "none", offImbue = "windfury", known = { WINDFURY_4 },
                 before = function(s) s.equipped[17] = wow.GEAR.dagger end })
             assert.is_nil(macro())
             assert.is_nil(ns.WeaponBuffs.Next(), "not even an offer the macro would refuse")
@@ -748,7 +785,7 @@ describe("Weapon buffs", function()
         end)
 
         it("forgets a refusal that passed: one put on by hand in between, or after a while", function()
-            boot({ main = "instantPoison", class = "ROGUE", items = { [W.instantPoison6] = 5 } })
+            boot({ mainImbue = "instantPoison", class = "ROGUE", items = { [W.instantPoison6] = 5 } })
             wow.state.weaponRefusal = "You can't do that while moving."
             press()
             -- Put on by hand meanwhile; hours later it runs out, and you're moving again.
@@ -845,39 +882,73 @@ describe("Weapon buffs", function()
     describe("a chaos storm (red)", function()
         local SEEDS = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }
         local ITEMS = { W.brilliantWizardOil, W.lesserWizardOil, W.roughWeightstone, W.denseWeightstone,
-            W.denseSharpeningStone, W.instantPoison6, W.deadlyPoison5 }
-        local KINDS = { "none", "wizardOil", "weightstone", "sharpening", "instantPoison", "deadlyPoison",
-            "rockbiter", "windfury", 42, {} }
+            W.denseSharpeningStone, W.instantPoison6, W.deadlyPoison5, W.brilliantManaOil, W.majorFirestone,
+            W.lesserFirestone, W.majorSpellstone }
+        local KINDS = { "none", "wizardOil", "weightstone", "sharpening", "manaOil", "instantPoison", "deadlyPoison",
+            "rockbiter", "windfury", "firestone", "spellstone", 42, {} }
+        -- Enchants a hand may get by hand meanwhile (#619): stones, oils,
+        -- poisons, imbues, a Firestone, and one the addon doesn't know.
+        local ENCHANTS = { 19, 1643, 2628, 2629, 625, 2630, 1664, 1825, 8061, 9999 }
+        -- Whether two weapon buffs (the sim's families) may share a hand: the
+        -- client's own table (#619), never the addon's.
+        local function shares(a, b)
+            local imbue, stone = a, b
+            if wow.SHARES[b] then imbue, stone = b, a end
+            return wow.SHARES[imbue] ~= nil and wow.SHARES[imbue][stone] == true
+        end
         local GEAR = { false, wow.GEAR.sword, wow.GEAR.mace, wow.GEAR.dagger, wow.GEAR.useSword,
             wow.GEAR.shield, wow.GEAR.heldItem }
 
         -- What the client's own state says a weapon macro may be: computed
         -- from the client, never from the addon.
-        local checked, applied = 0, 0 -- across the storms, so they're known to reach weapon buffs
+        -- Across the storms, so they're known to reach weapon buffs: macros
+        -- checked, buffs put on, Create macros, and offers onto a hand with
+        -- its other layer on (#619).
+        local checked, applied, created, shared = 0, 0, 0, 0
         local function checkMacro(text, seed, step)
             checked = checked + 1
             local where = string.format("seed %d step %d: %s", seed, step, tostring(text))
             assert.is_false(wow.state.inCombat and true or false, where)
             local item, slot = text:match("^/use item:(%d+)\n/use (%d+)$")
             local name = text:match("^/cast %[@player,nodead%] ([^\n]+)\n/use 16$")
-            assert.is_true(item ~= nil or name ~= nil, where)
+            local create = text:match("^/cast (Create %a+)$")
+            assert.is_true(item ~= nil or name ~= nil or create ~= nil, where)
+            if create then created = created + 1 end
             -- The macro never cancels a form itself (the owner, #45): one line, or the two /use lines.
             assert.is_nil(text:lower():find("cancel", 1, true), where)
             if name then assert.is_nil(name:find("\n", 1, true), where) end
             slot = tonumber(slot) or 16
-            assert.is_nil(wow.enchantOn(slot), where .. ": the hand already has an enchant")
+            item = tonumber(item)
+            local buff = item and wow.WEAPON_ITEMS[item]
+            -- What would go on the hand (#619): its family and layer.
+            local family = buff and buff.family or (create and "warlock") or "shaman"
+            local layer = (not buff or buff.imbue) and "imbue" or "stone"
+            assert.is_nil(wow.enchantOn(slot, layer), where .. ": that layer of the hand already has an enchant")
+            local other = wow.enchantOn(slot, layer == "imbue" and "stone" or "imbue")
+            local theirs = other and wow.ENCHANT_FAMILY[other.id]
+            if other then shared = shared + 1 end
+            assert.is_true(other == nil or (theirs ~= nil and shares(family, theirs.family)),
+                where .. ": it would replace the hand's other enchant")
             local worn = wow.state.equipped[slot]
             local info = worn and wow.GEAR_INFO[worn]
             assert.is_true(info ~= nil and info.class == 2, where .. ": no weapon there")
-            if item then
-                assert.is_true((wow.state.items[tonumber(item)] or 0) > 0, where .. ": not carried")
-                assert.is_nil(info.use, where .. ": the weapon has its own Use")
-                assert.is_nil(wow.state.unusableItems[tonumber(item)], where)
-                assert.is_true(wow.WEAPON_ITEMS[tonumber(item)] ~= nil, where .. ": not a weapon item")
-            else
-                assert.is_nil(info.use, where .. ": the weapon has its own Use")
-                assert.are.equal("SHAMAN", wow.state.class, where)
+            assert.is_nil(info.use, where .. ": the weapon has its own Use")
+            if family == "poison" then assert.are.equal("ROGUE", wow.state.class, where) end
+            if family == "shaman" or family == "warlock" then
+                assert.are.equal(family == "shaman" and "SHAMAN" or "WARLOCK", wow.state.class, where)
                 assert.are.equal(16, slot, where)
+            end
+            if item then
+                assert.is_true((wow.state.items[item] or 0) > 0, where .. ": not carried")
+                assert.is_nil(wow.state.unusableItems[item], where)
+                assert.is_true(buff ~= nil, where .. ": not a weapon item")
+            elseif create then
+                -- Only with none of that stone carried.
+                for id, made in pairs(wow.WEAPON_ITEMS) do
+                    if made.family == "warlock" and "Create " .. made.spellName == create then
+                        assert.are.equal(0, wow.state.items[id] or 0, where .. ": one is carried")
+                    end
+                end
             end
         end
 
@@ -886,32 +957,47 @@ describe("Weapon buffs", function()
                 .. seed .. ")", function()
                 random.seed(seed)
                 local function int(m, n) return random.random(m, n) end
-                local class = ({ "MAGE", "ROGUE", "SHAMAN", "DRUID" })[int(1, 4)]
-                -- Mostly kinds your class can use, sometimes any, or junk.
-                local FITS = { MAGE = { "wizardOil", "weightstone", "sharpening" },
-                    ROGUE = { "instantPoison", "deadlyPoison", "sharpening" },
-                    SHAMAN = { "rockbiter", "windfury", "weightstone" }, DRUID = { "wizardOil", "weightstone" } }
-                local function kind()
-                    if int(1, 5) > 1 then return FITS[class][int(1, #FITS[class])] end
+                local class = ({ "MAGE", "ROGUE", "SHAMAN", "DRUID", "WARLOCK" })[int(1, 5)]
+                -- Mostly kinds your class can use in that layer, sometimes
+                -- any, or junk.
+                local STONES = { "wizardOil", "weightstone", "sharpening", "manaOil" }
+                local FITS = { MAGE = { "none" }, DRUID = { "none" }, ROGUE = { "instantPoison", "deadlyPoison" },
+                    SHAMAN = { "rockbiter", "windfury" }, WARLOCK = { "firestone", "spellstone" } }
+                local function kind(imbue)
+                    local fits = imbue and FITS[class] or STONES
+                    if int(1, 5) > 1 then return fits[int(1, #fits)] end
                     return KINDS[int(1, #KINDS)]
                 end
                 local carried = {}
                 for _, item in ipairs(ITEMS) do carried[item] = 2 end
-                boot({ class = class, main = kind(), offHand = kind(), items = carried,
-                    known = { ROCKBITER_4, ROCKBITER_1, WINDFURY_4 },
+                boot({ class = class, main = kind(), offHand = kind(), mainImbue = kind(true), offImbue = kind(true),
+                    items = carried, known = { ROCKBITER_4, ROCKBITER_1, WINDFURY_4, 17953, 6366, 17728 },
                     before = function(st) st.equipped[17] = wow.GEAR.dagger end })
                 for step = 1, 150 do
                     local roll = int(1, 24)
                     local s = wow.state
                     if roll == 1 then
-                        s.items[ITEMS[int(1, #ITEMS)]] = int(0, 2)
+                        if int(1, 4) == 1 then
+                            -- No Firestone or Spellstone at all: a warlock's Create spell (#619).
+                            for _, item in ipairs({ W.majorFirestone, W.lesserFirestone, W.majorSpellstone }) do
+                                s.items[item] = 0
+                            end
+                        else
+                            s.items[ITEMS[int(1, #ITEMS)]] = int(0, 2)
+                        end
                     elseif roll == 2 then
                         local slot = int(16, 17)
-                        if int(1, 2) == 1 then s.weaponEnchants[slot] = nil else wow.enchant(slot, 19, int(1, 60)) end
+                        local roll2 = int(1, 3)
+                        if roll2 == 1 then
+                            s[({ "weaponEnchants", "weaponImbues" })[int(1, 2)]][slot] = nil
+                        else
+                            wow.enchant(slot, ENCHANTS[int(1, #ENCHANTS)], int(1, 60))
+                        end
                     elseif roll == 3 then
                         s.equipped[int(16, 17)] = GEAR[int(1, #GEAR)] or nil
                     elseif roll == 4 then
-                        local field = ({ "enchants", "equipped", "itemInfo", "itemSpell", "usable", "error" })[int(1, 6)]
+                        local field = ({ "enchants", "enchantList", "equipped", "itemInfo", "itemSpell", "usable",
+                            "error" })[int(1, 7)]
                         s.weaponSecrets[field] = not s.weaponSecrets[field] or nil
                     elseif roll == 5 then
                         if s.inCombat then wow.leaveCombat() else wow.enterCombat() end
@@ -919,7 +1005,8 @@ describe("Weapon buffs", function()
                         s.form = int(0, 1) * int(1, 4)
                         s.cvars.autoUnshift = ({ "0", "1", nil })[int(1, 3)]
                     elseif roll == 7 then
-                        ns.db.buffBack[({ "weaponMain", "weaponOff" })[int(1, 2)]] = kind()
+                        local field = ({ "weaponMain", "weaponOff", "weaponMainImbue", "weaponOffImbue" })[int(1, 4)]
+                        ns.db.buffBack[field] = kind(field:find("Imbue") ~= nil)
                     elseif roll == 8 then
                         ns.db.buffBack.weaponBuffs = ({ true, true, false, "junk" })[int(1, 4)]
                     elseif roll == 9 then
@@ -948,7 +1035,9 @@ describe("Weapon buffs", function()
                     refresh()
                     -- The button re-arms as a press begins: check what it holds then.
                     local text = macro()
-                    if text and (text:find("^/use ") or text:find("Weapon\n/use 16$")) then checkMacro(text, seed, step) end
+                    if text and (text:find("^/use ") or text:find("Weapon\n/use 16$") or text:find("^/cast Create ")) then
+                        checkMacro(text, seed, step)
+                    end
                     assert.are.equal(0, #wow.weaponUses, "seed " .. seed .. ": a weapon's own Use fired")
                     for _, use in ipairs(wow.itemUses) do
                         assert.are.equal("LeftButton", use.by, "seed " .. seed .. " step " .. step .. ": an item used by "
@@ -974,8 +1063,8 @@ describe("Weapon buffs", function()
                 random.seed(seed)
                 local function int(m, n) return random.random(m, n) end
                 local shaman = seed % 2 == 0
-                boot({ class = shaman and "SHAMAN" or "ROGUE", main = shaman and "rockbiter" or "deadlyPoison",
-                    offHand = shaman and "none" or "instantPoison",
+                boot({ class = shaman and "SHAMAN" or "ROGUE", mainImbue = shaman and "rockbiter" or "deadlyPoison",
+                    offImbue = shaman and "none" or "instantPoison",
                     known = { ROCKBITER_4, ROCKBITER_1, WINDFURY_4 },
                     before = function(st) st.equipped[17] = wow.GEAR.dagger end })
                 local readable, hidden = 0, 0
@@ -988,7 +1077,8 @@ describe("Weapon buffs", function()
                     if roll == 1 then
                         s.equipped[int(16, 17)] = ({ wow.GEAR.useSword, wow.GEAR.sword, wow.GEAR.useSword })[int(1, 3)]
                     elseif roll == 2 then
-                        s.weaponEnchants[int(16, 17)] = nil
+                        local slot = int(16, 17)
+                        s.weaponEnchants[slot], s.weaponImbues[slot] = nil, nil
                     elseif roll == 3 then
                         s.imbuePicks = int(1, 2) == 1
                     elseif roll == 4 then
@@ -1027,6 +1117,8 @@ describe("Weapon buffs", function()
         it("the storms armed and put on weapon buffs, so they test something", function()
             assert.is_true(checked > 100, "macros checked: " .. checked)
             assert.is_true(applied > 10, "weapon buffs put on: " .. applied)
+            assert.is_true(created > 0, "Create macros checked: " .. created)
+            assert.is_true(shared > 0, "offers onto a hand with its other layer on: " .. shared)
         end)
     end)
 end)
