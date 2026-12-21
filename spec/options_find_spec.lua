@@ -1,4 +1,4 @@
--- Spec: #557, #555, #611
+-- Spec: #557, #555, #611, #619
 -- The Find a setting box at the top of the main options page. It lists what
 -- /friendly find does (OptionsIndex.Find), clicking a result opens its page
 -- or tab, and it adds nothing to the game's Settings panel (#555).
@@ -251,11 +251,13 @@ describe("Find a setting (#557)", function()
         end)
 
         it("shows the same lines as /friendly find at the count limit", function()
-            -- a word matching exactly MAX_RESULTS settings: no "and 0 more" line
+            -- a word matching exactly MAX_RESULTS settings: no "and 0 more" line. Each
+            -- word's prefixes of 3 letters or more are tried too (a search matches
+            -- part of a word), so the boundary is met however the index changes (#619).
             local words = {}
             for _, entry in ipairs(ns.OptionsIndex.SETTINGS) do
                 for word in (entry.name .. " " .. entry.keywords .. " " .. entry.page):lower():gmatch("%a+") do
-                    words[word] = true
+                    for n = math.min(3, #word), #word do words[word:sub(1, n)] = true end
                 end
             end
             local exact = 0
