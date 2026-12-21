@@ -1,4 +1,4 @@
--- Spec: #39, #451, #459, #462, #484, #521
+-- Spec: #39, #451, #459, #462, #484, #521, #611
 -- Passers-by: in buff mode, the button also offers your buffs to players on a
 -- nameplate who aren't in your group, haven't buffed you and haven't asked.
 local wow = require("spec.support.wow")
@@ -435,14 +435,11 @@ describe("Passers-by (#39)", function()
             local casts = #wow.casts
             wow.press(button)
             assert.are.equal(casts, #wow.casts, "Might would replace the Kings you just gave")
-            -- Wearing your Kings (it shows now): still no Might, whatever the raid split says.
+            -- Wearing your Kings (it shows now): still no Might.
             boot({ class = "PALADIN", known = { [KINGS] = true, [MIGHT] = true } })
             stranger()
             wow.wearBuff("nameplate1", KINGS, { duration = 3600, source = "player" })
-            local realCovers = ns.BuffRules.CoversInRaid
-            ns.BuffRules.CoversInRaid = function() return false end
             assert.is_nil(offer(), "your Kings is on them")
-            ns.BuffRules.CoversInRaid = realCovers
             -- Someone else's Kings: your Might is welcome.
             wow.state.units.nameplate1.auraSources[1] = false
             assert.are.equal("Blessing of Might", offer().spell)

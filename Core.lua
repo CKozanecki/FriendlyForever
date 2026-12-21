@@ -93,8 +93,8 @@ function handlers.ADDON_LOADED(name)
     for _, module in ipairs({ "Flavour", "Ignore", "Ledger", "Serialize", "Profiles", "Window",
         "BuffTable", "BuffData", "Water", "Offers", "BuffButton", "Battleground", "Cities",
         "Comm", "RateLimit", "Exchange", "Receipts", "GuildHellos", "Versioned", "GuildLead", "OptionsIndex",
-        "Colours", "Walkthrough", "RaidLead",
-        "BuffList", "GroupCasts", "RaidSplit", "LevelUps", "SelfBuffs", "Requests", "BuffsTab", "WeaponBuffs",
+        "Colours", "Walkthrough",
+        "BuffList", "GroupCasts", "LevelUps", "SelfBuffs", "Requests", "BuffsTab", "WeaponBuffs",
         "FoodBuffs", "PassersBy", "GuildPanel", "Resurrect", "ResurrectButton" }) do
         if ns[module] == nil then
             local text = "this update added files. Restart the game (not /reload) to finish updating."
@@ -125,10 +125,6 @@ function handlers.ADDON_LOADED(name)
             ns.LevelUps.OnGroupRosterUpdate()
             ns.Greeter.RequestRoster()
             ns.Walkthrough.OnLogin()
-            -- After a reload in a raid, say what you give and hear the others'.
-            ns.RaidSplit.OnRosterUpdate()
-            -- And catch up on the raid leader's assignments (#497).
-            ns.RaidLead.OnRosterUpdate()
         end
     end)
     -- Your name loading after login: look for your own settings again (#574).
@@ -140,14 +136,6 @@ function handlers.ADDON_LOADED(name)
     Register("CHAT_MSG_GUILD", ns.GuildLead.OnGuildChat)
     Register("CHAT_MSG_ADDON", ns.Comm.OnAddonMessage)
     Register("GROUP_ROSTER_UPDATE", function(...)
-        -- Forget this raid's Blessings as you leave it, so they can't carry
-        -- into the next raid (BuffRules.lua).
-        ns.BuffRules.CheckRaid()
-        -- Who shares out the raid's Blessings (RaidSplit.lua, #70).
-        ns.RaidSplit.OnRosterUpdate()
-        -- The raid leader's assignments (#497): forgotten as you leave, cleared by a new leader.
-        ns.RaidLead.OnRosterUpdate()
-        ns.Options.Refresh() -- the raid Blessing boxes work only in a raid
         ns.Greeter.OnGroupRosterUpdate(...)
         ns.LevelUps.OnGroupRosterUpdate()
     end)
@@ -155,10 +143,7 @@ function handlers.ADDON_LOADED(name)
     -- unit event: RegisterUnitEvent may keep only two units, and the handler
     -- drops every token but party1 to party4 itself.
     Register("UNIT_LEVEL", ns.LevelUps.OnUnitLevel)
-    -- Addon messages may be blocked in a long fight (docs/forever-facts.md):
-    -- say what you give again as it ends, so the split is back for the rebuff.
     Register("PLAYER_REGEN_ENABLED", function()
-        ns.RaidSplit.OnCombatEnd()
         ns.BuffTracker.FlushRestricted() -- the log line for the fight's skipped aura updates (#268)
         ns.BuffTracker.CatchUp() -- and the buffs that came in them (#245)
     end)
@@ -328,9 +313,6 @@ local function StatusLines()
         .. "%d unknown type, %d wrong route, %d spoofed, %d flooding", c("commUnreadable"), c("commOversized"),
         c("commMalformed"), c("commWrongVersion"), c("commUnknownType"), c("commWrongRoute"), c("commSpoofed"),
         c("commFlood")))
-    add(string.format("%s; %d shares ignored", ns.RaidSplit.StatusLine(), c("splitIgnored")))
-    add(string.format("raid assignments (#497): version %s, %d in force", string.format("%.0f", ns.RaidLead.Version()),
-        #ns.RaidLead.Assignments()))
     add(string.format("Lua errors in this addon: %d%s", c("luaErrors"),
         ns.Diag.lastError and (" (last: " .. ns.Diag.lastError .. ")") or ""))
     add(string.format("APIs: SendChatMessage %s, chat lockdown check %s, aura query %s, secret check %s, emote %s",
@@ -578,35 +560,6 @@ local function BuffModeCommand(args)
     end
 end
 
--- /friendly blessings [all | <keys>]: which of your Blessings you cover in
--- this raid (paladins; forgotten when you leave it).
-local function BlessingsCommand(args)
-    local R = ns.BuffRules
-    local mine = R.MyBlessings()
-    if #mine == 0 then return ns.Print("blessings: you don't know any Blessings.") end
-    local words = {}
-    for word in args:lower():gmatch("%S+") do words[#words + 1] = word end
-    if #words > 0 then
-        local ok, why
-        if words[1] == "all" then ok, why = R.SetRaidBlessings(nil) else ok, why = R.SetRaidBlessings(words) end
-        if not ok then ns.Print("blessings: " .. why .. ".") end
-        ns.Options.Refresh()
-    end
-    local covered, keys = {}, {}
-    for _, buff in ipairs(mine) do
-        keys[#keys + 1] = buff.key
-        if R.CoversInRaid(buff) then covered[#covered + 1] = ns.BuffData.SpellName(buff) or buff.key end
-    end
-    ns.Print("blessings you give in this raid: " .. (#covered > 0 and table.concat(covered, ", ") or "none")
-        .. (R.RaidBlessingsChosen() and ""
-            or R.RaidBlessingsHeld() and " (in a battleground: your raid's choice applies again when you're back)"
-            or ns.RaidSplit.Current() and " (your share of the raid split: you haven't chosen)"
-            or " (all: you haven't chosen)"))
-    if #words == 0 then
-        ns.Print("/friendly blessings all | " .. table.concat(keys, " ") .. " - in a raid, until you leave it")
-    end
-end
-
 local function MoveCommand()
     local unlock = not ns.Config.Section("buffBack").unlocked -- healed first if lost (#387)
     local ok, why = ns.BuffButton.SetUnlocked(unlock)
@@ -678,8 +631,6 @@ local commands = {
         ns.Print("/friendly buffback - what the buff button holds and why")
         ns.Print("/friendly move - unlock or lock the buff button to drag it")
         ns.Print("/friendly buffmode [on | off | key <key>] - lend a key (the mouse wheel) to the buff button")
-        ns.Print("/friendly blessings [all | might wisdom ...] - paladins: the Blessings you give in this raid")
-        ns.Print("/friendly raid - the raid leader's Blessing assignments (experimental)")
     end,
     profile = ProfileCommand,
     export = function() ns.ShowExport() end,
@@ -688,8 +639,6 @@ local commands = {
     buffback = BuffBackCommand,
     move = MoveCommand,
     buffmode = BuffModeCommand,
-    blessings = BlessingsCommand,
-    raid = function() ns.RaidLead.Open() end,
     snooze = SnoozeCommand,
     ignore = IgnoreCommand,
     unignore = UnignoreCommand,

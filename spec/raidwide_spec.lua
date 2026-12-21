@@ -2,12 +2,12 @@
 -- Group buffs cover the whole raid (#611, the owner, 2026-12-20): in WoW
 -- Forever Arcane Brilliance, the Prayers and Gift of the Wild reach every
 -- raid member, whatever their subgroup. Buff mode aims and counts them over
--- the whole raid, every group-cast safety check applies to the whole raid,
--- and while the group version could go out, raid members it can't reach,
--- or too few missing it, get no single buff: it comes again once enough in
--- range are missing it. In a party, or solo, nothing changes. The raid
--- split and the leader's assignments keep to Blessings: spec/raidsplit_spec.lua
--- and spec/raidlead_spec.lua.
+-- the whole raid, and every group-cast safety check applies to the whole
+-- raid. It is offered when enough members in range are missing it, or for
+-- the last ones in the raid; otherwise single buffs go out, and nobody is
+-- held back from one. Whether it can be cast is the game's answer, not a
+-- reagent count (Reagent Economy, #613). In a party, or solo, nothing
+-- changes. Paladins need no split (spec/two_paladins_spec.lua).
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")
 
@@ -395,67 +395,37 @@ describe("Group buffs cover the whole raid (#611)", function()
             assert.are.equal("Ann Vale: Arcane Brilliance", armed())
         end)
 
-        it("the game says yes but the press fails for a missing reagent: nobody is held, the group version "
-            .. "waits, and after a second refusal it stops for a few minutes", function()
+        it("the game says yes but the press fails for a missing reagent: nobody is held, and the group "
+            .. "version is offered again, as after any refusal about you (no wait, no stop)", function()
             boot({ items = {} })
             wow.state.usableIgnoresReagents = true
-            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
-            wow.pressKey("MOUSEWHEELUP")
-            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
-            wow.advance(2)
-            -- A refusal about you: Ann isn't held back, and single buffs go out.
-            assert.are.equal("Ann Vale: Arcane Intellect", armed())
-            assert.is_truthy(button.subtitle:GetText():find("The game refused your last Arcane Brilliance", 1, true),
-                button.subtitle:GetText())
-            wow.advance(ns.GroupCasts.HELD_BACK_SECONDS)
-            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "tried again after a moment")
-            wow.pressKey("MOUSEWHEELUP")
-            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
-            wow.advance(ns.GroupCasts.HELD_BACK_SECONDS + 1)
-            -- Twice in a row: single buffs for a few minutes, whoever presses.
             for _ = 1, 3 do
-                local text = armed()
-                assert.are.equal("Arcane Intellect", text and text:match(": (.+)$"))
-                assert.is_truthy(button.subtitle:GetText():find("The game refused Arcane Brilliance twice", 1, true),
-                    button.subtitle:GetText())
+                assert.are.equal("Ann Vale: Arcane Brilliance", armed())
                 wow.pressKey("MOUSEWHEELUP")
-                assert.is_nil(wow.casts[#wow.casts].failed)
-                wow.advance(30)
+                assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
+                wow.advance(2)
             end
-            wow.advance(ns.GroupCasts.STOP_SECONDS)
+            -- Not held back, so the next press goes straight to the group version again.
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
             wow.state.items[ITEM.arcanePowder] = 5
-            assert.is_truthy(armed():find("Arcane Brilliance$"), "tried again after the stop")
             wow.pressKey("MOUSEWHEELUP")
             assert.is_nil(wow.casts[#wow.casts].failed)
             assert.are.same({}, wow.errors)
         end)
 
-        it("refusals for mana aren't counted: the group version stays, as the single buff would", function()
+        it("refused for mana, the group version stays, as the single buff would", function()
             boot()
             wow.state.unusable["Arcane Brilliance"] = "power"
             for _ = 1, 3 do
                 assert.are.equal("Ann Vale: Arcane Brilliance", armed())
                 wow.pressKey("MOUSEWHEELUP")
                 assert.is_truthy(wow.casts[#wow.casts].failed:find("^Not enough mana"))
-                wow.advance(ns.GroupCasts.HELD_BACK_SECONDS + 1)
+                wow.advance(2)
             end
             wow.state.unusable["Arcane Brilliance"] = nil
             assert.are.equal("Ann Vale: Arcane Brilliance", armed())
             wow.pressKey("MOUSEWHEELUP")
             assert.is_nil(wow.casts[#wow.casts].failed)
-        end)
-
-        it("a refusal a while after the last is a first refusal again", function()
-            boot({ items = {} })
-            wow.state.usableIgnoresReagents = true
-            wow.pressKey("MOUSEWHEELUP")
-            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
-            wow.advance(ns.GroupCasts.STOP_SECONDS + 1)
-            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
-            wow.pressKey("MOUSEWHEELUP")
-            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
-            wow.advance(ns.GroupCasts.HELD_BACK_SECONDS + 1)
-            assert.are.equal("Ann Vale: Arcane Brilliance", armed(), "not stopped")
         end)
 
         it("a refusal about its aim holds that member, and the group version goes to the next", function()
@@ -467,27 +437,6 @@ describe("Group buffs cover the whole raid (#611)", function()
             wow.state.castFailures["Ann-Vale"] = nil
             wow.advance(2)
             assert.are.equal("Bo Fern: Arcane Brilliance", armed())
-        end)
-
-        it("one that lands starts the count again", function()
-            boot({ items = { [ITEM.arcanePowder] = 1 } })
-            wow.state.usableIgnoresReagents = true
-            wow.state.items[ITEM.arcanePowder] = 0
-            wow.pressKey("MOUSEWHEELUP")
-            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
-            wow.advance(ns.GroupCasts.HELD_BACK_SECONDS + 1)
-            wow.state.items[ITEM.arcanePowder] = 1
-            for i = 1, 8 do wow.state.units["raid" .. i].auras = nil end
-            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
-            wow.pressKey("MOUSEWHEELUP")
-            assert.is_nil(wow.casts[#wow.casts].failed)
-            wow.advance(ns.GroupBuffs.JUST_GIVEN_SECONDS + 1)
-            for i = 1, 8 do wow.state.units["raid" .. i].auras = nil end
-            wow.pressKey("MOUSEWHEELUP")
-            assert.are.equal("Missing reagent", wow.casts[#wow.casts].failed)
-            wow.advance(ns.GroupCasts.HELD_BACK_SECONDS + 1)
-            -- Once, not twice in a row: the group version again.
-            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
         end)
     end)
 
@@ -522,10 +471,11 @@ describe("Group buffs cover the whole raid (#611)", function()
     end)
 
     describe("saved settings from older versions (black)", function()
-        it("load cleanly, the raid split's switch on or off, and change nothing for a mage's group version", function()
-            for _, value in ipairs({ true, false }) do
+        it("load cleanly with the removed raid split's switch on or off, which is dropped, and change nothing "
+            .. "for a mage's group version", function()
+            for _, value in ipairs({ true, false, "on" }) do
                 boot({ db = { buffBack = { raidSplit = value, groupVersions = true, groupEnough = 3 } } })
-                assert.are.equal(value, ns.db.buffBack.raidSplit)
+                assert.is_nil(ns.db.buffBack.raidSplit)
                 assert.are.equal("Ann Vale: Arcane Brilliance", armed())
                 assert.are.equal("Raid (8 missing)", button.title:GetText())
                 assert.are.same({}, wow.errors)

@@ -53,17 +53,6 @@ local CLASS_PLURAL = {
 
 local skipped = {} -- [buff key .. "\1" .. group key] = GetTime() you right-clicked it
 
--- A group version the game refused for a reason about you (#611): the game
--- said it could be cast, but the press failed, most likely for a missing
--- reagent if the game's answer doesn't count reagents (#613). As for a
--- weapon buff (#420), it waits HELD_BACK_SECONDS after one refusal and stops
--- for STOP_SECONDS after REFUSALS_TO_STOP in a row, single buffs going out
--- meanwhile; one that lands starts the count again. Nobody is held back.
-GroupCasts.HELD_BACK_SECONDS = 15
-GroupCasts.REFUSALS_TO_STOP = 2
-GroupCasts.STOP_SECONDS = 300
-local refused = {} -- [buff key] = { count, at = GetTime() }
-
 local function Recently(at, seconds)
     return at ~= nil and GetTime() - at < seconds
 end
@@ -344,13 +333,6 @@ function GroupCasts.Offer(buff, members, ctx)
     if usable == false then
         return Single("Can't cast " .. groupName .. " now (no " .. ReagentName(spell.reagent) .. "?)")
     end
-    local refusal = refused[buff.key]
-    if refusal and refusal.count >= GroupCasts.REFUSALS_TO_STOP and Recently(refusal.at, GroupCasts.STOP_SECONDS) then
-        return Single("The game refused " .. groupName .. " twice (no " .. ReagentName(spell.reagent)
-            .. "?), trying again in a few minutes")
-    elseif refusal and Recently(refusal.at, GroupCasts.HELD_BACK_SECONDS) then
-        return Single("The game refused your last " .. groupName)
-    end
 
     local roster, why = Roster(ctx.units, ctx.inRaid, spell.scope)
     if not roster then return Single(why) end
@@ -424,24 +406,6 @@ end
 -- for a while. The members are still offered the single buff.
 function GroupCasts.Skip(castKey)
     skipped[castKey] = GetTime()
-end
-
--- The game refused buff's group version for a reason about you (a refusal
--- about its aim holds that member instead: BuffButton).
-function GroupCasts.NoteRefused(buff)
-    -- Short of mana isn't counted (#611): the group version is offered then,
-    -- as the single buff is, and the button stays on it with the game's reason.
-    local spell = ns.BuffData.KnownGroupCast(buff)
-    if spell and select(2, UsableAnswer(spell)) == true then return end
-    local last = refused[buff.key]
-    local count = 1
-    if last and Recently(last.at, GroupCasts.STOP_SECONDS) then count = last.count + 1 end
-    refused[buff.key] = { count = count, at = GetTime() }
-end
-
--- buff's group version landed: the count starts again.
-function GroupCasts.NoteCast(buff)
-    refused[buff.key] = nil
 end
 
 -- How many skipped groups are remembered (for the specs).

@@ -1,0 +1,252 @@
+-- Spec: #611
+-- Two paladins in a raid sort themselves out, with nothing shared between
+-- their copies (#611, the owner's decision 15, 2026-12-21: the raid
+-- Blessing split, the hand-set raid Blessings and the raid leader's
+-- assignments are gone). In WoW Forever a player keeps one Blessing from
+-- each paladin (#615), so buff mode's one-Blessing rule is enough: you give
+-- each member one Blessing of yours, in your buff order, and a Blessing
+-- another member (the other paladin) put up counts as worn, so it's left
+-- alone and you give them your next one.
+--
+-- The other paladin here is Bob, raid1, whose copy follows the same rule.
+-- The game isn't asked what Bob does: the spec plays him, and lands every
+-- Blessing itself (the simulated client lands only group versions), as the
+-- game does: a paladin's new Blessing replaces their old one on that player,
+-- and the same Blessing from someone else replaces theirs.
+local wow = require("spec.support.wow")
+local random = require("spec.support.random")
+
+local KINGS, WISDOM_1, MIGHT_1 = 20217, 19742, 19740
+local ID = { kings = KINGS, wisdom = WISDOM_1, might = MIGHT_1 }
+local KEY = { [KINGS] = "kings", [WISDOM_1] = "wisdom", [MIGHT_1] = "might" }
+local MEMBERS = { "Bob-Lake", "Ann-Vale", "Cid-Rock", "Dot-Fern" }
+local BOB = "raid1"
+
+describe("Two paladins in a raid sort themselves out, sharing nothing (#611)", function()
+    local ns
+    -- model[token] = { [caster token] = Blessing key }: what each member
+    -- wears, the spec's own record, pushed into the game by Apply.
+    local model
+    local TOKENS = { "player", "raid1", "raid2", "raid3", "raid4" }
+
+    -- Put a member's Blessings into the game: on you, your own auras; on the
+    -- others, their unit's.
+    local function Apply(token)
+        if token == "player" then
+            for i = #wow.state.playerAuras, 1, -1 do
+                if KEY[wow.state.playerAuras[i].spellId] then table.remove(wow.state.playerAuras, i) end
+            end
+            for source, key in pairs(model.player) do
+                wow.gainBuff({ spellId = ID[key], sourceUnit = source, duration = 3600, expirationTime = wow.now + 3600 })
+            end
+            return
+        end
+        local u = wow.state.units[token]
+        u.auras, u.auraSources, u.auraDurations, u.auraExpires = {}, {}, {}, {}
+        for source, key in pairs(model[token]) do
+            wow.wearBuff(token, ID[key], { source = source, duration = 3600 })
+        end
+    end
+
+    -- source gives key to token, as the game lands it.
+    local function Land(token, key, source)
+        local worn = model[token]
+        worn[source] = nil -- one Blessing from each paladin
+        for other, k in pairs(worn) do
+            if k == key then worn[other] = nil end -- the same Blessing from you replaces theirs
+        end
+        worn[source] = key
+        Apply(token)
+    end
+
+    local function boot(order)
+        ns = wow.boot({ buffSelf = true, before = function(state)
+            state.class = "PALADIN"
+            state.knownSpells = { [KINGS] = true, [WISDOM_1] = true, [MIGHT_1] = true }
+        end })
+        ns.db.buffBack.buffOrder = order or { "kings", "wisdom", "might" }
+        ns.db.buffBack.whoChoice = "new"
+        for key in pairs(ID) do ns.db.buffBack.whoRaid[key] = { everyone = true } end
+        _G.SlashCmdList.FRIENDLYFOREVER("buffmode on")
+        wow.setGroup("raid", MEMBERS)
+        for i = 1, #MEMBERS do
+            local u = wow.state.units["raid" .. i]
+            u.class, u.role = "PALADIN", "DAMAGER"
+        end
+        model = {}
+        for _, token in ipairs(TOKENS) do model[token] = {} end
+        wow.fire("GROUP_ROSTER_UPDATE")
+        wow.advance(0)
+        ns.BuffButton.Refresh()
+    end
+
+    local function tokenOf(id)
+        if id == wow.state.units.player.id then return "player" end
+        for _, token in ipairs(TOKENS) do
+            if wow.state.units[token].id == id then return token end
+        end
+    end
+
+    -- One press of buff mode's key. A cast that went off lands, from you;
+    -- returns { token, key } or nil when nothing was cast.
+    local function press()
+        local before = #wow.casts
+        wow.pressKey("MOUSEWHEELUP")
+        local cast = wow.casts[before + 1]
+        wow.advance(1)
+        if not cast or cast.failed then return nil end
+        local token = tokenOf(cast.target)
+        assert.is_not_nil(token, "cast at someone not in the raid: " .. tostring(cast.target))
+        local given = { token = token, key = KEY[cast.id], wore = {} }
+        for source, k in pairs(model[token]) do given.wore[source] = k end
+        Land(token, given.key, "player")
+        ns.BuffButton.Refresh()
+        return given
+    end
+
+    -- Bob's copy, by the same rule: his first Blessing in his order that
+    -- token doesn't wear, unless they wear one of his already. Returns
+    -- whether he gave one.
+    local function bobGives(token, order)
+        if model[token][BOB] then return false end
+        for _, key in ipairs(order) do
+            local worn = false
+            for _, k in pairs(model[token]) do
+                if k == key then worn = true end
+            end
+            if not worn then
+                Land(token, key, BOB)
+                ns.BuffButton.Refresh()
+                return true
+            end
+        end
+        return false
+    end
+
+    -- Everyone ends with one Blessing from you and one from Bob, different.
+    local function settledWell(label)
+        for _, token in ipairs(TOKENS) do
+            local mine, his = model[token].player, model[token][BOB]
+            assert.is_not_nil(mine, label .. ": " .. token .. " has none of yours")
+            assert.is_not_nil(his, label .. ": " .. token .. " has none of Bob's")
+            assert.are_not.equal(mine, his, label .. ": " .. token)
+        end
+    end
+
+    it("Bob gave everyone Kings first: you give your next Blessing, never Kings over his (white)", function()
+        boot()
+        for _, token in ipairs(TOKENS) do Land(token, "kings", BOB) end
+        ns.BuffButton.Refresh()
+        local given = {}
+        for _ = 1, 8 do
+            local g = press()
+            if not g then break end
+            given[#given + 1] = g.key
+        end
+        assert.are.same({ "wisdom", "wisdom", "wisdom", "wisdom", "wisdom" }, given)
+        assert.is_nil(press(), "everyone has one of yours")
+        settledWell("after you")
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("you gave first: Bob's copy gives another, and your button has nothing left to give (white)", function()
+        boot()
+        for _ = 1, 8 do
+            if not press() then break end
+        end
+        for _, token in ipairs(TOKENS) do assert.are.equal("kings", model[token].player, token) end
+        for _, token in ipairs(TOKENS) do assert.is_true(bobGives(token, { "kings", "wisdom", "might" }), token) end
+        for _, token in ipairs(TOKENS) do assert.are.equal("wisdom", model[token][BOB], token) end
+        assert.is_nil(press(), "Bob's Wisdom is left alone, and Might would replace your Kings")
+        settledWell("after both")
+    end)
+
+    it("both gave Kings at once, and Bob's landed last: you give another, never Kings over his again (white)",
+        function()
+        boot()
+        local first = press()
+        assert.are.same({ "player", "kings" }, { first.token, first.key }, "you come first (#198)")
+        Land("player", "kings", BOB) -- his press landed after yours, and replaced it
+        ns.BuffButton.Refresh()
+        local again = press()
+        assert.is_not_nil(again)
+        if again.token == "player" then
+            assert.are.equal("wisdom", again.key, "Kings is his now: yours is Wisdom")
+        end
+        for _ = 1, 8 do
+            if not press() then break end
+        end
+        assert.are_not.equal("kings", model.player.player)
+        assert.are.equal("kings", model.player[BOB])
+    end)
+
+    it("your aura on them is no Blessing of yours: they're still given one (white)", function()
+        boot()
+        -- Devotion Aura (rank 1, 465) shows on everyone in its reach, cast
+        -- by you; it's another family, so it never counts as your Blessing.
+        for _, token in ipairs(TOKENS) do
+            if token == "player" then
+                wow.gainBuff({ spellId = 465, sourceUnit = "player", duration = 0, expirationTime = 0 })
+            else
+                wow.wearBuff(token, 465, { source = "player", duration = 0 })
+            end
+        end
+        local first = press()
+        assert.are.same({ "player", "kings" }, { first.token, first.key })
+        assert.are.same({ "raid1", "kings" }, { press().token, model.raid1.player })
+    end)
+
+    it("a storm of presses, in any order and with races, never casts over a Blessing already there, "
+        .. "and ends with each member wearing one from each paladin, different (red)", function()
+        local reach = { mine = 0, bob = 0, race = 0, replacedYours = 0 }
+        local ORDERS = {
+            { "kings", "wisdom", "might" }, { "wisdom", "kings", "might" }, { "might", "wisdom", "kings" },
+            { "kings", "might", "wisdom" },
+        }
+        for _, seed in ipairs({ 1, 2, 3, 4, 5, 6 }) do
+            random.seed(seed)
+            local myOrder, bobOrder = ORDERS[random.random(#ORDERS)], ORDERS[random.random(#ORDERS)]
+            boot(myOrder)
+            for step = 1, 40 do
+                local roll = random.random(1, 5)
+                if roll <= 2 then
+                    local g = press()
+                    if g then
+                        reach.mine = reach.mine + 1
+                        -- Judged on what they wore before the cast, from the spec's record.
+                        local label = string.format("seed %d step %d: you gave %s to %s", seed, step, g.key, g.token)
+                        assert.is_nil(g.wore.player, label .. " over your " .. tostring(g.wore.player))
+                        for source, k in pairs(g.wore) do
+                            assert.are_not.equal(g.key, k, label .. " over " .. source .. "'s")
+                        end
+                    end
+                elseif roll <= 4 then
+                    if bobGives(TOKENS[random.random(#TOKENS)], bobOrder) then reach.bob = reach.bob + 1 end
+                else
+                    -- A race: Bob's press went out before he saw yours, so his
+                    -- first Blessing lands whatever you gave (and may replace it).
+                    local token = TOKENS[random.random(#TOKENS)]
+                    if not model[token][BOB] then
+                        if model[token].player == bobOrder[1] then reach.replacedYours = reach.replacedYours + 1 end
+                        Land(token, bobOrder[1], BOB)
+                        ns.BuffButton.Refresh()
+                        reach.race = reach.race + 1
+                    end
+                end
+            end
+            -- Then both finish, Bob as his copy would and you by the key.
+            for _ = 1, 20 do
+                local any = false
+                for _, token in ipairs(TOKENS) do
+                    if bobGives(token, bobOrder) then any = true end
+                end
+                while press() do any = true end
+                if not any then break end
+            end
+            settledWell("seed " .. seed)
+            for _, cast in ipairs(wow.casts) do assert.is_nil(cast.failed, "seed " .. seed) end
+            assert.are.same({}, wow.errors, "seed " .. seed)
+        end
+        for what, n in pairs(reach) do assert.is_true(n > 0, what .. " never happened") end
+    end)
+end)

@@ -319,12 +319,6 @@ end
 Options.PREVIEW_POOL_MAX = 24
 Options.PREVIEW_WIDTH = 70
 
-Options.RAID_SPLIT_TOOLTIP = "Paladins: in a raid, copies of Friendly Forever share out your Blessings, "
-    .. "so two paladins give different Blessings (a player keeps one Blessing from each paladin). Buff mode "
-    .. "then offers you only your share; the button's tooltip says what it is. A spare paladin waits as a "
-    .. "backup. You take part while buff mode is on, and for 5 minutes after. Off: you're offered every "
-    .. "Blessing, and within 3 minutes other copies stop counting on you. Other buffs aren't shared out: "
-    .. "in WoW Forever their group versions cover the whole raid."
 Options.GROUP_VERSIONS_TOOLTIP = "In buff mode, offer the group version of a buff (Arcane Brilliance, "
     .. "Prayer of Fortitude, Prayer of Spirit, Prayer of Shadow Protection, Gift of the Wild) "
     .. "when you know it, the game says you can cast it now (its reagent, unless the Legacy perk Reagent "

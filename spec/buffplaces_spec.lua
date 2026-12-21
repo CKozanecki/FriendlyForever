@@ -1,4 +1,4 @@
--- Spec: #408, #394, #419
+-- Spec: #408, #394, #419, #611
 -- Who gets each buff, by place (#408): Buff Back (strangers), Party, Raid and
 -- PvP (battlegrounds and arenas), each with its own rule for each buff: by
 -- role (Tanks, Healers, Damage), class, Everyone, or Off, plus Always and
@@ -316,17 +316,6 @@ describe("Who gets each buff, by place (#408)", function()
             ns.BuffButton.Refresh()
             assert.are.same({}, motwTo())
             assert.is_truthy((button.subtitle:GetText() or ""):find("can't tell their role", 1, true))
-        end)
-
-        it("the raid buff split still leaves a member to another copy, whatever the rule says", function()
-            boot({ choice = "new" })
-            ns.db.buffBack.whoRaid.motw = { everyone = true, always = { ["dot-fern"] = "Dot-Fern" } }
-            ns.RaidSplit.CoversMember = function(_, member)
-                if member.name == "Dot-Fern" then return false, "left to another druid" end
-                return true
-            end
-            group("raid", FOUR)
-            assert.are.same({ "Ann-Vale", "Eve-Moss", "Gus-Hill" }, motwTo())
         end)
 
         it("Party rules apply in a party, Raid in a raid, PvP in a battleground and an arena", function()
@@ -782,23 +771,6 @@ describe("Who gets each buff, by place (#408)", function()
                 end
             end
             assert.are.equal(500, n)
-        end)
-    end)
-
-    describe("#394: an arena keeps the raid's Blessings", function()
-        it("is kept, unused, in an arena, and applies again back in the raid (black)", function()
-            boot({ class = "PALADIN", known = { [KINGS] = true, [MIGHT_1] = true } })
-            group("raid", { { "Ann-Vale", "WARRIOR", "TANK" }, { "Dot-Fern", "MAGE", "DAMAGER" } })
-            assert.is_true(ns.BuffRules.SetRaidBlessings({ "kings" }))
-            wow.enterDungeon(nil, nil, "arena")
-            group("party", { { "Zed-Lake", "ROGUE", "DAMAGER" } })
-            ns.BuffRules.CheckRaid()
-            assert.is_false(ns.BuffRules.RaidBlessingsChosen(), "not used in the arena")
-            assert.is_true(ns.BuffRules.RaidBlessingsHeld())
-            wow.leaveDungeon()
-            group("raid", { { "Ann-Vale", "WARRIOR", "TANK" }, { "Dot-Fern", "MAGE", "DAMAGER" } })
-            ns.BuffRules.CheckRaid()
-            assert.is_true(ns.BuffRules.RaidBlessingsChosen(), "back in the raid")
         end)
     end)
 

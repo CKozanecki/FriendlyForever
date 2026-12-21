@@ -10,8 +10,7 @@
 -- button is empty in a fight), when "Offer my self-buffs" is on
 -- (buffBack.selfBuffs), in your buff order, less any marked "Never offer"
 -- (Righteous Fury is, until you untick it). Never a favour, never thanked,
--- never said in chat, never shared in a raid split, never in the dungeon
--- round's re-sync (#256).
+-- never said in chat, never in the dungeon round's re-sync (#256).
 --
 -- Which are missing, from your own buffs (C_UnitAuras, "player"):
 --   timed (Inner Fire, the armors, Lightning Shield, Righteous Fury, Battle

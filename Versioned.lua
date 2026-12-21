@@ -1,8 +1,8 @@
 -- Versioned sections (#496): a short list of tokens that someone with
 -- authority sets for every copy around them, shared over the hidden
 -- channel (Comm.lua). The guild leader controls (GuildLead.lua) keep the
--- guild's leader ranks, caps and vetoes this way; the raid leader's buff
--- assignments (#497) can too.
+-- guild's leader ranks, caps and vetoes this way (the raid leader's
+-- assignments did too, until #611 removed them).
 --
 -- A section is a version and a list of items. Each item is a short token
 -- its section's check accepts: never free text, so nothing in a section can

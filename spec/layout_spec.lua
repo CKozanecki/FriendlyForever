@@ -336,8 +336,7 @@ describe("Layout", function()
         -- #408's testing review: rows after an open Names box moved 24
         -- pixels right, out of their column, and the place's options with them.
         it("keeps the who-gets rows and the place's options in their column with a Names box open", function()
-          -- A priest, and a paladin who knows a Blessing: the Raid place's
-          -- Blessings rows come after the split's box (the testing review).
+          -- A priest, and a paladin who knows a Blessing, on the Raid place.
           for _, class in ipairs({ "PRIEST", "PALADIN" }) do
             local ns = wow.boot({ before = function(state)
                 state.class = class
@@ -351,12 +350,6 @@ describe("Layout", function()
                 local out = {}
                 for _, row in ipairs(w.whoRows) do
                     if row.icon:IsVisible() then out[#out + 1] = (wow.horizontalEdges(row.icon, w.content)) end
-                end
-                out[#out + 1] = (wow.horizontalEdges(w.raidSplit, w.content))
-                if class == "PALADIN" then
-                    assert.is_true(w.who.raidHeader:IsVisible(), "the paladin's Blessings rows")
-                    out[#out + 1] = (wow.horizontalEdges(w.who.raidHeader, w.content))
-                    out[#out + 1] = (wow.horizontalEdges(w.who.raidBlessings[1], w.content))
                 end
                 return out
             end

@@ -1,4 +1,4 @@
--- Spec: #422
+-- Spec: #422, #611
 -- Buff back keeps one Blessing of yours on each player (#422), as buff mode
 -- (GroupBuffs' WearsMyFamily) and passers-by (#417) do: a favour from
 -- someone wearing a Blessing of yours is offered no other Blessing, which
@@ -53,21 +53,6 @@ describe("Buff back keeps one Blessing of yours on each player (#422)", function
         boot()
         favourFrom({})
         assert.are.equal("Blessing of Might", ns.Offers.Current().spell)
-    end)
-
-    it("in a raid where you give only Might, a stranger wearing your Kings still isn't offered Might (white)",
-        function()
-        -- Every Blessing of yours counts for a favour: they aren't in the raid
-        -- your choice shares out (WearsMyFamily's every).
-        boot()
-        wow.setGroup("raid", { "Ann-Vale", "Cid-Rock" })
-        local ok, why = ns.BuffRules.SetRaidBlessings({ "might" })
-        assert.is_true(ok, why)
-        assert.is_false(ns.BuffRules.CoversInRaid(ns.BuffData.ByKey("kings")))
-        favourFrom({ { KINGS, "player" } })
-        local offer, reason = ns.Offers.Current()
-        assert.is_nil(offer, "Might would replace your Kings")
-        assert.are.equal("Bob Stone: they already have your buffs", reason)
     end)
 
     it("another paladin's Kings doesn't count: yours, Might, is offered (white)", function()

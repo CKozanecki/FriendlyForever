@@ -658,9 +658,6 @@ local function NextOffer()
     if ns.BuffMode.LentKey() then
         local _, selfReason
         _, groupReason = ns.GroupBuffs.Next(own)
-        -- In a raid split (#70), say what's yours ("Your share: Blessing of Wisdom").
-        local share = groupReason and ns.RaidSplit.ShareText(false)
-        if share then groupReason = groupReason .. ". " .. share end
         -- Your self-buffs (#44) come after everyone else, so after the group's
         -- offers in the list: the button takes the first.
         _, selfReason = ns.SelfBuffs.Next(own)
@@ -928,8 +925,6 @@ function BuffButton.Refresh()
     ns.BuffMode.Apply()
     ns.GroupBuffs.Prune()
     ns.PassersBy.Prune()
-    -- Your buffs or settings may have changed what you give in a raid.
-    ns.RaidSplit.Check()
     ArmButton()
     -- Why passers-by are stopped, for debug and chat (#521): in a fight too.
     ns.PassersBy.Watch()
@@ -1404,7 +1399,6 @@ function BuffButton.OnSpellcastSucceeded(unit, castGUID, spellId)
         -- in afterwards: in a party one by one; in a raid by the group
         -- version again or one by one, as GroupCasts.Offer decides.
         for _, covered in ipairs(press.cast.covers) do ns.GroupBuffs.NoteGiven(covered, press.buff) end
-        ns.GroupCasts.NoteCast(press.buff)
         ShowResult(string.format("Cast %s on %s.", press.spell, press.cast.label), nil, press.name)
     elseif press.group then
         -- A group buff: no favour, no line, no thanks.
@@ -1502,9 +1496,6 @@ local function ReportRefusal(press, text)
     elseif press.food then
         -- Your food (#544) keeps its own count, as a weapon buff does.
         ns.FoodBuffs.NoteRefused(press.foodItem)
-    elseif press.cast and kind == "you" then
-        -- A group version refused about you (#611): it waits, singles go out.
-        ns.GroupCasts.NoteRefused(press.buff)
     elseif kind == "target" then
         if press.selfBuff then
             ns.SelfBuffs.NoteRefused(press.buff)
@@ -1628,9 +1619,6 @@ local function ShowTooltip(self)
     local subtitle = button.subtitle:GetText()
     local r, g, b = ns.Colours.RGB("title")
     if subtitle and subtitle ~= "" then GameTooltip:AddLine(subtitle, r, g, b, true) end
-    -- The raid buff split (#70): yours, and who has the rest.
-    local share = ns.BuffMode.LentKey() and ns.RaidSplit.ShareText(true)
-    if share then GameTooltip:AddLine(share, r, g, b, true) end
     -- Why not the group version, when that isn't worth the button's face.
     if armedOffer and armedOffer.hint then GameTooltip:AddLine(armedOffer.hint, r, g, b, true) end
     if armedOffer then

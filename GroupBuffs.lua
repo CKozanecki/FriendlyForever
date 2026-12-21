@@ -59,9 +59,9 @@
 -- Outside the round a member's buff is left alone until it runs low (top-up).
 -- Never over anything stronger than a rank you know
 -- (BuffData.CanReplace: #41's rule, and the game would refuse it), and the
--- one-Blessing rule stands. In a raid, the raid buff split (#70) still
--- decides which Blessings are yours to give (#611: only Blessings are
--- shared out; the other group versions cover the whole raid, GroupCasts.lua).
+-- one-Blessing rule stands. Two paladins need no split (#611): a Blessing
+-- another paladin put up is a buff the member wears, so each of you gives
+-- them a different one, and nothing is shared out between copies.
 local _, ns = ...
 local Util = ns.Util
 local Read = Util.ReadGameValues
@@ -416,12 +416,10 @@ end
 
 -- Whether they wear another buff of this family (another Blessing) that you
 -- cast: true, false, or nil when the game won't say (their buffs, or who
--- cast one, can't be read). A Blessing of yours that you've since left to
--- others in this raid doesn't count, so the one you switched to replaces it,
--- unless every is true: then every one of yours counts (a passer-by, #39,
--- isn't in the raid the split shares out).
+-- cast one, can't be read). Another paladin's Blessing doesn't count: it is
+-- a buff they wear (Wears), so you give them your next one instead (#611).
 -- offered itself is Wears's to judge (running low, or renewed: #256).
-local function WearsMyFamily(unit, family, offered, every)
+local function WearsMyFamily(unit, family, offered)
     local api = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
     if not api then return nil end
     for i = 1, ns.Offers.MAX_AURAS do
@@ -431,8 +429,7 @@ local function WearsMyFamily(unit, family, offered, every)
         local id = aura.spellId
         if Util.IsSecret(id) then return nil end
         local buff = ns.BuffData.ForAura(id)
-        if buff and buff.family == family and buff.key ~= offered.key
-            and (every or ns.BuffRules.CoversInRaid(buff)) then
+        if buff and buff.family == family and buff.key ~= offered.key then
             local mine = Util.CastByYou(aura.sourceUnit)
             if mine == nil then return nil end
             if mine then return true end
@@ -674,9 +671,7 @@ local function Look(out, units, groupKnown, inRaid)
     -- buff goes to all of them before the second goes to any).
     local function Pass(list)
         for _, buff in ipairs(myBuffs) do
-            -- A Blessing you've left to another paladin in this raid is passed
-            -- over quietly ("My Blessings in this raid", BuffRules.lua).
-            local spell = not buff.selfCast and ns.BuffRules.CoversInRaid(buff) and ns.BuffData.SpellName(buff)
+            local spell = not buff.selfCast and ns.BuffData.SpellName(buff)
             -- The group version comes before the single buff when enough of
             -- the group is missing it (GroupCasts.lua); if not, the single
             -- buff carries the reason. You still come first (#198) unless
@@ -766,8 +761,8 @@ end
 -- buff, ... } as Next lists them. Missing means no copy at all, whoever cast
 -- it: never cast, or fully faded. Running low means every copy is one the
 -- button would top up (RunningLow: under the Top up time, or a minute for a
--- short buff, with a caster that can be read). Next's rules hold (your Buff Back rules, the raid
--- split, water, the one-Blessing rule), and a member counts only when close
+-- short buff, with a caster that can be read). Next's rules hold (your Buff Back rules, water,
+-- the one-Blessing rule), and a member counts only when close
 -- by, online and readable: one whose buffs, name, connection or range can't
 -- be read is never missing one. Each buff a member lacks is listed. Also
 -- the pairs seen worn, { [name .. "\1" .. buff key] = true }: a member left

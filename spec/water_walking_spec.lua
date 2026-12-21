@@ -216,46 +216,6 @@ describe("Water Walking, offered only on request", function()
             end
             assert.are.same({}, offeredKeys())
         end)
-
-        it("a raid's Blessing split never shares it, even when a copy says it gives it (#611)", function()
-            -- Two shamans' copies in a raid, both knowing both buffs, buff mode on.
-            local clients = {}
-            for _, p in ipairs({ { "Ann", "Vale" }, { "Bob", "Lake" } }) do
-                local c = wow.newClient({ name = p[1], surname = p[2], before = function(state)
-                    state.class = "SHAMAN"
-                    state.knownSpells = { [WATER_WALKING] = true, [WATER_BREATHING] = true }
-                end })
-                c.ns.BuffMode.Set(true)
-                clients[#clients + 1] = c
-            end
-            local net = wow.network(clients)
-            for i, c in ipairs(clients) do
-                wow.use(c)
-                local other = clients[3 - i]
-                wow.setGroup("raid", { other.full })
-                wow.state.units.raid1.class = "SHAMAN"
-                wow.addUnit("raid2", { name = c.name, surname = c.surname, id = c.full, class = "SHAMAN" })
-                wow.fire("GROUP_ROSTER_UPDATE")
-            end
-            wow.advanceAll(net, 30, 0.5)
-            local ann = clients[1]
-            wow.use(ann)
-            -- Only Blessings are shared out (#611): shamans have none, so no split.
-            local walking = ann.ns.BuffData.ByKey("waterwalking")
-            assert.is_false(ann.ns.RaidSplit.Shared(walking))
-            local mine, why = ann.ns.RaidSplit.Current()
-            assert.is_nil(mine)
-            assert.are.equal("your class has no Blessings to share", why)
-            -- Bob's copy says it gives Water Walking: still no split, and
-            -- it's still offered only when asked for.
-            ann.ns.RaidSplit.OnShare("Bob-Lake", "waterwalking,waterbreathing", "", false)
-            assert.is_nil((ann.ns.RaidSplit.Current()))
-            assert.is_true(ann.ns.RaidSplit.Covers(walking))
-            local list = {}
-            ann.ns.GroupBuffs.Next(list)
-            for _, offer in ipairs(list) do assert.are_not.equal("waterwalking", offer.buff.key) end
-            assert.are.same({}, wow.errors)
-        end)
     end)
 
     describe("a wrong or unknown ID fails safe (black)", function()

@@ -268,7 +268,7 @@ local function OtherOfFamily(candidate, buff, myBuffs)
             return true
         end
     end
-    return ns.GroupBuffs.WearsMyFamily(candidate.unit, buff.family, buff, true)
+    return ns.GroupBuffs.WearsMyFamily(candidate.unit, buff.family, buff)
 end
 
 -- The buff to give a candidate, its name and what to cast it as (by name
