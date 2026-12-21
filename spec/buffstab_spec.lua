@@ -1,4 +1,4 @@
--- Spec: #408, #39, #452, #491, #599
+-- Spec: #408, #39, #452, #491, #599, #611
 -- The Buffs tab (#408): the buff order and options for every place, then a
 -- sub-tab for each place (Strangers, Party, Raid, PvP) with a "who gets it"
 -- row per buff, its list of ticks, its Always and Never names, and the
@@ -218,14 +218,12 @@ describe("The Buffs tab (#408)", function()
             assert.are.equal("", ns.BuffRules.NamesText("thorns", "never", "pvp"))
         end)
 
-        it("each place has its own options: solo in Party, the split and Blessings in Raid, the gates in PvP", function()
+        it("each place has its own options: solo in Party, none in Raid (#611), the gates in PvP", function()
             boot({ class = "PALADIN", known = { [KINGS] = true, [MIGHT_1] = true, [WISDOM_1] = true } })
             assert.is_true(w.soloOwnBuffs:IsVisible())
-            assert.is_false(w.raidSplit:IsVisible())
             place("raid")
-            assert.is_true(w.raidSplit:IsVisible())
-            assert.is_true(w.who.raidBlessings[1]:IsVisible())
             assert.is_false(w.soloOwnBuffs:IsVisible())
+            assert.is_false(w.bgPrepBuff:IsVisible())
             place("pvp")
             assert.is_true(w.bgPrepBuff:IsVisible())
             assert.is_truthy(w.placeHelp:GetText():find("Every buff is off here unless you turn it on", 1, true))
@@ -259,7 +257,7 @@ describe("The Buffs tab (#408)", function()
             -- tab (#491).
             local shown = { "buffOrder", "neverOffer", "whoGets", "whoChoice", "whoStrangers", "whoParty",
                 "whoRaid", "whoPvP", "selfBuffs", "breathNearWater", "groupVersions", "groupEnough",
-                "soloOwnBuffs", "raidSplit", "bgPrepBuff", "fastCastInForm", "resurrect", "buffModeKey", "autoOnJoin",
+                "soloOwnBuffs", "bgPrepBuff", "fastCastInForm", "resurrect", "buffModeKey", "autoOnJoin",
                 "autoOnDeath", "autoOnBuffed", "autoOnMissing", "autoOnCampfire", "autoOffPull", "autoOffDone",
                 "autoOffMinutes", "topUpMinutes" }
             local listed = {}
@@ -476,7 +474,6 @@ describe("The Buffs tab (#408)", function()
                 { "selfBuffs", 3 },
                 { "breathNearWater", { true } },
                 { "fastCastInForm", "yes" },
-                { "raidSplit", "on" },
             }
             for _, case in ipairs(cases) do
                 local field, value = case[1], case[2]
@@ -489,9 +486,8 @@ describe("The Buffs tab (#408)", function()
                 assert.are.same(expected, b[field], what .. " healed as the tab filled")
                 assert.are.equal("new", b.whoChoice, what)
                 assert.are.equal(tostring(b.groupEnough), w.steppers.groupEnough.box:GetText(), what)
-                for _, name in ipairs({ "selfBuffs", "breathNearWater", "fastCastInForm", "groupVersions", "raidSplit" }) do
+                for _, name in ipairs({ "selfBuffs", "breathNearWater", "fastCastInForm", "groupVersions" }) do
                     local want = b[name] == true
-                    if name == "raidSplit" then want = ns.RaidSplit.Enabled() end
                     assert.are.equal(want, w[name]:GetChecked() == true, what .. ": " .. name)
                 end
                 local entry = ns.BuffRules.PlaceEntry(ns.BuffData.ByKey("motw"), "raid")
@@ -508,7 +504,7 @@ describe("The Buffs tab (#408)", function()
             for _, seed in ipairs({ 408, 1116, 77 }) do
                 random.seed(seed)
                 boot({ class = "PALADIN", known = { [KINGS] = true, [MIGHT_1] = true, [WISDOM_1] = true } })
-                local reach = { ticks = {}, off = 0, names = 0, choice = 0, blessing = 0 }
+                local reach = { ticks = {}, off = 0, names = 0, choice = 0 }
                 local function any(list) return list[random.random(#list)] end
                 local function onTab() wow.run(w.tabs.buffs, "OnClick") end
                 -- A shown row whose part (who or names) can be pressed, or nil.
@@ -567,15 +563,6 @@ describe("The Buffs tab (#408)", function()
                     end,
                     function() wow.run(any({ w.tabs.buffs, w.tabs.buffBack, w.tabs.buff }), "OnClick") end,
                     function() ns.db.buffBack.whoChoice = any({ "pending", "kept", 9 }) end,
-                    function()
-                        onTab()
-                        place("raid")
-                        local cb = w.who.raidBlessings[1]
-                        if cb:IsVisible() then
-                            wow.run(cb, "OnClick")
-                            reach.blessing = reach.blessing + 1
-                        end
-                    end,
                 }
                 for _ = 1, 200 do
                     any(actions)()
@@ -585,7 +572,7 @@ describe("The Buffs tab (#408)", function()
                 for _, p in ipairs(PLACES) do
                     assert.is_true((reach.ticks[p] or 0) > 0, ("seed %d: no list ticked at %s"):format(seed, p))
                 end
-                for _, kind in ipairs({ "off", "names", "choice", "blessing" }) do
+                for _, kind in ipairs({ "off", "names", "choice" }) do
                     assert.is_true(reach[kind] > 0, ("seed %d: no %s reached"):format(seed, kind))
                 end
             end

@@ -1,4 +1,4 @@
--- Spec: #482
+-- Spec: #482, #611
 -- Each options page and sub-tab scrolls only as far as its last shown
 -- control, plus a small margin; a page that fits has no scroll range and no
 -- scroll bar. The simulated client lays nothing out, so these specs give the
@@ -133,9 +133,9 @@ describe("Options pages scroll only to their last control (#482)", function()
             boot()
             ns.Options.SelectType(ns.Options.BUFFS_TAB)
             unplace(w.content)
-            w.raidSplit.bottom = TOP - 1500 -- shown only for raids
+            w.bgPrepBuff.bottom = TOP - 1500 -- shown only for PvP
             w.soloOwnBuffs.bottom = TOP - 700 -- shown only for parties
-            ns.BuffsTab.SelectPlace("raid")
+            ns.BuffsTab.SelectPlace("pvp")
             assert.are.equal(1500 + ns.Options.SCROLL_MARGIN, w.content:GetHeight())
             local deepest = range(w.scroll, w.content)
             w.scroll:SetVerticalScroll(deepest)

@@ -413,11 +413,12 @@ States.ListFilled = {
 }
 
 -- The list (#43) with a group cast in it (#227): in buff mode, a party of
--- three missing Fortitude, and the player knows Prayer of Fortitude and
--- carries its reagent, so the button holds the group version and the list
--- shows it as one row. The simulator names the group spell and answers its
--- range itself (Forever's spell data, #160); it has no bags, so the reagent
--- count is answered here, and put back by Undo.
+-- three missing Fortitude, and the player knows Prayer of Fortitude and the
+-- game says it can be cast, so the button holds the group version and the
+-- list shows it as one row. The simulator names the group spell and answers
+-- its range itself (Forever's spell data, #160); it has no bags, so whether
+-- the group spell can be cast (its reagent, #611) is answered here, and put
+-- back by Undo.
 States.GROUP_SPELL = { id = 21564, name = "Prayer of Fortitude", reagent = 17029 }
 States.GROUP_MEMBERS = { States.GROUPMATE, "Cedric Vane", "Dagny Rask" }
 local groupSaved
@@ -425,14 +426,16 @@ States.ListGroupCast = {
     Set = function()
         States.PassLoginGrace()
         States.Learn()
-        local items = _G.C_Item
-        groupSaved = { count = _G.GetItemCount, citem = items and items.GetItemCount }
-        local count = _G.GetItemCount
-        _G.GetItemCount = function(item, ...)
-            if item == States.GROUP_SPELL.reagent then return 5 end
-            if count then return count(item, ...) end
+        local spells = C_Spell
+        groupSaved = { usable = _G.IsUsableSpell, cusable = spells and spells.IsSpellUsable }
+        local function Answer(real)
+            return function(spell, ...)
+                if spell == States.GROUP_SPELL.id or spell == States.GROUP_SPELL.name then return true, false end
+                if real then return real(spell, ...) end
+            end
         end
-        if items then items.GetItemCount = nil end
+        _G.IsUsableSpell = Answer(groupSaved.usable)
+        if spells then spells.IsSpellUsable = Answer(groupSaved.cusable) end
         Admin("LearnSpell", States.GROUP_SPELL.id)
         States.Fire("SPELLS_CHANGED")
         States.NoFortitude()
@@ -445,8 +448,8 @@ States.ListGroupCast = {
         States.RestoreParty()
         Admin("UnlearnSpell", States.GROUP_SPELL.id)
         if groupSaved then
-            _G.GetItemCount = groupSaved.count
-            if _G.C_Item then _G.C_Item.GetItemCount = groupSaved.citem end
+            _G.IsUsableSpell = groupSaved.usable
+            if C_Spell then C_Spell.IsSpellUsable = groupSaved.cusable end
             groupSaved = nil
         end
         States.Unlearn()

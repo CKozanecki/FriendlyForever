@@ -1,4 +1,4 @@
--- Spec: #306, #335, #461, #459
+-- Spec: #306, #335, #461, #459, #611
 -- The owner's rule: inside a dungeon or raid, once every member of your group
 -- is in there with you, a member flagged for PvP may be buffed: single buffs,
 -- group versions and Greater Blessings. Everywhere else, and while anyone is
@@ -127,7 +127,7 @@ describe("Buffing a PvP-flagged member once the whole group is inside (#306)", f
             assert.are.same({}, wow.errors)
         end)
 
-        it("in a raid instance, a flagged member is covered by a group version for their subgroup, and gets single buffs", function()
+        it("in a raid instance, flagged members in every subgroup are covered by the raid's group version (#611)", function()
             boot({ group = false })
             raid({ "Ann-Vale", "Bo-Fern", "Cid-Rock", "Dot-Moss", "Eve-Hill" })
             for i = 4, 5 do wow.state.units["raid" .. i].subgroup = 2 end
@@ -135,11 +135,11 @@ describe("Buffing a PvP-flagged member once the whole group is inside (#306)", f
             flag("raid5")
             wow.enterRaid(MOLTEN_CORE, "Molten Core")
             assert.are.equal("Ann Vale: Arcane Brilliance", armed())
-            assert.are.equal("Group 1 (3 missing)", button.title:GetText())
+            assert.are.equal("Raid (5 missing)", button.title:GetText())
             wow.pressKey("MOUSEWHEELUP")
             assert.is_true(reached("Bo-Fern"), "Bo, flagged, was covered")
-            -- Two are left in group 2: one at a time, the flagged Eve included.
-            assert.are.same({ "Dot Moss: Arcane Intellect", "Eve Hill: Arcane Intellect" }, pressThrough())
+            assert.is_true(reached("Eve-Hill"), "Eve, flagged and in group 2, was covered")
+            assert.is_nil(armed(), "nobody is left to buff")
             assert.are.same({}, wow.errors)
         end)
 

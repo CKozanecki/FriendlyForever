@@ -50,7 +50,7 @@ BuffsTab.SUMMARY_LETTERS = 24
 -- Passers-by is the Favours tab's (#491), so its Reset resets it; buff
 -- mode's key, triggers and top-up are this tab's (#491), so it doesn't.
 BuffsTab.FIELDS = { "buffOrder", "neverOffer", "whoGets", "whoChoice", "whoStrangers", "whoParty", "whoRaid",
-    "whoPvP", "selfBuffs", "soloOwnBuffs", "groupVersions", "groupEnough", "raidSplit", "bgPrepBuff",
+    "whoPvP", "selfBuffs", "soloOwnBuffs", "groupVersions", "groupEnough", "bgPrepBuff",
     "breathNearWater", "fastCastInForm", "resurrect", "buffModeKey", "autoOnJoin", "autoOnDeath", "autoOnBuffed",
     "autoOnMissing", "autoOnCampfire", "autoOffPull", "autoOffDone", "autoOffMinutes", "topUpMinutes" }
 -- "Fast-cast buffs in form" (#452, the owner's words; Ghost Wolf too, #466).
@@ -328,51 +328,6 @@ function BuffsTab.SetNames(key, forPlace, list, text)
 end
 
 ------------------------------------------------------------------------
--- Paladins: the Blessings given in this raid (Raid sub-tab; not saved)
-------------------------------------------------------------------------
-
-function BuffsTab.SetRaidBlessing()
-    BuffBack() -- the button then refreshes from it: never a damaged section (#330)
-    local keys = {}
-    for _, cb in ipairs(w.who.raidBlessings) do
-        if cb:IsShown() and cb.key and cb:GetChecked() then keys[#keys + 1] = cb.key end
-    end
-    local ok, why = ns.BuffRules.SetRaidBlessings(keys)
-    if not ok then ns.Print("Blessings for this raid not changed: " .. why .. ".") end
-    ns.Options.Refresh()
-end
-
-local function FillRaidBlessings(shown, last)
-    local who = w.who
-    local mine = shown and ns.BuffRules.MyBlessings() or {}
-    -- Whether you're in a raid, as buff mode reads it (#372): true or false,
-    -- or nil when the game won't say or its answer and the raid's slots
-    -- disagree. Only true lets the boxes change the choice (BuffRules.
-    -- SetRaidBlessings takes a new one only in a raid); a choice kept while
-    -- the answer can't be read still shows ticked, under a header that says
-    -- so (the owner's decision on #372).
-    local inRaid = ns.GroupBuffs.RaidAnswer()
-    who.raidHeader:SetShown(#mine > 0)
-    for i, cb in ipairs(who.raidBlessings) do
-        local buff = mine[i]
-        cb:SetShown(buff ~= nil)
-        cb.key = buff and buff.key
-        if buff then
-            cb.label:SetText(ns.BuffData.SpellName(buff) or buff.key)
-            cb:SetChecked(ns.BuffRules.CoversInRaid(buff))
-            cb:SetEnabled(inRaid == true)
-        end
-    end
-    if #mine == 0 then return last end
-    who.raidHeader:ClearAllPoints()
-    who.raidHeader:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -12)
-    who.raidHeader:SetText("Blessings I give in this raid:  "
-        .. ns.Colours.Text("muted", inRaid == true and "(until you leave it)"
-            or inRaid == nil and "(can't tell if you're in a raid)" or "(join a raid to choose)"))
-    return who.raidBlessings[1]
-end
-
-------------------------------------------------------------------------
 -- Making and filling the tab
 ------------------------------------------------------------------------
 
@@ -525,7 +480,7 @@ function BuffsTab.Create(content, tabsBottom)
     CreateList()
 
     -- The Always and Never boxes, under their row (anchored in Fill).
-    local who = { raidBlessings = {} }
+    local who = {}
     w.who = who
     local function NamesBox(list, labelText)
         local label = ui.Label(area, labelText, "GameFontHighlightSmall")
@@ -554,23 +509,6 @@ function BuffsTab.Create(content, tabsBottom)
     end)
     w.soloOwnBuffs = Check("soloOwnBuffs", "Offer my own buffs when I'm not in a group",
         ns.Options.SOLO_OWN_BUFFS_TOOLTIP)
-    w.raidSplit = Check("raidSplit", "Share buffs with other copies in raids", ns.Options.RAID_SPLIT_TOOLTIP)
-    who.raidHeader = ui.Label(area, "", "GameFontNormalSmall")
-    local mostBlessings = 0
-    for _, list in pairs(ns.BuffData.CLASSES) do
-        local n = 0
-        for _, buff in ipairs(list) do if buff.family == "blessing" then n = n + 1 end end
-        mostBlessings = math.max(mostBlessings, n)
-    end
-    for i = 1, mostBlessings do
-        local cb = ui.Checkbox(area, "", function() BuffsTab.SetRaidBlessing() end)
-        if i == 1 then
-            cb:SetPoint("TOPLEFT", who.raidHeader, "BOTTOMLEFT", -4, -2)
-        else
-            cb:SetPoint("LEFT", who.raidBlessings[i - 1].label, "RIGHT", 12, 0)
-        end
-        who.raidBlessings[i] = cb
-    end
     w.bgPrepBuff = Check("bgPrepBuff", "Buff in a battleground's preparation phase", nil,
         function() ns.Battleground.Update() end)
 end
@@ -730,9 +668,6 @@ local function FillOptions(last)
     Below(w.openFavours, place == "strangers", 0, -12)
     Below(w.soloOwnBuffs, place == "party", -4)
     if place == "party" then w.soloOwnBuffs:SetChecked(b.soloOwnBuffs == true) end
-    Below(w.raidSplit, place == "raid", -4)
-    if place == "raid" then w.raidSplit:SetChecked(ns.RaidSplit.Enabled()) end
-    last = FillRaidBlessings(place == "raid", last)
     Below(w.bgPrepBuff, place == "pvp", -4)
     if place == "pvp" then w.bgPrepBuff:SetChecked(b.bgPrepBuff == true) end
     return last

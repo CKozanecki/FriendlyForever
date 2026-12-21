@@ -1,4 +1,4 @@
--- Spec: #459, #483, #612
+-- Spec: #459, #483, #611, #612
 -- The rank a player's level allows (#459, the owner's decision of 17 Nov):
 -- a buff for another player is cast by name and rank, the highest rank you
 -- know whose level (Forever's SpellLevels data) is at most theirs + 10. A
@@ -134,20 +134,20 @@ describe("Buffing a player with the rank their level allows (#459)", function()
             assert.are.equal("/cast [@player,nodead] Mark of the Wild", macro(), "your highest rank, by its plain name")
         end)
 
-        it("your own copy before a group version for another subgroup is your highest rank too", function()
-            local AI = { 10157, 10156, 1461, 1460, 1459 }
-            local known = { 23028 }
-            for _, id in ipairs(AI) do known[#known + 1] = id end
-            boot(known, { class = "MAGE", buffSelf = true, before = function(state)
-                state.items = { [wow.ITEM.arcanePowder] = 5 }
+        it("your own copy before a group version that doesn't cover you is your highest rank too", function()
+            -- In a raid a party-wide version covers you whatever your
+            -- subgroup (#611): a Greater Blessing for another class doesn't.
+            local MIGHT = { 25291, 19838, 19837, 19836, 19835, 19834, 19740 }
+            local known = { 25916 }
+            for _, id in ipairs(MIGHT) do known[#known + 1] = id end
+            boot(known, { class = "PALADIN", buffSelf = true, before = function(state)
+                state.items = { [wow.ITEM.symbolOfKings] = 5 }
             end })
             wow.setGroup("raid", { "Ann-Vale", "Bo-Fern", "Cid-Rock" })
-            for i = 1, 3 do wow.state.units["raid" .. i].class = "MAGE" end
-            -- You're in subgroup 2, so Arcane Brilliance for subgroup 1 doesn't cover you.
-            wow.state.units.player.subgroup = 2
+            for i = 1, 3 do wow.state.units["raid" .. i].class = "WARRIOR" end
             wow.state.units.player.level = 1 -- your own level is never read for your copy
             ns.BuffButton.Refresh()
-            assert.are.equal("/cast [@player,nodead] Arcane Intellect", macro())
+            assert.are.equal("/cast [@player,nodead] Blessing of Might", macro())
         end)
 
         it("a buff of one rank is cast by its name alone: Blessing of Kings", function()

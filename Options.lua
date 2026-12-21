@@ -319,16 +319,12 @@ end
 Options.PREVIEW_POOL_MAX = 24
 Options.PREVIEW_WIDTH = 70
 
-Options.RAID_SPLIT_TOOLTIP = "In a raid, copies of Friendly Forever share out the buffs their class has "
-    .. "in common, so three priests give Fortitude, Spirit and Shadow Protection between them. Buff mode then "
-    .. "offers you only your share; the button's tooltip says what it is. Players of a class who outnumber "
-    .. "its buffs split the raid's groups (a spare paladin waits as a backup). You take part while buff mode "
-    .. "is on, and for 5 minutes after. Off: you're offered everything, and within 3 minutes other copies stop "
-    .. "counting on you."
 Options.GROUP_VERSIONS_TOOLTIP = "In buff mode, offer the group version of a buff (Arcane Brilliance, "
     .. "Prayer of Fortitude, Prayer of Spirit, Prayer of Shadow Protection, Gift of the Wild) "
-    .. "when you know it, carry its reagent, and enough of the party it covers (in a raid, the subgroup) "
-    .. "are missing the buff. Never cast at anyone flagged for PvP "
+    .. "when you know it, the game says you can cast it now (its reagent, unless the Legacy perk Reagent "
+    .. "Economy makes it free), and enough of the party it covers are missing the buff. In a raid it covers "
+    .. "the whole raid: offered when enough in range are missing it, or for the last few missing it in the "
+    .. "whole raid, since it refreshes everyone. Never cast at anyone flagged for PvP "
     .. "when you aren't, unless your whole group is inside a dungeon or raid with you, "
     .. "and never against your \"who gets each buff\" rules."
 Options.SELF_BUFFS_TOOLTIP = "In buff mode, once your favours and your group are done, offer the self-buffs "

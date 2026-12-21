@@ -1,4 +1,4 @@
--- Spec: #557, #555
+-- Spec: #557, #555, #611
 -- The Find a setting box at the top of the main options page. It lists what
 -- /friendly find does (OptionsIndex.Find), clicking a result opens its page
 -- or tab, and it adds nothing to the game's Settings panel (#555).
@@ -210,7 +210,7 @@ describe("Find a setting (#557)", function()
             local TABS = {
                 ["the Guild Login tab"] = "guildLogin", ["the Favours tab"] = "favours",
                 ["the Buffs tab"] = "buffs", ["the Buffs tab's Party place"] = "buffs",
-                ["the Buffs tab's Raid place"] = "buffs", ["the Buffs tab's PvP place"] = "buffs",
+                ["the Buffs tab's PvP place"] = "buffs",
                 ["the Buffs tab's Strangers place"] = "buffs",
                 ["the Buffs tab's Party, Raid and PvP places"] = "buffs" }
             local seen, count = {}, 0
@@ -238,7 +238,7 @@ describe("Find a setting (#557)", function()
                     end
                 end
             end
-            assert.are.equal(16, count)
+            assert.are.equal(15, count)
         end)
 
         it("opens a message tab, not the Favours tab, for a setting on every message tab", function()

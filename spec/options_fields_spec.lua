@@ -1,4 +1,4 @@
--- Spec: #330, #44, #408, #491
+-- Spec: #330, #44, #408, #491, #611
 -- The options panel with a field inside a settings section damaged
 -- mid-session, and the Favours tab's controls (the Buff Thanks and Buff Back
 -- tabs', #491) clicked with their whole section damaged after the panel
@@ -419,7 +419,6 @@ describe("Options panel", function()
                 return control
             end
             add("group versions", on(toggle(w.groupVersions, "buffBack", "groupVersions")))
-            add("raid split", on(toggle(w.raidSplit, "buffBack", "raidSplit"), "raid"))
             add("battleground preparation", on(toggle(w.bgPrepBuff, "buffBack", "bgPrepBuff"), "pvp"))
             add("water breathing", on(toggle(w.breathNearWater, "buffBack", "breathNearWater")))
             add("self-buffs", on(toggle(w.selfBuffs, "buffBack", "selfBuffs")))
@@ -549,13 +548,6 @@ describe("Options panel", function()
             end
             add("open the Favours tab", { tab = "buffs", place = "strangers",
                 click = function() wow.run(w.openFavours, "OnClick") end })
-            add("a raid Blessing box", { tab = "buffs", place = "raid",
-                click = function()
-                    assert.is_true(w.who.raidBlessings[1]:IsEnabled(), "in a raid")
-                    w.who.raidBlessings[1]:SetChecked(not w.who.raidBlessings[1]:GetChecked())
-                    wow.run(w.who.raidBlessings[1], "OnClick")
-                end,
-            })
             return list
         end
 

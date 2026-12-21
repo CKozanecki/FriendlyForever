@@ -45,7 +45,8 @@
 --
 -- Whose buff it is (#256). A buff someone outside your group put up doesn't
 -- count: yours is offered over it, so every member's buff is yours, on your
--- timer. A buff a group member put up is left alone. The game names a group
+-- timer (not a Blessing: another paladin's is always left alone, below). A
+-- buff a group member put up is left alone. The game names a group
 -- member's caster, so a caster it doesn't name (sourceUnit nil) is someone
 -- outside the group (the owner's decision). A caster it gives as a secret
 -- can't be read: that buff is never cast over, and the member isn't done.
@@ -59,8 +60,10 @@
 -- Outside the round a member's buff is left alone until it runs low (top-up).
 -- Never over anything stronger than a rank you know
 -- (BuffData.CanReplace: #41's rule, and the game would refuse it), and the
--- one-Blessing rule stands. In a raid, the raid buff split (#70) still
--- decides which buffs are yours to give.
+-- one-Blessing rule stands. Two paladins need no split (#611): a Blessing
+-- another paladin put up is a buff the member wears, running low or not
+-- and in a round too (Wears), so each of you gives them a different one,
+-- and nothing is shared out between copies.
 local _, ns = ...
 local Util = ns.Util
 local Read = Util.ReadGameValues
@@ -328,7 +331,8 @@ end
 -- member rather than leave it be (#256): true when someone outside the group
 -- put it up, or the round recasts it (yours or a member's, old enough);
 -- false otherwise, and for anything stronger than a rank you know; nil when
--- who cast it can't be read.
+-- who cast it can't be read. Never asked for another paladin's Blessing:
+-- Wears leaves those be (#611).
 local function Renews(member, buff, aura, units)
     if not ns.BuffData.CanReplace(buff, aura.spellId) then return false end
     local who = CasterOf(aura.sourceUnit, units)
@@ -358,7 +362,13 @@ local function Wears(member, buff, units)
             -- caster that can't be read (#256). For Missing too (#397):
             -- what the button would top up is running low.
             local renews
-            if RunningLow(aura, buff) then
+            -- Another paladin's Blessing is theirs, low or not, and in a
+            -- round too: none is cast over a Blessing already there (#611,
+            -- the owner's decision 15). They get your next one. A caster
+            -- that can't be read goes the usual way, which fails closed.
+            local caster = buff.family and CasterOf(aura.sourceUnit, units)
+            local others = caster == "group" or caster == "outside"
+            if not others and RunningLow(aura, buff) then
                 renews = CasterOf(aura.sourceUnit, units) ~= nil or nil
                 if renews and presentOnly then
                     -- When it was put up, so a recast can be told (#397).
@@ -369,6 +379,8 @@ local function Wears(member, buff, units)
                 -- Any other copy at all is worn when only a missing (or
                 -- low) buff counts (#272), noting when it was put up.
                 presentOnly[member.name .. "\1" .. buff.key] = AppliedAt(aura) or true
+                return true
+            elseif others then
                 return true
             else
                 renews = Renews(member, buff, aura, units)
@@ -381,10 +393,12 @@ local function Wears(member, buff, units)
 end
 
 -- Why a group version of buff mustn't cover this member (#256), or nil: it
--- would replace a buff of theirs whose caster can't be read, or another
--- member's that isn't running low (and the round doesn't recast), or they
+-- would replace a buff of theirs whose caster can't be read, another
+-- paladin's Blessing (#611), or another member's buff that isn't running
+-- low (and the round doesn't recast), or they
 -- wear buffs that can't be read at all. A group version covers everyone in its
--- party, subgroup or class, not only those missing the buff.
+-- party (in a raid, the whole raid: #611) or class, not only those missing
+-- the buff.
 local function CoverBlocked(entry, buff, units, equals)
     -- Only a buff the cast would replace counts: one no stronger than the
     -- single rank the group version equals. The game keeps a stronger one.
@@ -402,6 +416,8 @@ local function CoverBlocked(entry, buff, units, equals)
         if ns.BuffData.Covers(buff, id) and not (at and equalsAt and at < equalsAt) then
             local caster = CasterOf(aura.sourceUnit, units)
             if caster == nil then return "can't tell who cast " .. who .. " buff" end
+            -- Another paladin's Blessing is always theirs (#611, decision 15).
+            if buff.family and caster ~= "you" then return who .. " Blessing is another paladin's" end
             -- Another member's buff is theirs until it runs low, or the
             -- round recasts it (#256, the owner).
             if caster == "group" and not RunningLow(aura, buff)
@@ -414,12 +430,10 @@ end
 
 -- Whether they wear another buff of this family (another Blessing) that you
 -- cast: true, false, or nil when the game won't say (their buffs, or who
--- cast one, can't be read). A Blessing of yours that you've since left to
--- others in this raid doesn't count, so the one you switched to replaces it,
--- unless every is true: then every one of yours counts (a passer-by, #39,
--- isn't in the raid the split shares out).
+-- cast one, can't be read). Another paladin's Blessing doesn't count: it is
+-- a buff they wear (Wears), so you give them your next one instead (#611).
 -- offered itself is Wears's to judge (running low, or renewed: #256).
-local function WearsMyFamily(unit, family, offered, every)
+local function WearsMyFamily(unit, family, offered)
     local api = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
     if not api then return nil end
     for i = 1, ns.Offers.MAX_AURAS do
@@ -429,8 +443,7 @@ local function WearsMyFamily(unit, family, offered, every)
         local id = aura.spellId
         if Util.IsSecret(id) then return nil end
         local buff = ns.BuffData.ForAura(id)
-        if buff and buff.family == family and buff.key ~= offered.key
-            and (every or ns.BuffRules.CoversInRaid(buff)) then
+        if buff and buff.family == family and buff.key ~= offered.key then
             local mine = Util.CastByYou(aura.sourceUnit)
             if mine == nil then return nil end
             if mine then return true end
@@ -468,11 +481,17 @@ end
 -- The members who may be buffed now, in group order: { unit, name, class },
 -- the first reason one was left out, and whether one left out may still
 -- need a buff (OPEN_REASONS, or a slot or name that can't be read). Also
--- whether a member flagged for PvP may be buffed, for the group versions.
+-- whether a member flagged for PvP may be buffed, for the group versions,
+-- and the members left out who are still there to need a buff (out of
+-- range or sight, dead, held back, skipped: everyone but the offline), in
+-- the same form: a raid's group version counts those missing it among the
+-- whole raid's (#611). Not in Missing's look, where a member left out is in
+-- neither of its lists.
 local function Candidates(units)
     local me = Util.UnitFullName("player")
     local flaggedOk = GroupBuffs.FlaggedMayBeBuffed()
     local out, seen, firstReason, open = {}, {}, nil, false
+    local away = {}
     for _, unit in ipairs(units) do
         local name = Util.UnitFullName(unit)
         local isMe = (name ~= nil and name == me) or Read(UnitIsUnit, unit, "player") == true
@@ -508,13 +527,16 @@ local function Candidates(units)
                 if why then
                     firstReason = firstReason or (Util.DisplayName(name) .. ": " .. why)
                     open = open or OPEN_REASONS[why] == true
+                    if why ~= "offline" and not presentOnly then
+                        away[#away + 1] = { unit = unit, name = name, class = select(2, Read(UnitClass, unit)) }
+                    end
                 else
                     out[#out + 1] = { unit = unit, name = name, class = select(2, Read(UnitClass, unit)) }
                 end
             end
         end
     end
-    return out, firstReason, open, flaggedOk
+    return out, firstReason, open, flaggedOk, away
 end
 
 -- You as a member to buff (#198): { unit = "player", name, class, self = true },
@@ -596,7 +618,7 @@ local function Look(out, units, groupKnown, inRaid)
         if #ns.BuffData.MySelfBuffs() > 0 then why = "you have no buffs for your group" end
         return nil, why, groupKnown
     end
-    local members, firstReason, open, flaggedOk = Candidates(units)
+    local members, firstReason, open, flaggedOk, away = Candidates(units)
     -- Whose rules apply (#408): read once for the look, by the same raid
     -- answer as its slots (#346).
     local places = ns.BuffRules.Place(inRaid)
@@ -658,14 +680,12 @@ local function Look(out, units, groupKnown, inRaid)
     -- Raid or party as GroupUnits read it, never asked again (#346): a second
     -- answer that disagreed would read a raid's slots as one party.
     local groupCtx = { units = units, inRaid = units == RAID_UNITS, InRange = InSpellRange,
-        flaggedOk = flaggedOk, places = places }
+        flaggedOk = flaggedOk, places = places, away = away }
     -- The buffs for one list of members, in your buff order (the first
     -- buff goes to all of them before the second goes to any).
     local function Pass(list)
         for _, buff in ipairs(myBuffs) do
-            -- A Blessing you've left to another paladin in this raid is passed
-            -- over quietly ("My Blessings in this raid", BuffRules.lua).
-            local spell = not buff.selfCast and ns.BuffRules.CoversInRaid(buff) and ns.BuffData.SpellName(buff)
+            local spell = not buff.selfCast and ns.BuffData.SpellName(buff)
             -- The group version comes before the single buff when enough of
             -- the group is missing it (GroupCasts.lua); if not, the single
             -- buff carries the reason. You still come first (#198) unless
@@ -755,8 +775,8 @@ end
 -- buff, ... } as Next lists them. Missing means no copy at all, whoever cast
 -- it: never cast, or fully faded. Running low means every copy is one the
 -- button would top up (RunningLow: under the Top up time, or a minute for a
--- short buff, with a caster that can be read). Next's rules hold (your Buff Back rules, the raid
--- split, water, the one-Blessing rule), and a member counts only when close
+-- short buff, with a caster that can be read). Next's rules hold (your Buff Back rules, water,
+-- the one-Blessing rule), and a member counts only when close
 -- by, online and readable: one whose buffs, name, connection or range can't
 -- be read is never missing one. Each buff a member lacks is listed. Also
 -- the pairs seen worn, { [name .. "\1" .. buff key] = true }: a member left

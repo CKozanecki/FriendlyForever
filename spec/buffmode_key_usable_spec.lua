@@ -1,4 +1,4 @@
--- Spec: #612
+-- Spec: #612, #611
 -- Buff mode lends its key only while the key can cast what the button holds
 -- (#612, the owner's decisions of 20 Dec 2026): the button's own action for
 -- the key (BuffButton.KEY_BUTTON). In every other state the key goes back
@@ -534,6 +534,8 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
                 cast = { key = "x", label = "your party", count = 2 } }
             local single = { name = "Ann-Vale", buff = motw, spell = "Mark of the Wild",
                 castSpell = "Mark of the Wild" }
+            -- Its reagent, so the game's answer is about mana (#611: no reagent is its own answer).
+            wow.state.items[wow.ITEM.wildBerries] = 1
             wow.state.unusable["Gift of the Wild"] = "power"
             assert.are.equal("not enough mana for Gift of the Wild", ns.BuffButton.KeyIdle(group))
             assert.is_nil(ns.BuffButton.KeyIdle(single), "the single rank has its own answer")
