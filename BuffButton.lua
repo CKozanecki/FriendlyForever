@@ -704,9 +704,6 @@ local function NextOffer()
     if ns.BuffMode.Active() then
         local _, selfReason
         _, groupReason = ns.GroupBuffs.Next(own)
-        -- In a raid split (#70), say what's yours ("Your share: Divine Spirit").
-        local share = groupReason and ns.RaidSplit.ShareText(false)
-        if share then groupReason = groupReason .. ". " .. share end
         -- Your self-buffs (#44) come after everyone else, so after the group's
         -- offers in the list: the button takes the first.
         _, selfReason = ns.SelfBuffs.Next(own)
@@ -941,7 +938,7 @@ local function ArmButton()
     elseif offer.cast then
         -- A group version (GroupCasts.lua): who it reaches on the first line,
         -- which spell on the second (the whole sentence, "Prayer of
-        -- Fortitude on Group 3 (4 missing)", is too wide for the title); the
+        -- Fortitude on Raid (12 missing)", is too wide for the title); the
         -- tooltip says whom it's aimed at.
         SetLabels(string.format("%s (%d missing)", offer.cast.label, offer.cast.count), offer.spell)
     elseif offer.note then
@@ -977,8 +974,6 @@ function BuffButton.Refresh()
     ns.BuffMode.Apply()
     ns.GroupBuffs.Prune()
     ns.PassersBy.Prune()
-    -- Your buffs or settings may have changed what you give in a raid.
-    ns.RaidSplit.Check()
     ArmButton()
     -- Buff mode's key, lent only while it can cast what the button now
     -- holds (#612). If no key could be lent, buff mode has just ended: the
@@ -1464,9 +1459,11 @@ function BuffButton.OnSpellcastSucceeded(unit, castGUID, spellId)
         end
         ShowResult("Cast " .. press.spell .. ", but the game didn't say it reached " .. who .. ".", nil, press.name)
     elseif press.cast then
-        -- A group version reached the target's party: everyone it covered
-        -- counts as just given (the game updates their buffs a moment
-        -- later); those out of range are filled in one by one afterwards.
+        -- A group version reached the target's party (in a raid, the whole
+        -- raid, #611): everyone it covered counts as just given (the game
+        -- updates their buffs a moment later). Those out of range are filled
+        -- in afterwards: in a party one by one; in a raid by the group
+        -- version again or one by one, as GroupCasts.Offer decides.
         for _, covered in ipairs(press.cast.covers) do ns.GroupBuffs.NoteGiven(covered, press.buff) end
         ShowResult(string.format("Cast %s on %s.", press.spell, press.cast.label), nil, press.name)
     elseif press.group then
@@ -1688,9 +1685,6 @@ local function ShowTooltip(self)
     local subtitle = button.subtitle:GetText()
     local r, g, b = ns.Colours.RGB("title")
     if subtitle and subtitle ~= "" then GameTooltip:AddLine(subtitle, r, g, b, true) end
-    -- The raid buff split (#70): yours, and who has the rest.
-    local share = ns.BuffMode.Active() and ns.RaidSplit.ShareText(true)
-    if share then GameTooltip:AddLine(share, r, g, b, true) end
     -- Why not the group version, when that isn't worth the button's face.
     if armedOffer and armedOffer.hint then GameTooltip:AddLine(armedOffer.hint, r, g, b, true) end
     if armedOffer then

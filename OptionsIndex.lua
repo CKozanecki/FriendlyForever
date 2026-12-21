@@ -24,7 +24,6 @@ local LINES = "every message tab and the Favours tab" -- the lines' rows
 local FAVOURS = "the Favours tab" -- #491: thanks and buffing back, which were two tabs
 local BUFFS = "the Buffs tab" -- #408
 local BUFFS_PARTY = "the Buffs tab's Party place"
-local BUFFS_RAID = "the Buffs tab's Raid place"
 local BUFFS_PVP = "the Buffs tab's PvP place"
 local GENERAL = "the General page"
 local LEDGER = "the Favour Ledger page"
@@ -45,7 +44,6 @@ OptionsIndex.TARGETS = {
     [FAVOURS] = { tab = "favours" },
     [BUFFS] = { tab = "buffs" },
     [BUFFS_PARTY] = { tab = "buffs" },
-    [BUFFS_RAID] = { tab = "buffs" },
     [BUFFS_PVP] = { tab = "buffs" },
     ["the Buffs tab's Strangers place"] = { tab = "buffs" },
     ["the Buffs tab's Party, Raid and PvP places"] = { tab = "buffs" },
@@ -166,11 +164,6 @@ OptionsIndex.SETTINGS = {
     { name = "Offer my own buffs when I'm not in a group", page = BUFFS_PARTY,
         keywords = "buff mode solo alone own buffs myself not in a group",
         controls = { "soloOwnBuffs" } },
-    { name = "Share buffs with other copies in raids", page = BUFFS_RAID,
-        keywords = "buff mode raid split share priest paladin mage druid blessing other copies",
-        controls = { "raidSplit" } },
-    { name = "Blessings I give in this raid", page = BUFFS_RAID, keywords = "paladin blessing blessings raid buff",
-        controls = { "who.raidBlessings" } },
     { name = "Buff in a battleground's preparation phase", page = BUFFS_PVP,
         keywords = "buff battleground battlegrounds bg pvp preparation gates",
         controls = { "bgPrepBuff" } },

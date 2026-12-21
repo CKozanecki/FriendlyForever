@@ -1,4 +1,4 @@
--- Spec: #32, #46, #70, #325, #497
+-- Spec: #32, #46, #70, #325, #497, #611
 -- The hidden channel between copies of the addon: addon messages over the
 -- game's own routes, with every incoming message treated as untrusted.
 local wow = require("spec.support.wow")
@@ -54,15 +54,10 @@ describe("Hidden channel", function()
         end
 
         -- What client sent, decoded from the simulator's own record.
-        -- What client sent, less the raid buff split's own shares (#70), which
-        -- every copy in a raid sends: spec/raidsplit_spec.lua covers those.
         local function sentBy(client)
             wow.use(client)
             local out = {}
-            for _, m in ipairs(wow.addonSent) do
-                -- The raid split's shares and the raid assignments' check-ins (#497) aren't hellos.
-                if not m.text:find("^%d+;SHARE;") and not m.text:find("^%d+;RCHECK;") then out[#out + 1] = m end
-            end
+            for _, m in ipairs(wow.addonSent) do out[#out + 1] = m end
             return out
         end
 
@@ -114,13 +109,12 @@ describe("Hidden channel", function()
                 assert.are.equal(case.route, sentBy(a)[1].channel)
                 assert.are.equal("1;HELLO;Ann-Vale;" .. TOC_VERSION .. ";0", sentBy(a)[1].text)
                 -- B answers on the same route and A learns of it too. Each
-                -- received one hello (in a raid, each also hears the other's
-                -- raid split share, #70, and its raid assignments check-in, #497).
-                local shares = case.route == "RAID" and 2 or 0
+                -- received one hello, in a raid too: nothing else is sent
+                -- there since the raid coordination went (#611).
                 sayHelloFrom(b, case.route)
                 knows(a, b)
-                wow.use(b); assert.are.equal(1 + shares, count(b.ns, "commReceived"))
-                wow.use(a); assert.are.equal(1 + shares, count(a.ns, "commReceived"))
+                wow.use(b); assert.are.equal(1, count(b.ns, "commReceived"))
+                wow.use(a); assert.are.equal(1, count(a.ns, "commReceived"))
             end)
         end
 

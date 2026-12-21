@@ -1,4 +1,4 @@
--- Spec: #557, #48, #47, #208, #274, #179, #408, #45, #491, #496, #544, #555, #581
+-- Spec: #557, #48, #47, #208, #274, #179, #408, #45, #491, #496, #544, #555, #581, #611
 -- Finding a setting: /friendly find <word> and the table it reads
 -- (OptionsIndex.lua). The game's Settings search no longer lists them: what
 -- we'd add to it tainted the panel (#555, spec/settings_taint_spec.lua).
@@ -122,7 +122,7 @@ describe("Finding a setting (#48)", function()
             local grouped = { ["Enabled"] = true, ["Messages"] = true, ["Load fantasy lines or casual lines"] = true,
                 ["Buff order"] = true, ["Never offer a buff"] = true, ["Who gets each buff, by place"] = true,
                 ["Always and Never names"] = true, ["Keep my settings or use the new defaults"] = true,
-                ["Blessings I give in this raid"] = true, ["Buff mode key"] = true,
+                ["Buff mode key"] = true,
                 ["Buff mode turns off again"] = true, ["Thank-you lines or When my buff lands"] = true,
                 ["Share your settings"] = true, ["Snooze"] = true, ["Profiles"] = true,
                 ["Never greet or thank"] = true, ["Move the buff button or Reset position"] = true,
@@ -529,8 +529,11 @@ describe("Each setting's page is where its control is (#179)", function()
     end)
 
     it("fails a control that is shown on no tab (black)", function()
-        local entry = { name = "Hidden", page = "the Favours tab", controls = { "who.raidBlessings" } }
-        ns.BuffData.Mine = function() return {} end -- no Blessings known: its rows hide
+        -- A control the panel never shows: the group versions' switch, kept hidden here.
+        local hidden = ns.Options.widgets.groupVersions
+        hidden:Hide()
+        hidden.Show, hidden.SetShown = function() end, function() end
+        local entry = { name = "Hidden", page = "the Favours tab", controls = { "groupVersions" } }
         assert.truthy(Problem(entry):find("Hidden says the Favours tab but its controls are on no page", 1, true))
         -- The Buffs tab (#408): a place's own option is on that place only.
         entry = { name = "Solo", page = "the Buffs tab", controls = { "soloOwnBuffs" } }

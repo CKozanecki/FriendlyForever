@@ -1,4 +1,4 @@
--- Spec: #548, #599, #606
+-- Spec: #548, #599, #606, #611
 -- Weapon and food buffs graduate from experimental: no player-facing text
 -- calls them experimental (raid assignments still do), they stay off, and
 -- one What's new step, seen once, has a button to their page.
@@ -106,30 +106,20 @@ describe("Weapon and food buffs after they graduate (#548)", function()
     end)
 
     describe("the shipped docs (white)", function()
-        it("no line of the README or the CurseForge description calls weapon or food buffs experimental; raid assignments still do", function()
+        it("no line of the README or the CurseForge description calls anything experimental: the raid "
+            .. "assignments, the last experimental feature, are gone (#611)", function()
             for _, path in ipairs({ "README.md", "docs/curseforge-1.8.md" }) do
                 local file = assert(io.open(path, "r"))
-                local raid = 0
                 for line in file:lines() do
-                    local lower = line:lower()
-                    if lower:find("experimental", 1, true) then
-                        if lower:find("raid", 1, true) and (lower:find("assignment", 1, true)
-                            or lower:find("/friendly raid", 1, true)) then
-                            raid = raid + 1
-                        else
-                            assert.is_nil(lower:find("weapon", 1, true) or lower:find("food", 1, true)
-                                or lower:find("experimental", 1, true), path .. ": " .. line)
-                        end
-                    end
+                    assert.is_nil(line:lower():find("experimental", 1, true), path .. ": " .. line)
                 end
                 file:close()
-                assert.is_true(raid >= 1, path .. " still says raid assignments are experimental")
             end
         end)
     end)
 
     describe("the shipped strings (white)", function()
-        it("no player-facing text calls weapon or food buffs experimental; raid assignments still do", function()
+        it("no player-facing text calls weapon or food buffs, or anything else, experimental (#611)", function()
             local ns = wow.boot({ walkthrough = true })
             local texts = {}
             local function add(t) texts[#texts + 1] = tostring(t) end
@@ -146,15 +136,13 @@ describe("Weapon and food buffs after they graduate (#548)", function()
             for _, t in ipairs(texts) do
                 assert.is_nil(t:lower():find("experimental", 1, true), t)
             end
-            -- Raid assignments keep the label in /friendly help.
+            -- Nor does /friendly help: the raid assignments, which kept the label, are gone (#611).
             wow.printed = {}
             _G.SlashCmdList.FRIENDLYFOREVER("help")
             local said = table.concat(wow.printed, "\n")
-            assert.matches("/friendly raid [^\n]*%(experimental%)", said)
+            assert.is_nil(said:find("/friendly raid", 1, true))
             for line in said:gmatch("[^\n]+") do
-                if not line:find("raid", 1, true) then
-                    assert.is_nil(line:lower():find("experimental", 1, true), line)
-                end
+                assert.is_nil(line:lower():find("experimental", 1, true), line)
             end
         end)
     end)

@@ -1,4 +1,4 @@
--- Spec: #350, #408, #419, #491
+-- Spec: #350, #408, #419, #491, #611
 -- The shaman's Water Walking is offered only when someone asks for it in
 -- chat (#40; the owner's decision on #350): "water walking", "ww" or "walk
 -- on water". Buff back and buff mode never offer it unasked, and the water
@@ -215,42 +215,6 @@ describe("Water Walking, offered only on request", function()
                 assert.are_not.equal("Water Walking", cast.spell)
             end
             assert.are.same({}, offeredKeys())
-        end)
-
-        it("a raid's buff split never shares it, even when a copy says it gives it", function()
-            -- Two shamans' copies in a raid, both knowing both buffs, buff mode on.
-            local clients = {}
-            for _, p in ipairs({ { "Ann", "Vale" }, { "Bob", "Lake" } }) do
-                local c = wow.newClient({ name = p[1], surname = p[2], before = function(state)
-                    state.class = "SHAMAN"
-                    state.knownSpells = { [WATER_WALKING] = true, [WATER_BREATHING] = true }
-                end })
-                c.ns.BuffMode.Set(true)
-                clients[#clients + 1] = c
-            end
-            local net = wow.network(clients)
-            for i, c in ipairs(clients) do
-                wow.use(c)
-                local other = clients[3 - i]
-                wow.setGroup("raid", { other.full })
-                wow.state.units.raid1.class = "SHAMAN"
-                wow.addUnit("raid2", { name = c.name, surname = c.surname, id = c.full, class = "SHAMAN" })
-                wow.fire("GROUP_ROSTER_UPDATE")
-            end
-            wow.advanceAll(net, 30, 0.5)
-            local ann = clients[1]
-            wow.use(ann)
-            local mine, shares = ann.ns.RaidSplit.Current()
-            assert.is_truthy(mine, "a split: " .. tostring(shares))
-            -- Bob's copy says it gives Water Walking: it's no buff the split shares.
-            ann.ns.RaidSplit.OnShare("Bob-Lake", "waterwalking,waterbreathing", "", false)
-            mine, shares = ann.ns.RaidSplit.Current()
-            assert.is_truthy(mine)
-            for name, share in pairs(shares) do
-                assert.is_nil(share.waterwalking, name .. " is given Water Walking")
-            end
-            assert.is_nil(mine.waterwalking)
-            assert.is_false(ann.ns.RaidSplit.Covers(ann.ns.BuffData.ByKey("waterwalking")))
         end)
     end)
 

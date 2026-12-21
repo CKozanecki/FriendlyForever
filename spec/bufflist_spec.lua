@@ -1,4 +1,4 @@
--- Spec: #43, #227, #252, #305, #313, #424
+-- Spec: #43, #227, #252, #305, #313, #424, #611
 -- The clickable list beside the buff button: everyone the button would offer
 -- to, and the buff for each; a click makes that player the next offer.
 local wow = require("spec.support.wow")
@@ -535,34 +535,33 @@ describe("A group cast in the list (#227)", function()
             assert.are.equal(0, #wow.casts, "listing casts nothing")
         end)
 
-        it("shows a raid subgroup's cast as 'Group 3 (4)', and the rest singly", function()
+        it("shows a raid's group cast as one 'Raid (7)' row, whatever the subgroups, and nobody it covers singly (#611)", function()
             boot()
             group("raid", { "Ann-Vale", "Bo-Fern", "Cid-Rock", "Dot-Moss", "Eve-Hill", "Fay-Reed", "Gus-Lane" })
             for i, g in ipairs({ 1, 3, 3, 3, 3, 1, 1 }) do wow.state.units["raid" .. i].subgroup = g end
             wow.fire("GROUP_ROSTER_UPDATE")
             wow.advance(0)
-            assert.are.same({
-                "> Group 3 (4): Arcane Brilliance",
-                "Ann Vale: Arcane Intellect",
-                "Fay Reed: Arcane Intellect",
-                "Gus Lane: Arcane Intellect",
-            }, rows())
+            assert.are.same({ "> Raid (7): Arcane Brilliance" }, rows())
         end)
 
-        it("clicking the group row arms the group cast; another member's row arms their single buff", function()
+        it("clicking the group row arms the group cast; a favour's row arms its single buff", function()
             boot()
+            slash("buffmode off")
+            wow.addUnit("nameplate1", { name = "Zed", surname = "Stone", class = "MAGE", id = "Zed-Stone" })
+            wow.gainBuff({ sourceUnit = "nameplate1", name = "Arcane Intellect", spellId = INTELLECT })
+            slash("buffmode on")
             group("raid", { "Ann-Vale", "Bo-Fern", "Cid-Rock", "Dot-Moss", "Eve-Hill", "Fay-Reed", "Gus-Lane" })
             for i, g in ipairs({ 1, 3, 3, 3, 3, 1, 1 }) do wow.state.units["raid" .. i].subgroup = g end
             wow.fire("GROUP_ROSTER_UPDATE")
             wow.advance(0)
-            click(3)
-            assert.are.equal("Fay Reed: Arcane Intellect", armed())
-            assert.are.equal("Fay Reed", button.title:GetText())
-            assert.are.equal("Group 3 (4): Arcane Brilliance", rows()[1])
+            assert.are.same({ "> Zed Stone: Arcane Intellect", "Raid (7): Arcane Brilliance" }, rows())
+            click(2)
+            assert.are.equal("Ann Vale: Arcane Brilliance", armed())
+            assert.are.equal("Raid (7 missing)", button.title:GetText())
+            assert.are.equal("> Raid (7): Arcane Brilliance", rows()[2])
             click(1)
-            assert.are.equal("Bo Fern: Arcane Brilliance", armed())
-            assert.are.equal("Group 3 (4 missing)", button.title:GetText())
-            assert.are.equal("> Group 3 (4): Arcane Brilliance", rows()[1])
+            assert.are.equal("Zed Stone: Arcane Intellect", armed())
+            assert.are.equal("Raid (7): Arcane Brilliance", rows()[2])
             assert.are.equal(0, #wow.casts, "a click casts nothing")
         end)
 
@@ -704,25 +703,27 @@ describe("A group cast in the list (#227)", function()
                 wow.fire("GROUP_ROSTER_UPDATE")
                 wow.advance(0)
                 if random.random(1, 3) == 1 then click(random.random(1, math.max(1, #rows()))) end
-                -- Worked out from the simulated client's own units: nobody wears Intellect,
-                -- so every member of a group row's subgroup is covered by it.
-                local subgroupOf = {}
-                for i, n in ipairs(names) do subgroupOf[(n:gsub("-", " "))] = wow.state.units["raid" .. i].subgroup end
-                local singles, groups, marks, marked = {}, {}, 0, nil
+                -- Worked out from the simulated client's own units: nobody wears
+                -- Intellect, so a group row covers the whole raid, every
+                -- subgroup (#611): nobody in it is listed singly.
+                local inRaid = {}
+                for _, n in ipairs(names) do inRaid[(n:gsub("-", " "))] = true end
+                local singles, groups, marks, marked = {}, 0, 0, nil
                 for _, text in ipairs(rows()) do
                     local plain = text:gsub("^> ", "")
-                    local n = plain:match("^Group (%d) %(%d+%): ")
-                    if n then groups[#groups + 1] = tonumber(n) else
+                    assert.is_nil(plain:find("^Group %d"), "no subgroup's row (step " .. step .. "): " .. plain)
+                    if plain:find("^Raid %(%d+%): ") then groups = groups + 1 else
                         local who = plain:match("^(.-):")
                         assert.is_nil(singles[who], who .. " is listed twice (step " .. step .. ")")
                         singles[who] = true
                     end
                     if text:sub(1, 2) == "> " then marks = marks + 1 marked = plain end
                 end
-                groupRows = groupRows + #groups
-                for _, g in ipairs(groups) do
+                assert.is_true(groups <= 1, "one raid row at most (step " .. step .. ")")
+                groupRows = groupRows + groups
+                if groups > 0 then
                     for who in pairs(singles) do
-                        assert.are_not.equal(g, subgroupOf[who], who .. " is covered by Group " .. g .. " (step " .. step .. ")")
+                        assert.is_nil(inRaid[who], who .. " is covered by the raid's row (step " .. step .. ")")
                     end
                 end
                 if #rows() > 0 then
@@ -730,9 +731,8 @@ describe("A group cast in the list (#227)", function()
                     -- The marked row is what the button holds.
                     local target = button:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText)
                         :match("/targetexact ([^\n]+)")
-                    local groupNo = marked:match("^Group (%d)")
-                    if groupNo then
-                        assert.are.equal(tonumber(groupNo), subgroupOf[(target:gsub("-", " "))], "a group row's aim is in it")
+                    if marked:find("^Raid ") then
+                        assert.is_true(inRaid[(target:gsub("-", " "))] == true, "a group row's aim is in the raid")
                     else
                         assert.are.equal(marked:match("^(.-):"), (target:gsub("-", " ")))
                     end

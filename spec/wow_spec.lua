@@ -1,4 +1,4 @@
--- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606, #619
+-- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606, #611, #614, #619
 -- The simulated client itself, where its test hooks could fool other specs.
 local wow = require("spec.support.wow")
 
@@ -586,17 +586,17 @@ describe("The simulated client's group versions (#41)", function()
         assert.is_true(issecretvalue(rank(1)))
     end)
 
-    it("covers the target's subgroup, uses a reagent, and puts the buff on those reached", function()
+    it("covers the whole raid, uses a reagent, and puts the buff on those reached (#611)", function()
         boot()
         wow.state.units.raid2.outOfRange = true
         cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
         local record = wow.casts[1]
-        assert.are.same({ "Ann-Vale", "Cid-Rock" }, record.covered)
+        assert.are.same({ "Ann-Vale", "Cid-Rock", "Dot-Moss", "Me" }, record.covered)
         assert.are.equal(0, wow.state.items[17020])
         assert.are.same({ 23028 }, wow.state.units.raid1.auras)
         assert.are.equal("player", wow.state.units.raid1.auraSources[1])
         assert.is_nil(wow.state.units.raid2.auras, "out of range: not reached")
-        assert.is_nil(wow.state.units.raid4.auras, "another subgroup: not reached")
+        assert.are.same({ 23028 }, wow.state.units.raid4.auras, "another subgroup: reached all the same")
     end)
 
     it("fails with no reagent, also when it runs out while the server answers", function()
@@ -611,6 +611,53 @@ describe("The simulated client's group versions (#41)", function()
         wow.advance(2)
         assert.are.equal(0, #wow.landed)
         assert.are.equal(0, wow.state.items[17020])
+    end)
+
+    it("answers the usable check for a group version from its reagent, Reagent Economy and "
+        .. "state.usableIgnoresReagents, and casts to match (white, #611, #613)", function()
+        local AB = 23028
+        -- A reagent: castable, and the cast uses it.
+        boot()
+        assert.are.same({ true, false }, { C_Spell.IsSpellUsable(AB) })
+        assert.are.same({ true, false }, { IsUsableSpell("Arcane Brilliance") })
+        cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
+        assert.is_nil(wow.casts[1].failed)
+        assert.are.equal(0, wow.state.items[17020])
+        -- None: not castable, and not for want of power; the cast fails.
+        assert.are.same({ false, false }, { C_Spell.IsSpellUsable(AB) })
+        assert.are.same({ false, false }, { IsUsableSpell("Arcane Brilliance") })
+        boot({})
+        cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
+        assert.are.equal("Missing reagent", wow.casts[1].failed)
+        -- Reagent Economy: castable with none, lands, and uses none,
+        -- also with some in the bags, also once the server has answered.
+        boot({})
+        wow.state.reagentFree = true
+        assert.are.same({ true, false }, { C_Spell.IsSpellUsable(AB) })
+        cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
+        assert.is_nil(wow.casts[1].failed)
+        assert.are.same({ AB }, wow.state.units.raid1.auras)
+        assert.is_nil(wow.state.items[17020])
+        boot({ [17020] = 2 })
+        wow.state.reagentFree, wow.state.castLatency = true, 1
+        cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
+        wow.advance(2)
+        assert.are.same({ AB }, wow.state.units.raid1.auras)
+        assert.are.equal(2, wow.state.items[17020])
+        -- The other reading (#613): the check says yes with none, and the
+        -- cast then fails for want of the reagent.
+        boot({})
+        wow.state.usableIgnoresReagents = true
+        assert.are.same({ true, false }, { C_Spell.IsSpellUsable(AB) })
+        cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
+        assert.are.equal("Missing reagent", wow.casts[1].failed)
+        assert.is_nil(wow.state.units.raid1.auras)
+        -- No reagent and short of mana: the missing reagent answers first.
+        boot({})
+        wow.state.unusable["Arcane Brilliance"] = "power"
+        assert.are.same({ false, false }, { C_Spell.IsSpellUsable(AB) })
+        wow.state.reagentFree = true
+        assert.are.same({ false, true }, { C_Spell.IsSpellUsable(AB) })
     end)
 
     it("flags you for a covered player who is flagged, whoever the target is", function()
@@ -644,14 +691,14 @@ describe("The simulated client's group versions (#41)", function()
         assert.is_nil(C_UnitAuras.GetAuraDataByIndex("raid1", 1), "gone from the aura list")
     end)
 
-    it("covers you when your own raid slot is in the target's subgroup, and not otherwise", function()
+    it("covers you through your own raid slot, whatever its subgroup (#611)", function()
         boot()
         wow.addUnit("raid5", wow.state.units.player)
         wow.state.units.player.subgroup = 2
         wow.state.playerAuras = { { isHelpful = true, spellId = 10938, sourceUnit = "player", auraInstanceID = 1 } }
         cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
         local record = wow.casts[1]
-        assert.are.same({ "Ann-Vale", "Bo-Fern", "Cid-Rock", "Me" }, record.covered)
+        assert.are.same({ "Ann-Vale", "Bo-Fern", "Cid-Rock", "Dot-Moss", "Me" }, record.covered)
         assert.are.same({ 10938 }, record.before.Me, "what you wore, from your own buffs")
         assert.are.same({ "player" }, record.beforeSources.Me)
         local worn = C_UnitAuras.GetAuraDataByIndex("player", 2)
@@ -659,7 +706,9 @@ describe("The simulated client's group versions (#41)", function()
         assert.are.same({}, wow.flaggedBy)
         wow.state.units.player.subgroup = 1
         cast("/targetexact Ann Vale\n/cast [help,nodead] Arcane Brilliance")
-        for _, id in ipairs(wow.casts[2].covered) do assert.are_not.equal("Me", id) end
+        local found = false
+        for _, id in ipairs(wow.casts[2].covered) do found = found or id == "Me" end
+        assert.is_true(found, "another subgroup covers you too")
     end)
 
     it("covers the target's class for a Greater Blessing, and uses a Symbol of Kings", function()

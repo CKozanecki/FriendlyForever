@@ -1,4 +1,4 @@
--- Spec: #256, #491, #612
+-- Spec: #256, #491, #611, #612
 -- What buff mode recasts (#256, part 2): your buff goes over one someone
 -- outside the group put up, never over a group member's; your own earlier
 -- buff goes out once more in the round that starts as you enter a dungeon or
@@ -500,18 +500,21 @@ describe("What buff mode recasts (#256)", function()
         end)
     end)
 
-    describe("in a raid: the raid buff split decides (white)", function()
-        it("recasts over a stranger's buff only for the Blessings that are yours in this raid", function()
+    describe("in a raid with another paladin: no split, the one-Blessing rule (white, #611)", function()
+        it("leaves a stranger's Blessing and another member's alone, and gives your next one", function()
             boot({ class = "PALADIN", known = { [KINGS] = true, [MIGHT_1] = true }, order = { "kings", "might" } })
-            group("raid", { "Ann-Vale", "Cid-Rock" })
-            assert.is_true(ns.BuffRules.SetRaidBlessings({ "might" }))
-            wow.wearBuff("raid1", KINGS, { source = false })   -- not yours to give here...
-            wow.wearBuff("raid1", MIGHT_1, { source = "player" }) -- ...and she has your Might
-            wow.wearBuff("raid2", MIGHT_1, { source = false }) -- yours to give: recast over it
+            group("raid", { "Ann-Vale", "Cid-Rock", "Pal-Dine" })
+            wow.wearBuff("raid1", KINGS, { source = false })   -- a stranger's: none is cast over it
+            wow.wearBuff("raid2", KINGS, { source = "raid3" }) -- the other paladin's: left alone
+            wow.wearBuff("raid3", KINGS, { source = "raid3" })
+            wow.wearBuff("raid3", MIGHT_1, { source = "player" }) -- Pal has yours already
             local cast = press()
+            assert.are.equal("Ann-Vale", cast.target)
+            assert.are.equal(MIGHT_1, cast.id, "Kings is there, a stranger's: yours is Might")
+            cast = press()
             assert.are.equal("Cid-Rock", cast.target)
-            assert.are.equal(MIGHT_1, cast.id)
-            assert.is_nil(press(), "Ann's stranger's Kings isn't yours to replace in this raid")
+            assert.are.equal(MIGHT_1, cast.id, "Kings is there, the other paladin's: yours is Might")
+            assert.is_nil(press(), "everyone has one of yours")
         end)
     end)
 

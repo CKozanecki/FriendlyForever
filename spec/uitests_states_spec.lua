@@ -1,4 +1,4 @@
--- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599, #606, #619
+-- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599, #606, #611, #619
 -- The UI scenarios' game-event helpers (uitests/button_states.lua), run here
 -- against a stand-in for the simulator's A_Admin that records each call and
 -- event in order. They follow what wow-ui-sim does itself (its admin.rs and
@@ -138,23 +138,28 @@ describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", funct
         assert.are.equal("simulator's GetSpellName", client.C_Spell.GetSpellName(1243))
     end)
 
-    it("leaves the group spell's name and range to the simulator too, and answers only its reagent count (white)", function()
+    it("leaves the group spell's name and range to the simulator too, and answers only whether it can be cast "
+        .. "(white, #611)", function()
         local States, _, client = load({ lenient = true })
-        -- The fixture answers the game's global, which the stand-in lacks.
-        local before = _G.GetItemCount
-        local counted = function() return 0 end
-        _G.GetItemCount = counted
+        -- The fixture answers the game's global, which the stand-in lacks, and C_Spell's.
+        local before, beforeC = _G.IsUsableSpell, client.C_Spell.IsSpellUsable
+        local real = function() return false, false end
+        _G.IsUsableSpell, client.C_Spell.IsSpellUsable = real, real
         local ok, err = pcall(function()
             States.ListGroupCast.Set()
             assert.are.equal(client.originals.GetSpellName, client.C_Spell.GetSpellName)
             assert.are.equal(client.originals.IsSpellInRange, client.C_Spell.IsSpellInRange)
-            assert.are.equal(5, _G.GetItemCount(States.GROUP_SPELL.reagent), "the reagent the group cast needs")
-            assert.are.equal(0, _G.GetItemCount(17020), "any other item is the simulator's to count")
+            for _, ask in ipairs({ _G.IsUsableSpell, client.C_Spell.IsSpellUsable }) do
+                assert.are.same({ true, false }, { ask(States.GROUP_SPELL.id) }, "the group spell")
+                assert.are.same({ true, false }, { ask(States.GROUP_SPELL.name) }, "by name too")
+                assert.are.same({ false, false }, { ask(10938) }, "any other spell is the simulator's to answer")
+            end
             States.ListGroupCast.Undo()
-            assert.are.equal(counted, _G.GetItemCount)
+            assert.are.equal(real, _G.IsUsableSpell)
+            assert.are.equal(real, client.C_Spell.IsSpellUsable)
             assert.are.equal(client.originals.GetSpellName, client.C_Spell.GetSpellName)
         end)
-        _G.GetItemCount = before
+        _G.IsUsableSpell, client.C_Spell.IsSpellUsable = before, beforeC
         assert.is_true(ok, tostring(err))
     end)
 

@@ -550,13 +550,12 @@ function ChooseBuff(favour, myBuffs, held, visible)
             local wears, aura = Offers.Wears(unit, buff, WornOff)
             -- One Blessing of yours per player (#422), as buff mode and
             -- passers-by keep it (GroupBuffs.WearsMyFamily): another of
-            -- yours they wear, any of them (a favour isn't in the raid the
-            -- split shares out), would be replaced. A caster that can't be
+            -- yours they wear would be replaced. A caster that can't be
             -- read leaves this buff unchosen; a buff of no family is still
             -- offered.
             local other = false
             if wears ~= true and buff.family then
-                other = ns.GroupBuffs.WearsMyFamily(unit, buff.family, buff, true)
+                other = ns.GroupBuffs.WearsMyFamily(unit, buff.family, buff)
                 if other == nil then whose = true end
             end
             if wears ~= true and other == false then
