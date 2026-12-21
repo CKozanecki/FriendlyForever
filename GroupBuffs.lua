@@ -45,7 +45,8 @@
 --
 -- Whose buff it is (#256). A buff someone outside your group put up doesn't
 -- count: yours is offered over it, so every member's buff is yours, on your
--- timer. A buff a group member put up is left alone. The game names a group
+-- timer (not a Blessing: another paladin's is always left alone, below). A
+-- buff a group member put up is left alone. The game names a group
 -- member's caster, so a caster it doesn't name (sourceUnit nil) is someone
 -- outside the group (the owner's decision). A caster it gives as a secret
 -- can't be read: that buff is never cast over, and the member isn't done.
