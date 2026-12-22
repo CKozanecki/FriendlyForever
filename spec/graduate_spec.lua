@@ -108,7 +108,7 @@ describe("Weapon and food buffs after they graduate (#548)", function()
     describe("the shipped docs (white)", function()
         it("no line of the README or the CurseForge description calls anything experimental: the raid "
             .. "assignments, the last experimental feature, are gone (#611)", function()
-            for _, path in ipairs({ "README.md", "docs/curseforge-1.8.md" }) do
+            for _, path in ipairs({ "README.md", "docs/curseforge-1.9.md" }) do
                 local file = assert(io.open(path, "r"))
                 for line in file:lines() do
                     assert.is_nil(line:lower():find("experimental", 1, true), path .. ": " .. line)

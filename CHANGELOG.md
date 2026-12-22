@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.0
+
+**After updating, restart the game; /reload isn't enough.** This version removes files.
+
+- **Group buffs cover the whole raid:** in WoW Forever, Arcane Brilliance, the Prayers and Gift of the Wild reach everyone in a raid. The buff button now aims them at the whole raid ("Raid (12 missing)"). It offers one when enough members in range are missing the buff (3 by default, under Use group versions), or for the last few. It asks the game whether you can cast it instead of counting reagents, so the Legacy perk Reagent Economy works. (#611)
+- **Raid coordination is removed:** the game made it unnecessary. The Blessing split, "My Blessings in this raid" (`/friendly blessings`), the raid leader's assignments (`/friendly raid`) and the "Share out Blessings" switch are gone. Paladins need no setup: each gives their own Blessing and leaves other paladins' Blessings alone. (#611)
+- **Your key is free when there's nothing to cast:** buff mode now borrows its key only while it can cast what's on the button. The rest of the time the key works as normal, so the mouse wheel zooms your camera. `/friendly status` says why the key isn't borrowed. (#612)
+- **Free resurrection:** after being resurrected with the Legacy perk The Quick and the Dead, the resurrect button now offers your resurrection while it's free. (#614)
+- **Short buffs with Permanence:** buffs that usually last 10 minutes or less, such as Thorns or Inner Fire, are renewed with a minute left, even when the Legacy perk Permanence makes them last longer. (#617)
+- **Two weapon buffs per hand:** each hand can have a stone or oil and, for rogues, shamans and warlocks, an imbue too (a poison, a shaman's imbue, or a Firestone or Spellstone). Both are offered only where the game lets them share a weapon. A warlock with no stone is offered Create Firestone or Create Spellstone first. A poison or imbue you already chose moves to the new imbue choice. (#619)
+- **Never over another paladin's Blessing:** buffing back and passers-by no longer replace another paladin's Blessing with yours, even one about to run out. They get your next Blessing instead, or nothing. (#623)
+
 ## 1.8.0
 
 - **The resurrect button (off by default):** priests, paladins, shamans and druids get a button of its own, just above the buff button, whenever someone in your party or raid is dead and in range and you have the mana. A click, or its key in Key Bindings (unbound until you set one), casts your Resurrection, Redemption, Ancestral Spirit or (for druids) Revive on them, released ones too: those who can resurrect first, then the tank, then everyone else, the nearest first where the game says. It works with buff mode off, buff mode's key never presses it, and it never shows in combat, in a battleground or while you ride. Right-click dismisses it for 10 seconds. Turn it on with "Resurrect button" on the Buffs tab, or from this version's What's new step. This version adds files (Resurrect.lua, ResurrectButton.lua): after updating, restart the game; /reload isn't enough. (#599, #606)
