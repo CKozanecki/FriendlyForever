@@ -13,8 +13,10 @@ local HOUR = 3600
 
 local function slash(text) _G.SlashCmdList.FRIENDLYFOREVER(text) end
 
--- The storm's seeds.
-local STORM_SEEDS = { 1, 7, 23, 58, 101 }
+-- The storm's seeds: each reaches, for a favour and for a passer-by alike,
+-- another's low copy, one whose caster can't be read and your own low copy
+-- renewed (the storm checks all three).
+local STORM_SEEDS = { 1, 3, 7, 58, 101 }
 
 describe("Another paladin's Blessing is never cast over (#623)", function()
     local ns
@@ -169,16 +171,30 @@ describe("Another paladin's Blessing is never cast over (#623)", function()
 
         -- A random Bob: each Blessing worn or not, by a random caster, with a
         -- random time left (sometimes unreadable); sometimes all his buffs
-        -- unreadable. Returns, worked out from the client's own state, the
-        -- spells he wears that aren't yours (a plain "player" caster).
-        local function randomBob()
+        -- unreadable. Returns, worked out from the client's own state, for
+        -- the share the path renews at (#269's 70% for favours, the half for
+        -- passers-by): the spells he wears that aren't yours (a plain
+        -- "player" caster), and, when his buffs and times can be read, which
+        -- are under the share: another's (any caster but you; of those, one
+        -- that can't be read: a secret or not a string) and your own.
+        local function randomBob(share)
             local wearing, others = {}, {}
+            local low = { other = false, unreadable = false, own = {} }
             for _, b in ipairs(BLESSINGS) do
                 if random.random() < 0.75 then
                     local source = SOURCES[random.random(#SOURCES)]
                     if source == "secret" then source = wow.secret("player") end
-                    wearing[#wearing + 1] = { b.id, source, random.random(0, HOUR) }
+                    local left = random.random(0, HOUR)
+                    wearing[#wearing + 1] = { b.id, source, left }
                     if source ~= "player" then others[b.spell] = true end
+                    if left < HOUR * share then
+                        if source == "player" then
+                            low.own[b.spell] = true
+                        else
+                            low.other = true
+                            if type(source) ~= "string" then low.unreadable = true end
+                        end
+                    end
                 end
             end
             local u = bob(wearing)
@@ -188,7 +204,8 @@ describe("Another paladin's Blessing is never cast over (#623)", function()
             elseif r < 0.2 then
                 u.secrets = { auraTimes = true }
             end
-            return others
+            if u.secrets then low = { other = false, unreadable = false, own = {} } end
+            return others, low
         end
 
         local function randomSetup()
@@ -205,32 +222,42 @@ describe("Another paladin's Blessing is never cast over (#623)", function()
         for _, seed in ipairs(STORM_SEEDS) do
             it("never offers a Blessing over another paladin's copy, seed " .. seed, function()
                 random.seed(seed)
-                local overOthers, renewedOwn = 0, 0
+                -- What the storm reached, per path: another's low copy, one
+                -- whose caster can't be read, and your own low copy renewed.
+                local reached = { favour = {}, passerBy = {} }
+                local function note(path, low, offer)
+                    local r = reached[path]
+                    r.other = r.other or low.other
+                    r.unreadable = r.unreadable or low.unreadable
+                    r.renewed = r.renewed or (offer ~= nil and low.own[offer.spell] == true)
+                end
                 for step = 1, 20 do
                     local where = ("seed %d, step %d"):format(seed, step)
                     -- A favour...
                     boot(randomSetup())
-                    local others = randomBob()
+                    local others, low = randomBob(0.7)
                     favour()
                     local offer = ns.Offers.Current()
-                    if next(others) then overOthers = overOthers + 1 end
                     if offer then
                         assert.is_nil(others[offer.spell], where .. ": a favour over another's " .. offer.spell)
-                        if offer.spell == "Blessing of Kings" or offer.spell == "Blessing of Might" then
-                            renewedOwn = renewedOwn + 1
-                        end
                     end
+                    note("favour", low, offer)
+                    assert.are.same({}, wow.errors, where .. ", the favour")
                     -- ...and a passer-by.
                     boot(randomSetup())
-                    others = randomBob()
+                    others, low = randomBob(0.5)
                     local passing = passerBy()
                     if passing then
                         assert.is_nil(others[passing.spell], where .. ": a passer-by over another's " .. passing.spell)
                     end
-                    assert.are.same({}, wow.errors, where)
+                    note("passerBy", low, passing)
+                    assert.are.same({}, wow.errors, where .. ", the passer-by")
                 end
-                assert.is_true(overOthers > 0, "the storm reached another's copy")
-                assert.is_true(renewedOwn > 0, "the storm offered a Blessing")
+                for path, r in pairs(reached) do
+                    assert.is_true(r.other or false, path .. ": the storm reached another's low copy")
+                    assert.is_true(r.unreadable or false, path .. ": the storm reached a low copy whose caster can't be read")
+                    assert.is_true(r.renewed or false, path .. ": the storm renewed your own low copy")
+                end
             end)
         end
     end)
