@@ -176,7 +176,8 @@ describe("Another paladin's Blessing is never cast over (#623)", function()
         -- passers-by): the spells he wears that aren't yours (a plain
         -- "player" caster), and, when his buffs and times can be read, which
         -- are under the share: another's (any caster but you; of those, one
-        -- that can't be read: a secret or not a string) and your own.
+        -- that can't be read: a secret, or a value that isn't a token) and
+        -- your own.
         local function randomBob(share)
             local wearing, others = {}, {}
             local low = { other = false, unreadable = false, own = {} }
@@ -192,7 +193,8 @@ describe("Another paladin's Blessing is never cast over (#623)", function()
                             low.own[b.spell] = true
                         else
                             low.other = true
-                            if type(source) ~= "string" then low.unreadable = true end
+                            -- A caster the game doesn't name (false) reads as another's.
+                            if source ~= false and type(source) ~= "string" then low.unreadable = true end
                         end
                     end
                 end
