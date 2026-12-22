@@ -9,7 +9,7 @@
 - **Your key is free when there's nothing to cast:** buff mode now borrows its key only while it can cast what's on the button. The rest of the time the key works as normal, so the mouse wheel zooms your camera. `/friendly status` says why the key isn't borrowed. (#612)
 - **Free resurrection:** after being resurrected with the Legacy perk The Quick and the Dead, the resurrect button now offers your resurrection while it's free. (#614)
 - **Short buffs with Permanence:** buffs that usually last 10 minutes or less, such as Thorns or Inner Fire, are renewed with a minute left, even when the Legacy perk Permanence makes them last longer. (#617)
-- **Two weapon buffs per hand:** each hand can have a stone or oil and, for rogues, shamans and warlocks, an imbue too (a poison, a shaman's imbue, or a Firestone or Spellstone). Both are offered only where the game lets them share a weapon. A warlock with no stone is offered Create Firestone or Create Spellstone first. A poison or imbue you already chose moves to the new imbue choice. (#619)
+- **Two weapon buffs per hand:** each hand can have a stone or oil, plus an imbue: a rogue's poison on either hand, or, on the main hand only, a shaman's imbue or a warlock's Firestone or Spellstone. Both are offered only where the game lets them share a weapon. A warlock with no stone is offered Create Firestone or Create Spellstone first. A poison or imbue you already chose moves to the new imbue choice. (#619)
 - **Never over another paladin's Blessing:** buffing back and passers-by no longer replace another paladin's Blessing with yours, even one about to run out. They get your next Blessing instead, or nothing. (#623)
 
 ## 1.8.0
