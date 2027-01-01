@@ -221,6 +221,23 @@ test("reports what the simulator does by itself (docs/ui-simulator.md)", functio
         right:Hide()
         return ("is %s line(s), %.0f wide"):format(tostring(lines), width)
     end)
+    -- Options.lua's Note and the like: the height of a line given its text
+    -- first and its anchors after, then again once the same text is set. Two
+    -- different heights mean a page's rows hang from a stale one (#561).
+    fact("a long line given its text before its anchors", function()
+        local holder = CreateFrame("Frame", nil, UIParent)
+        holder:SetSize(100, 10)
+        holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 300, -100)
+        local line = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        line:SetText("one two three four five six seven eight nine ten eleven twelve")
+        line:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+        line:SetPoint("TOPRIGHT", holder, "TOPRIGHT", 0, 0)
+        local lines, before = line:GetNumLines(), line:GetHeight()
+        line:SetText(line:GetText())
+        local after = line:GetHeight()
+        holder:Hide()
+        return ("is %s line(s), %.1f high, %.1f once its text is set again"):format(tostring(lines), before, after)
+    end)
     fact("small text wrapped onto lines", function()
         local holder = CreateFrame("Frame", nil, UIParent)
         holder:SetSize(120, 10)
@@ -230,8 +247,10 @@ test("reports what the simulator does by itself (docs/ui-simulator.md)", functio
         text:SetWidth(120)
         text:SetText("one two three four five six seven eight nine ten eleven twelve")
         local lines, height = text:GetNumLines(), text:GetStringHeight()
+        local _, size = text:GetFont()
         holder:Hide()
-        return ("%s lines, %.1f high, %.1f a line"):format(tostring(lines), height, height / math.max(lines or 1, 1))
+        return ("%s lines, %.1f high, %.1f a line, in a font of %s"):format(tostring(lines), height,
+            height / math.max(lines or 1, 1), tostring(size))
     end)
     -- The time bucket insecure addon code runs under (#561, since f244c42).
     fact("the script time bucket", function()

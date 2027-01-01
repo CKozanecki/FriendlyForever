@@ -1,4 +1,4 @@
--- Spec: #49, #50, #65, #77, #80, #82, #89, #95, #103, #104, #106, #117, #118, #119, #122, #127, #130, #147, #153, #154, #170, #172, #173, #178, #182, #186, #197, #215, #218, #226, #229, #241, #242, #261, #318, #160, #309, #310, #164, #317, #347, #356, #360, #345, #308, #343, #367, #371, #375, #408, #415, #478, #491, #508, #492, #522, #527, #561, #569
+-- Spec: #49, #50, #65, #77, #80, #82, #89, #95, #103, #104, #106, #117, #118, #119, #122, #127, #130, #147, #153, #154, #170, #172, #173, #178, #182, #186, #197, #215, #218, #226, #229, #241, #242, #261, #318, #160, #309, #310, #164, #317, #347, #356, #360, #345, #308, #343, #367, #371, #375, #408, #415, #478, #491, #508, #492, #522, #527, #561, #569, #627
 -- Checks the GitHub workflows, the CurseForge packager config and the release
 -- scripts. Mistakes here only show up on GitHub or after a release ships, so
 -- they're caught here instead.
@@ -1651,13 +1651,13 @@ describe("UI simulator workflow", function()
         end)
     end)
 
-    -- #561: upstream's f244c42 of 2026-11-28, the anchored-span text wrap,
-    -- reviewed on #561 before the pin moved (#154, #160, #308's two moves and
-    -- #478 moved it before). There's no published image at that commit, and
+    -- #627: upstream's 670c1fd of 2026-12-30 (v0.1.44), text measured by the
+    -- client's own rules, reviewed on #627 before the pin moved (#154, #160,
+    -- #308's two moves, #478 and #561 moved it before). There's no published image at that commit, and
     -- release binaries are never used, so the simulator job builds it and
     -- the others run that.
-    it("pins wow-ui-sim at the reviewed f244c42 and runs only the build made from it (black)", function()
-        assert.is_truthy(text:find("\n%s*SIM_COMMIT: f244c4223ed781cf237dc86fca9a6f6667d4091c\n"),
+    it("pins wow-ui-sim at the reviewed 670c1fd and runs only the build made from it (black)", function()
+        assert.is_truthy(text:find("\n%s*SIM_COMMIT: 670c1fdd5f88218d136d120f50064bb2b4005030\n"),
             "the simulator isn't pinned at the reviewed commit")
         assert.is_truthy(text:find("\n%s*BUILD_BASE: rust@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c%s"),
             "the build base isn't the reviewed digest")
