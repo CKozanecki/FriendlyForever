@@ -1,4 +1,4 @@
--- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599, #606, #611, #619
+-- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599, #606, #611, #619, #627
 -- The UI scenarios' game-event helpers (uitests/button_states.lua), run here
 -- against a stand-in for the simulator's A_Admin that records each call and
 -- event in order. They follow what wow-ui-sim does itself (its admin.rs and
@@ -49,6 +49,9 @@ local function load(opts)
             client.class = class
             record("SetPlayerClass " .. class)
         end,
+        SetPlayerPower = function(now, max, kind)
+            record(("SetPlayerPower %s %s %s"):format(tostring(now), tostring(max), tostring(kind)))
+        end,
         -- The aura goes on the player, as the simulator's add_buff puts it (#424).
         AddBuff = function(id, name)
             record("AddBuff " .. id)
@@ -83,6 +86,9 @@ local function load(opts)
         UnitExists = function() return false end,
         UnitName = function() return nil end,
         UnitLevel = function() return 1 end,
+        -- The simulator's level 20 player has 500 mana (#627), unless a test says otherwise.
+        UnitPower = function(...) if _G.UnitPower then return _G.UnitPower(...) end return 480 end,
+        UnitPowerMax = function(...) if _G.UnitPowerMax then return _G.UnitPowerMax(...) end return 500 end,
         SlashCmdList = { FRIENDLYFOREVER = function(text) record("slash " .. text) end },
         UnitInRange = function(unit) return unit == "party1" end,
         InCombatLockdown = function() return client.inCombat end,
@@ -118,10 +124,15 @@ describe("UI scenarios: game events on wow-ui-sim (#154)", function()
 end)
 
 describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", function()
-    it("teaches the buff with LearnSpell, as a Priest, then says the spells changed (white)", function()
+    -- The class first (#627): since 670c1fd SetPlayerClass takes away a rank
+    -- of the class's spells taught before it.
+    -- Buff mode off last (#627): between states the simulator's Paladin knows
+    -- his blessings and his party is missing them, so it turns on by itself.
+    it("teaches the buff with LearnSpell, as a Priest, says the spells changed, then turns buff mode off (white)", function()
         local States, log, client = load()
         States.Learn()
-        assert.are.same({ "LearnSpell 10938", "SetPlayerClass 5", "event SPELLS_CHANGED" }, log)
+        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "SetPlayerPower 5000 5000 0",
+            "event SPELLS_CHANGED", "slash buffmode off" }, log)
         assert.are.equal(client.originals.IsSpellInSpellBook, client.C_SpellBook.IsSpellInSpellBook,
             "the spellbook is the simulator's own now")
     end)
@@ -163,15 +174,58 @@ describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", funct
         assert.is_true(ok, tostring(err))
     end)
 
-    it("puts everything back on Unlearn: the spell and the class (white)", function()
+    it("puts everything back on Unlearn: the spell, the class and your mana (white)", function()
         local States, log, client = load()
         States.Learn()
         States.Unlearn()
-        assert.are.same({ "LearnSpell 10938", "SetPlayerClass 5", "event SPELLS_CHANGED",
-            "UnlearnSpell 10938", "SetPlayerClass 2", "event SPELLS_CHANGED" }, log)
+        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "SetPlayerPower 5000 5000 0",
+            "event SPELLS_CHANGED", "slash buffmode off",
+            "UnlearnSpell 10938", "SetPlayerClass 2", "SetPlayerPower 480 500 0", "event SPELLS_CHANGED" }, log)
         assert.are.equal(client.originals.GetSpellName, client.C_Spell.GetSpellName)
         assert.are.equal(client.originals.IsSpellInRange, client.C_Spell.IsSpellInRange)
         assert.are.equal(2, client.class)
+    end)
+
+    -- #627: a Priest's own spells hold Inner Fire, which the addon would offer
+    -- as "You" next to what a state sets up.
+    it("turns your self-buffs off while the buff is taught, and puts your own choice back (white, #627)", function()
+        for _, yours in ipairs({ true, false }) do
+            local db = { buffBack = { selfBuffs = yours } }
+            local States = load({ db = db })
+            States.Learn()
+            assert.is_false(db.buffBack.selfBuffs)
+            States.Learn()
+            States.Unlearn()
+            assert.are.equal(yours, db.buffBack.selfBuffs)
+        end
+    end)
+
+    it("teaches the buff with no saved settings to change, and with unreadable ones (black, #627)", function()
+        for _, db in ipairs({ {}, { buffBack = "broken" } }) do
+            local States, log = load({ db = db })
+            States.Learn()
+            States.Unlearn()
+            assert.are.equal(9, #log)
+        end
+    end)
+
+    -- #627: the taught rank costs more than the simulator's level 20 player
+    -- has, and a button short of mana only waits, lending no key.
+    it("gives mana enough for the taught rank, by the game's own cost, and for Resurrection (white, #627)", function()
+        local States = load()
+        local file = assert(io.open("scripts/data/forever-spells-extended.json", "rb"))
+        local data = file:read("*a")
+        file:close()
+        local cost
+        local prices = data:match('"SpellPower":(%b{})')
+        for power in prices:sub(2):gmatch("%b{}") do
+            if power:find('"SpellID":' .. States.SPELL.id .. "}", 1, true) then
+                cost = tonumber(power:match('"ManaCost":(%d+)'))
+            end
+        end
+        assert.is_true(type(cost) == "number" and cost > 500, "the taught rank's cost, more than the simulator gives")
+        assert.is_true(States.MANA >= cost)
+        assert.is_true(States.MANA >= States.REZ.cost)
     end)
 
     it("does nothing on a second Learn or an Unlearn with nothing learned (black)", function()
@@ -179,7 +233,8 @@ describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", funct
         States.Unlearn()
         States.Learn()
         States.Learn()
-        assert.are.same({ "LearnSpell 10938", "SetPlayerClass 5", "event SPELLS_CHANGED" }, log)
+        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "SetPlayerPower 5000 5000 0",
+            "event SPELLS_CHANGED", "slash buffmode off" }, log)
     end)
 end)
 
@@ -213,6 +268,69 @@ describe("UI scenarios: the player's seeded buffs on wow-ui-sim (#223)", functio
         States.GroupMissing.Set()
         assert.are.same({ { spellId = 1459 } }, client.auras, "no Fortitude is left once the state is set")
         assert.is_true(table.concat(log, "\n"):find("RemoveBuff 21562", 1, true) ~= nil)
+    end)
+
+    -- #627: since 670c1fd most starts wear a Well Fed the addon counts, which
+    -- took the food part off the longest reasons the button can show.
+    it("takes the seeded Well Fed off where a state shows the longest reasons (white, #627)", function()
+        for _, name in ipairs({ "LongReason", "PassersByNameplates" }) do
+            local cvar, global, pvp = _G.C_CVar, _G.GetCVar, _G.UnitIsPVP
+            local ok, err = pcall(function()
+                local States, log, client = load({ lenient = true, db = { buffBack = {} } })
+                client.auras = { { spellId = 19705 }, { spellId = 1459 } }
+                States[name].Set()
+                for _, aura in ipairs(client.auras) do assert.are_not.equal(19705, aura.spellId, name) end
+                assert.are.equal("slash buffmode on", log[#log], name .. ": before buff mode turns on")
+            end)
+            _G.C_CVar, _G.GetCVar, _G.UnitIsPVP = cvar, global, pvp
+            assert(ok, err)
+        end
+    end)
+
+    -- #627's testing review: the two longest reasons leaned on weapon and food
+    -- settings another scenario left on, so their screenshots lacked both parts.
+    it("turns weapon and food buffs on itself for the longest reasons, and puts all of it back (white, #627)", function()
+        local Pages = setmetatable({}, { __index = _G })
+        setfenv(assert(loadfile("uitests/pages.lua")), Pages)()
+        for _, name in ipairs({ "LongReason", "PassersByNameplates" }) do
+            local cvar, global, pvp, items = _G.C_CVar, _G.GetCVar, _G.UnitIsPVP, _G.C_Item
+            local ok, err = pcall(function()
+                local real = function(item) return "simulator's " .. item end
+                _G.C_Item = { GetItemNameByID = real }
+                local function Settings()
+                    return { weaponBuffs = false, weaponMain = "none", weaponOff = "none", foodBuffs = false, foodItem = 0 }
+                end
+                local db = { buffBack = Settings() }
+                local States = load({ lenient = true, db = db })
+                assert.are.same({ item = Pages.FriendlyForeverUIPages.FOOD, name = Pages.FriendlyForeverUIPages.FOOD_NAME },
+                    States.FOOD, "the longest food name, as the options page shows it")
+                States[name].Set()
+                States[name].Set() -- a second Set keeps the first one's saved settings
+                local on = db.buffBack
+                assert.are.same({ true, "wizardOil", "sharpening", true, States.FOOD.item },
+                    { on.weaponBuffs, on.weaponMain, on.weaponOff, on.foodBuffs, on.foodItem }, name)
+                assert.are.equal(States.FOOD.name, C_Item.GetItemNameByID(States.FOOD.item))
+                assert.are.equal("simulator's 5", C_Item.GetItemNameByID(5), "every other item is the simulator's")
+                States[name].Undo()
+                for key, value in pairs(Settings()) do assert.are.equal(value, db.buffBack[key], name .. ": " .. key) end
+                assert.are.equal(real, C_Item.GetItemNameByID, name)
+            end)
+            _G.C_CVar, _G.GetCVar, _G.UnitIsPVP, _G.C_Item = cvar, global, pvp, items
+            assert(ok, err)
+        end
+    end)
+
+    it("fails loudly when the Well Fed stays (black, #627)", function()
+        local States, _, client = load()
+        client.auras = { { spellId = 19705 } }
+        client.stubborn = true
+        assert.has_error(function() States.NoWellFed() end, "the player still wears Well Fed (19705)")
+    end)
+
+    it("takes off only a Well Fed the addon counts (FoodBuffs.lua) (white, #627)", function()
+        local States = load()
+        local ns = require("spec.support.wow").boot()
+        for _, id in ipairs(States.WELL_FED_IDS) do assert.is_true(ns.FoodBuffs.WELL_FED[id]) end
     end)
 
     it("removes exactly the IDs the addon counts as Priest Fortitude (BuffData.lua), so a rank change can't leave one (white)", function()
@@ -548,7 +666,8 @@ describe("UI scenarios: passers-by stopped for want of friendly nameplates (#521
             for _, entry in ipairs(log) do
                 if entry:find("^slash ") then slashes[#slashes + 1] = entry end
             end
-            assert.are.same({ "slash buffmode on" }, slashes)
+            -- Off first by Learn (#627), then on for the state itself.
+            assert.are.same({ "slash buffmode off", "slash buffmode on" }, slashes)
             States.PassersByNameplates.Undo()
             assert.are.equal(realGet, _G.C_CVar.GetCVar)
             assert.are.equal(realGlobal, _G.GetCVar)
@@ -597,7 +716,7 @@ describe("UI scenarios: a dead party member to resurrect (#599, #606)", function
             for _, name in ipairs(GLOBALS) do assert.are.equal(originals[name], _G[name], name) end
             assert.are.same(bookCopy.IsSpellInSpellBook, book.IsSpellInSpellBook, "the spellbook is the simulator's")
             local whole = table.concat(log, "\n")
-            for _, call in ipairs({ "LearnSpell " .. R.id, "SetPlayerPower 3", "KillPartyMember 1", "slash buffmode on" }) do
+            for _, call in ipairs({ "LearnSpell " .. R.id, ("SetPlayerPower %d %d 0"):format(R.mana, R.mana), "KillPartyMember 1", "slash buffmode on" }) do
                 assert.is_truthy(whole:find(call, 1, true), call .. " in " .. whole)
             end
             assert.are.equal(R.name, C_Spell.GetSpellName(R.id))
@@ -613,7 +732,7 @@ describe("UI scenarios: a dead party member to resurrect (#599, #606)", function
             assert.is_false(db.buffBack.resurrect)
             for k, v in pairs(spellCopy) do assert.are.equal(v, spell[k], k) end
             whole = table.concat(log, "\n")
-            for _, call in ipairs({ "ResPartyMember 1", "UnlearnSpell " .. R.id, "slash buffmode off" }) do
+            for _, call in ipairs({ "ResPartyMember 1", "SetPlayerPower 321 4321 0", "UnlearnSpell " .. R.id, "slash buffmode off" }) do
                 assert.is_truthy(whole:find(call, 1, true), call)
             end
             db.buffBack.resurrect = "kept"

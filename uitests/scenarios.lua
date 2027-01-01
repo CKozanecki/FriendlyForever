@@ -221,6 +221,41 @@ test("reports what the simulator does by itself (docs/ui-simulator.md)", functio
         right:Hide()
         return ("is %s line(s), %.0f wide"):format(tostring(lines), width)
     end)
+    -- Options.lua's Note and the like: the height of a line given its text
+    -- first and its anchors after, then again once the same text is set. Two
+    -- different heights mean a page's rows hang from a stale one: so it was at
+    -- f244c42 (#561), and not since 670c1fd (#627).
+    fact("a long line given its text before its anchors", function()
+        local holder = CreateFrame("Frame", nil, UIParent)
+        holder:SetSize(100, 10)
+        holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 300, -100)
+        local line = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        line:SetText("one two three four five six seven eight nine ten eleven twelve")
+        line:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+        line:SetPoint("TOPRIGHT", holder, "TOPRIGHT", 0, 0)
+        local lines, before = line:GetNumLines(), line:GetHeight()
+        line:SetText(line:GetText())
+        local after = line:GetHeight()
+        holder:Hide()
+        return ("is %s line(s), %.1f high, %.1f once its text is set again"):format(tostring(lines), before, after)
+    end)
+    -- A row of the button's list: word wrap off, pinned on both sides. The
+    -- count is of its whole text, though one line is drawn (DrawnLines, #627).
+    fact("a long line with word wrap off, 100 wide", function()
+        local holder = CreateFrame("Frame", nil, UIParent)
+        holder:SetSize(100, 10)
+        holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 300, -100)
+        local line = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        line:SetPoint("LEFT", holder, "LEFT", 0, 0)
+        line:SetPoint("RIGHT", holder, "RIGHT", 0, 0)
+        line:SetWordWrap(false)
+        line:SetText("one two three four five six seven eight nine ten eleven twelve")
+        local lines, height, width = line:GetNumLines(), line:GetStringHeight(), line:GetStringWidth()
+        local cut = line.IsTruncated and line:IsTruncated()
+        holder:Hide()
+        return ("counts %s line(s), %.1f high, its text %.0f wide, truncated %s"):format(tostring(lines), height,
+            width, tostring(cut))
+    end)
     fact("small text wrapped onto lines", function()
         local holder = CreateFrame("Frame", nil, UIParent)
         holder:SetSize(120, 10)
@@ -230,8 +265,10 @@ test("reports what the simulator does by itself (docs/ui-simulator.md)", functio
         text:SetWidth(120)
         text:SetText("one two three four five six seven eight nine ten eleven twelve")
         local lines, height = text:GetNumLines(), text:GetStringHeight()
+        local _, size = text:GetFont()
         holder:Hide()
-        return ("%s lines, %.1f high, %.1f a line"):format(tostring(lines), height, height / math.max(lines or 1, 1))
+        return ("%s lines, %.1f high, %.1f a line, in a font of %s"):format(tostring(lines), height,
+            height / math.max(lines or 1, 1), tostring(size))
     end)
     -- The time bucket insecure addon code runs under (#561, since f244c42).
     fact("the script time bucket", function()
@@ -386,6 +423,17 @@ local function WrappedLines(region, left, right)
     return lines
 end
 
+-- How many lines a text line is drawn on, as the client counts them, or nil
+-- when it can't say. With word wrap off only one line is ever drawn, cut at
+-- its edge, yet GetNumLines counts the lines its whole text would break into
+-- letter by letter: in the game too, and in wow-ui-sim since 670c1fd (#627).
+local function DrawnLines(region)
+    local count = Measure(region, "GetNumLines")
+    local ok, wraps = pcall(function() return region:CanWordWrap() end)
+    if count and ok and wraps == false then return math.min(count, 1) end
+    return count
+end
+
 -- How far a text line's text reaches up and down: top, bottom. A line with
 -- no height set is as tall as its text, wrapped lines and all, so it grows
 -- away from the side it is pinned on: down from its top, up from its
@@ -425,7 +473,7 @@ local function TextInside(frame, region, label, maxLines, oneLine, grows)
     end
     -- The lines the client counts, and the lines the game would wrap onto if
     -- that is more than one and more than the client counts.
-    local count = Measure(region, "GetNumLines")
+    local count = DrawnLines(region)
     local wrapped = WrappedLines(region, tl, tr)
     if wrapped and wrapped <= 1 then wrapped = nil end
     local textLeft, textRight, cut = DrawnAcross(region, tl, tr, wrapped or (count and count > 1))
@@ -526,23 +574,27 @@ test("the options panel is on the screen once open", function()
 end)
 
 test("the Find a setting box's results stay on the screen, each line inside its row (#557)", function()
-    FriendlyForeverUIPages.Fill()
-    local content = FriendlyForeverUIPages.ShowFind()
-    assertNotNil(content)
-    local list
-    for _, child in ipairs({ content:GetChildren() }) do
-        if child.floating and child:IsShown() and child:GetNumChildren() > 2 then list = child end
-    end
-    assertNotNil(list)
-    OnScreen(list, "find results")
-    local shown = 0
-    for _, row in ipairs({ list:GetChildren() }) do
-        if row:IsShown() then
-            shown = shown + 1
-            TextInside(row, row:GetFontString(), "find result " .. shown, 1, true)
+    local undo = FriendlyForeverUIPages.Fill()
+    local ok, err = pcall(function()
+        local content = FriendlyForeverUIPages.ShowFind()
+        assertNotNil(content)
+        local list
+        for _, child in ipairs({ content:GetChildren() }) do
+            if child.floating and child:IsShown() and child:GetNumChildren() > 2 then list = child end
         end
-    end
-    assertTrue(shown >= 2)
+        assertNotNil(list)
+        OnScreen(list, "find results")
+        local shown = 0
+        for _, row in ipairs({ list:GetChildren() }) do
+            if row:IsShown() then
+                shown = shown + 1
+                TextInside(row, row:GetFontString(), "find result " .. shown, 1, true)
+            end
+        end
+        assertTrue(shown >= 2)
+    end)
+    undo() -- what it filled is for this page: no later scenario may lean on it (#627)
+    if not ok then error(err, 0) end
 end)
 
 -- Opens the options at the General page (#35). Its lines are on
@@ -822,7 +874,10 @@ test("with a weapon buff picked in the list, the button, its tooltip and its row
         Expect(text == want, ("the weapon row reads %q, not %q"):format(text, want))
         Expect(shown[1] and (shown[1].text:GetText() or ""):find(States.WEAPONSTRANGER, 1, true) == 1,
             "the first row isn't the favour owed to " .. States.WEAPONSTRANGER)
-        for i, each in ipairs(shown) do TextInside(each, each.text, "weapon buff list row " .. i, 1) end
+        local rowLine
+        for i, each in ipairs(shown) do
+            rowLine = TextInside(each, each.text, "weapon buff list row " .. i, 1)
+        end
         OnScreen(list, "buff list (weapon buff)")
         report("LAYOUT weapon buff row: " .. text)
         -- The tooltip, as the pointer over the button shows it.
@@ -840,6 +895,9 @@ test("with a weapon buff picked in the list, the button, its tooltip and its row
             "the tooltip doesn't say what a right-click does: " .. said)
         OnScreen(GameTooltip, "buff-back button tooltip (weapon buff)")
         GameTooltip:Hide()
+        -- The hand ends the row, so a row cut short doesn't name it (#627's
+        -- testing review). Last, so the checks above run whatever it says.
+        Expect(not rowLine:find("cut short", 1, true), rowLine .. ": the weapon row is cut short")
     end)
 end)
 
@@ -919,6 +977,9 @@ end)
 test("in buff mode, you are offered first, then a party member missing your buff, and the text stays inside", function()
     InState("buff mode", FriendlyForeverUIStates.GroupMissing, function(button, States)
         Expect((button.mode:GetText() or ""):find("Buff mode:", 1, true) ~= nil, "buff mode isn't on")
+        -- Ready to press, not waiting for mana, say: the key is lent (#612, #627).
+        Expect(not (button.mode:GetText() or ""):find("waiting", 1, true),
+            "buff mode waits: " .. tostring(button.mode:GetText()))
         Expect(button:IsShown(), "the button isn't up")
         -- You come first, cast on yourself with [@player].
         Expect(button.title:GetText() == "You", "the title doesn't say You")
@@ -1028,6 +1089,9 @@ test("a long reason the button shows wraps whole inside it", function()
         local reason = button.subtitle:GetText() or ""
         Expect(reason:find("can't see whether they're flagged for PvP (target them, or show friendly nameplates)",
             1, true) ~= nil, ("the reason reads %q, not the long one"):format(reason))
+        -- Its last part: gone if the simulator's seeded Well Fed stays (#627).
+        Expect(reason:find("Food: no " .. States.FOOD.name .. " in your bags", 1, true) ~= nil,
+            ("the reason %q has no food part"):format(reason))
         local line = TextInside(button, button.subtitle, "long reason")
         Expect(not line:find("cut short", 1, true), line .. ": the reason is cut short")
         TextInside(button, button.title, "long reason title", 1)
@@ -1045,6 +1109,8 @@ test("the button says passers-by need friendly nameplates, inside it", function(
         local reason = button.subtitle:GetText() or ""
         Expect(reason:find("Passers-by need friendly nameplates (", 1, true) ~= nil,
             ("the line reads %q, not why passers-by are stopped"):format(reason))
+        Expect(reason:find("Food: no " .. States.FOOD.name .. " in your bags", 1, true) ~= nil,
+            ("the line %q has no food part"):format(reason))
         local line = TextInside(button, button.subtitle, "passers-by reason")
         Expect(not line:find("cut short", 1, true), line .. ": the reason is cut short")
         OnScreen(button, "buff-back button (passers-by, nameplates off)")
@@ -1385,10 +1451,6 @@ local function Settle(content)
         -- which were laid out the same way just before.
         Edges(region, "GetTop", "GetBottom")
     end
-    -- Text heights first, so the places below follow them (pages.lua's
-    -- Remeasure, #561). Not in spec/'s stand-in, whose heights are set.
-    local Pages = FriendlyForeverUIPages
-    if type(Pages) == "table" and Pages.Remeasure then Pages.Remeasure(content) end
     for _ = 1, 2 do
         for _, region in ipairs({ content:GetRegions() }) do Again(region) end
         for _, child in ipairs({ content:GetChildren() }) do Again(child) end
@@ -1402,8 +1464,9 @@ end
 -- and pushes down whatever is anchored below it. Where the client wraps a
 -- line onto fewer lines than the game would (WrappedLines, a guard since
 -- the client wraps lines pinned on both sides, #561), or draws its text
--- taller than its own box (the height it measured before its anchors,
--- #561), nothing moves there.
+-- taller than its own box (the height it measured before its anchors, at
+-- f244c42, #561; a guard too since 670c1fd measures it again, #627),
+-- nothing moves there.
 -- This works out where each region would end in the game: pushed down by the
 -- extra lines of every text line above it, and lower still by its own extra
 -- lines, at the pessimistic 17 px a line (docs/ui-simulator.md). Prints a
@@ -1494,9 +1557,9 @@ local function PushedDownInside(frame, label)
             local wrapped = tl and WrappedLines(region, tl, tr)
             local count = Measure(region, "GetNumLines") or 1
             local grow = wrapped and wrapped > count and (wrapped - count) * PUSH_LINE or 0
-            -- Its text drawn taller than its own box: the client wrapped it
-            -- but kept a shorter height (docs/ui-simulator.md, #561), where
-            -- the game's box grows and pushes down what hangs below. A line
+            -- Its text drawn taller than its own box: a client that wraps it
+            -- but keeps a shorter height, as f244c42 did (#561), where the
+            -- game's box grows and pushes down what hangs below. A line
             -- pinned on its top and bottom keeps between them.
             local height = Measure(region, "GetStringHeight")
             local top, bottom = Edges(region, "GetTop", "GetBottom")
@@ -2623,7 +2686,9 @@ test("each walkthrough step shown keeps its text inside it, on the screen, its r
                 -- (docs/ui-simulator.md).
                 Settle(content)
                 for _, region in ipairs({ content:GetRegions() }) do
-                    if region:IsVisible() and (region:GetText() or ""):find(row, 1, true) == 1 then found = region end
+                    -- A texture has no GetText since wow-ui-sim 670c1fd, as in the game (#627).
+                    local text = region:IsVisible() and region.GetText and region:GetText() or ""
+                    if text:find(row, 1, true) == 1 then found = region end
                 end
                 check(found ~= nil, label .. ": no row \"" .. row .. "\"")
                 RowInView(found, scroll, walkthrough, label .. " row \"" .. row .. "\"")

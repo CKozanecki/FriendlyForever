@@ -8,7 +8,7 @@
 -- The simulator loads the test files in name order, so this one comes before
 -- scenarios.lua and FriendlyForeverUIStates is there when they run.
 --
--- The simulator (wow-ui-sim f244c42, #561; its Forever profile since
+-- The simulator (wow-ui-sim 670c1fd, #627; its Forever profile since
 -- 936d5f5, #160) plays WoW Forever, with Forever's spell data: it names our
 -- buffs and answers their range itself (in range of every unit it shows: it
 -- has no distance model). While a state is set up,
@@ -16,11 +16,13 @@
 -- A_Admin.LearnSpell, as a Priest.
 --
 -- What it still can't model, and how this file gets around it:
---   - A_Admin.AddBuff takes a caster, but the player's aura data still names
---     the player as its source (its docs/admin-api/buffs.md). The buff is
---     added with it, so the aura is real for Blizzard's frames too. Then
---     UNIT_AURA is fired again with that aura in addedAuras, naming the
---     caster's unit token as the game would, or a bad value (#98).
+--   - A_Admin.AddBuff fires UNIT_AURA as a full update with no list of what
+--     is new, where the game names a buff just put on you in addedAuras. The
+--     buff is added with it, as your own, so the aura is real for Blizzard's
+--     frames too. Then UNIT_AURA is fired again with that aura in addedAuras,
+--     naming the caster's unit token as the game would, or a bad value (#98).
+--     Up to f244c42 the aura data couldn't name another caster at all; since
+--     670c1fd it names the one given to AddBuff (#627).
 --   - A_Admin.SetInCombat fires PLAYER_REGEN_DISABLED after the lockdown
 --     starts; the game fires it just before. See Combat.
 --   - Time runs on the simulator's manual clock (A_Admin.SetManualClock),
@@ -89,9 +91,28 @@ end
 -- The spellbook fixture
 ------------------------------------------------------------------------
 
-local learned -- what Learn changed: { class }
+local function Command(text)
+    SlashCmdList.FRIENDLYFOREVER(text)
+end
 
--- Make the player a Priest who knows Power Word: Fortitude. LearnSpell
+-- Mana enough for every rank a state offers: the taught one costs 1695, and
+-- since wow-ui-sim 670c1fd the simulator's level 20 player has 500 and
+-- C_Spell.IsSpellUsable weighs the cost, so the button would only wait
+-- ("not enough mana"), with no key lent (#627's testing review).
+States.MANA = 5000
+
+local learned -- what Learn changed: { class, back, selfBuffs, mana, manaMax }
+
+-- Make the player a Priest who knows Power Word: Fortitude. The class comes
+-- first: since wow-ui-sim 670c1fd A_Admin.SetPlayerClass teaches the class's
+-- own spells for the player's level and takes away its others, a rank taught
+-- before it among them (#627). Those spells hold a self-buff (Inner Fire),
+-- which would put "You" on the button and in the list next to what a state
+-- sets up, and turn buff mode on by itself, so "Offer my self-buffs" is off
+-- until Unlearn: the states are about the taught buff alone. Buff mode is
+-- turned off last, as by the player: between states the simulator's own
+-- player, a Paladin, now knows his blessings, and his party is missing them,
+-- so the addon turns it on by itself whenever the clock moves. LearnSpell
 -- (#100 item 2, fixed in wow-ui-sim d907b88) puts it in the spellbook the
 -- simulator's C_SpellBook.IsSpellInSpellBook and IsSpellKnown read, and
 -- fires nothing, so SPELLS_CHANGED is fired here, as the game does when your
@@ -101,16 +122,27 @@ local learned -- what Learn changed: { class }
 function States.Learn()
     if learned then return end
     local _, _, classId = UnitClass("player")
-    learned = { class = classId }
-    Admin("LearnSpell", States.SPELL.id)
+    local back = type(FriendlyForeverDB) == "table" and FriendlyForeverDB.buffBack
+    learned = { class = classId, mana = UnitPower("player", 0), manaMax = UnitPowerMax("player", 0) }
+    if type(back) == "table" then
+        learned.back, learned.selfBuffs = back, back.selfBuffs
+        back.selfBuffs = false
+    end
     Admin("SetPlayerClass", States.PRIEST)
+    Admin("LearnSpell", States.SPELL.id)
+    Admin("SetPlayerPower", States.MANA, States.MANA, 0)
     States.Fire("SPELLS_CHANGED")
+    Command("buffmode off")
 end
 
 function States.Unlearn()
     if not learned then return end
     Admin("UnlearnSpell", States.SPELL.id)
     if learned.class then Admin("SetPlayerClass", learned.class) end
+    if type(learned.mana) == "number" and type(learned.manaMax) == "number" then
+        Admin("SetPlayerPower", learned.mana, learned.manaMax, 0)
+    end
+    if learned.back then learned.back.selfBuffs = learned.selfBuffs end
     learned = nil
     States.Fire("SPELLS_CHANGED")
 end
@@ -130,9 +162,9 @@ end
 
 -- Someone buffs you with our spell. sourceUnit is what the game names as
 -- the caster: a unit token, or anything a damaged or unexpected event could
--- carry. The aura is added for real first (the simulator names you as its
--- caster), then UNIT_AURA names sourceUnit, as the game does for a buff
--- from your target, say.
+-- carry. The aura is added for real first (with no caster given, the
+-- simulator names you), then UNIT_AURA names sourceUnit, as the game does for
+-- a buff from your target, say.
 function States.BuffedBy(sourceUnit)
     Admin("RemoveBuff", States.SPELL.id)
     Admin("AddBuff", States.SPELL.id, States.SPELL.name, "135987", 3600, 1)
@@ -216,21 +248,37 @@ end
 local FORTITUDE_IDS = { 10938, 10937, 2791, 1245, 1244, 1243, 21564, 21562 }
 States.FORTITUDE_IDS = FORTITUDE_IDS -- for spec/uitests_states_spec.lua
 
--- The simulator seeds the player with 4 to 6 random buffs when it starts, and
--- its pool includes Power Word: Fortitude (21562) one start in five (wow-ui-sim
--- 936d5f5, docs/ui-simulator.md). Then buff mode never offers you your own
--- Fortitude, and a scenario that expects "You" first flakes (#223). Take every
--- Fortitude off the player, and fail loudly if one stays, so a change to the
--- simulator's pool can't make a scenario pass or fail by chance.
-function States.NoFortitude()
-    for _, id in ipairs(FORTITUDE_IDS) do Admin("RemoveBuff", id) end
+-- The Well Fed the simulator can seed: since wow-ui-sim 670c1fd it is one of
+-- those the addon knows (FoodBuffs.lua's WELL_FED_SPELLS), on most starts.
+States.WELL_FED_IDS = { 19705 } -- for spec/uitests_states_spec.lua
+
+-- Take every one of these buffs off the player, and fail loudly if one stays.
+local function TakeOff(ids, what)
+    for _, id in ipairs(ids) do Admin("RemoveBuff", id) end
     for i = 1, 255 do
         local aura = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
         if not aura then return end
-        for _, id in ipairs(FORTITUDE_IDS) do
-            if aura.spellId == id then error("the player still wears Fortitude (" .. id .. ")", 2) end
+        for _, id in ipairs(ids) do
+            if aura.spellId == id then error("the player still wears " .. what .. " (" .. id .. ")", 3) end
         end
     end
+end
+
+-- The simulator seeds the player with 4 to 6 random buffs when it starts
+-- (docs/ui-simulator.md). Up to wow-ui-sim f244c42 its pool held Power Word:
+-- Fortitude (21562), worn one start in five: then buff mode never offers you
+-- your own Fortitude, and a scenario that expects "You" first flakes (#223).
+-- Since 670c1fd the pool holds none, but a change to it mustn't make a
+-- scenario pass or fail by chance, so every Fortitude is still taken off.
+function States.NoFortitude()
+    TakeOff(FORTITUDE_IDS, "Fortitude")
+end
+
+-- Since 670c1fd the pool's Well Fed is one the addon counts, so most starts
+-- had nothing to say about your food, and the longest reasons the button can
+-- show lost their last part by chance (#627's architecture review).
+function States.NoWellFed()
+    TakeOff(States.WELL_FED_IDS, "Well Fed")
 end
 
 -- Put the party back as it was (its members' names, classes and levels;
@@ -246,10 +294,6 @@ function States.RestoreParty()
         end
     end
     savedParty = nil
-end
-
-local function Command(text)
-    SlashCmdList.FRIENDLYFOREVER(text)
 end
 
 ------------------------------------------------------------------------
@@ -504,12 +548,60 @@ States.AlreadyDone = {
     end,
 }
 
+-- Replaces holder[key] with make(the function that was there), and notes
+-- what to put back. A holder the client lacks is left alone.
+local function Replace(saved, holder, key, make)
+    if type(holder) ~= "table" then return end
+    saved[#saved + 1] = { holder = holder, key = key, value = holder[key] }
+    holder[key] = make(holder[key])
+end
+
+-- Asks the simulator's own function, if it has one.
+local function PassOn(real, ...)
+    if type(real) == "function" then return real(...) end
+end
+
+-- Out of supplies: weapon and food buffs on, with a kind and the food with the
+-- longest name picked, and none of them in the bags (the simulator has none),
+-- so the button's reason ends with what you lack, as long as it gets. The
+-- seeded Well Fed goes too (NoWellFed). The state sets this itself: a screenshot
+-- runs it alone, and a scenario mustn't lean on what an earlier one left (#627).
+States.FOOD = { item = 250075, name = "Prehistoric Pulled Raptor" } -- uitests/pages.lua's Pages.FOOD
+local suppliesSaved
+local function OutOfSupplies()
+    local back = type(FriendlyForeverDB) == "table" and FriendlyForeverDB.buffBack
+    if type(back) == "table" and not suppliesSaved then
+        suppliesSaved = { back = back, reads = {}, settings = { weaponBuffs = back.weaponBuffs,
+            weaponMain = back.weaponMain, weaponOff = back.weaponOff, foodBuffs = back.foodBuffs,
+            foodItem = back.foodItem } }
+        back.weaponBuffs, back.weaponMain, back.weaponOff = true, "wizardOil", "sharpening"
+        back.foodBuffs, back.foodItem = true, States.FOOD.item
+        Replace(suppliesSaved.reads, _G.C_Item, "GetItemNameByID", function(real)
+            return function(item, ...)
+                if item == States.FOOD.item then return States.FOOD.name end
+                return PassOn(real, item, ...)
+            end
+        end)
+    end
+    States.NoWellFed()
+end
+
+local function SuppliesBack()
+    if not suppliesSaved then return end
+    for _, key in ipairs({ "weaponBuffs", "weaponMain", "weaponOff", "foodBuffs", "foodItem" }) do
+        suppliesSaved.back[key] = suppliesSaved.settings[key]
+    end
+    for _, put in ipairs(suppliesSaved.reads) do put.holder[put.key] = put.value end
+    suppliesSaved = nil
+end
+
 -- A long reason the button shows (#270; the specs try every length): buff
 -- mode, alone, and a favour owed to a player with a long name whose PvP flag the game won't
 -- read (UnitIsPVP answers nothing for anyone but you while this is set):
 -- "<name>: can't see whether they're flagged for PvP (target them, or show
 -- friendly nameplates); you have your buffs" (alone, the stranger's
--- Fortitude on you counts as yours, #329). Undo puts UnitIsPVP back,
+-- Fortitude on you counts as yours, #329), then the weapon oil and the food
+-- you're out of (OutOfSupplies). Undo puts UnitIsPVP back,
 -- which arms the favour, and lets it go with a right-click.
 States.LONGSTRANGER = "Wolfgangamad Featherstonx"
 local savedPVP
@@ -526,6 +618,7 @@ States.LongReason = {
         end
         States.Target(States.LONGSTRANGER)
         States.BuffedBy("target")
+        OutOfSupplies()
         Command("buffmode on")
     end,
     Undo = function()
@@ -534,6 +627,7 @@ States.LongReason = {
             _G.UnitIsPVP = savedPVP.fn
             savedPVP = nil
         end
+        SuppliesBack()
         Command("buffmode off") -- re-arms the button, now the flag can be read
         local button = States.Button()
         if button and States.MacroTarget() == States.LONGSTRANGER then button:Click("RightButton") end
@@ -608,19 +702,6 @@ States.WEAPON = { item = 18262, name = "Elemental Sharpening Stone", kind = "sha
     weapon = 12784, slot = 16, hand = "main hand", row = "main" }
 States.WEAPONSTRANGER = "Sigrun Aasen"
 local weaponSaved
-
--- Replaces holder[key] with make(the function that was there), and notes
--- what to put back. A holder the client lacks is left alone.
-local function Replace(saved, holder, key, make)
-    if type(holder) ~= "table" then return end
-    saved[#saved + 1] = { holder = holder, key = key, value = holder[key] }
-    holder[key] = make(holder[key])
-end
-
--- Asks the simulator's own function, if it has one.
-local function PassOn(real, ...)
-    if type(real) == "function" then return real(...) end
-end
 
 local function AnswerWeaponReads(saved)
     local W = States.WEAPON
@@ -888,12 +969,14 @@ States.PassersByNameplates = {
             back.passersBy = true
         end
         NameplatesOff()
+        OutOfSupplies()
         Command("buffmode on")
     end,
     Undo = function()
         if InCombatLockdown() then States.Combat(false) end
         Command("buffmode off")
         NameplatesBack()
+        SuppliesBack()
         local back = type(FriendlyForeverDB) == "table" and FriendlyForeverDB.buffBack
         if passersBySaved and type(back) == "table" then back.passersBy = passersBySaved.value end
         passersBySaved = nil

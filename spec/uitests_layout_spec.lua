@@ -1,4 +1,4 @@
--- Spec: #35, #52, #90, #112, #148, #158, #47, #173, #208, #160, #177, #343, #362, #482, #561, #567
+-- Spec: #35, #52, #90, #112, #148, #158, #47, #173, #208, #160, #177, #343, #362, #482, #561, #567, #627
 -- The UI simulator's layout check (uitests/scenarios.lua), run here against
 -- stand-in regions whose edges, anchors and text sizes each test sets
 -- itself, so the expected answer comes from those numbers and not from the
@@ -189,6 +189,26 @@ describe("UI simulator layout check (TextInside)", function()
         it("doesn't call a line the client wraps itself cut short", function()
             local line = checks.TextInside(region(BUTTON), hint(2, { GetStringWidth = function() return 300 end }), "hint")
             assert.are.equal("LAYOUT hint: text 46..214, frame 0..220; up and down: text 6..30, frame 0..44", line)
+        end)
+
+        -- #627: with word wrap off the client (and the game) counts the lines
+        -- the whole text would break into, letter by letter, but draws one.
+        it("counts one line for a row with word wrap off, and says it is cut short (black, #627)", function()
+            local row = wide(false, { GetNumLines = function() return 3 end })
+            local line = checks.TextInside(region(BUTTON), row, "row", 1)
+            assert.are.equal("LAYOUT row: text 46..214, frame 0..220, cut short (its text is 184 wide)"
+                .. "; up and down: text 6..18, frame 0..44, 1 line", line)
+        end)
+
+        it("counts no line for an empty row with word wrap off (black, #627)", function()
+            local row = wide(false, { GetNumLines = function() return 0 end, GetStringWidth = function() return 0 end })
+            assert.truthy(checks.TextInside(region(BUTTON), row, "row", 1):find(", 0 lines$"))
+        end)
+
+        it("keeps the client's count when it can't say whether word wrap is on (black, #627)", function()
+            local row = hint(2, { CanWordWrap = function() error("no") end })
+            local err = fails(function() checks.TextInside(region(BUTTON), row, "row", 1) end)
+            assert.truthy(err:find("2 lines: wraps onto more lines than 1", 1, true), err)
         end)
 
         it("counts the client's own lines when it already wraps as the game would", function()
@@ -493,9 +513,10 @@ describe("UI simulator layout check (PushedDownInside)", function()
         assert.are.equal('LAYOUT page pushed down by wrapped text: lowest "Row" ends at 28, frame bottom 0', line)
     end)
 
-    -- #561: wow-ui-sim f244c42 wraps a line pinned on both sides, and counts
-    -- its lines, but keeps the height it measured before its anchors: its
-    -- text drawn taller than its own box. The game's box grows with it.
+    -- #561: wow-ui-sim f244c42 wrapped a line pinned on both sides, and counted
+    -- its lines, but kept the height it measured before its anchors: its text
+    -- drawn taller than its own box. The game's box grows with it, and so does
+    -- the simulator's since 670c1fd (#627); the check stays as a guard.
     local function short(label, top, drawn)
         local r = text(label, top, 50)
         r.GetNumLines = function() return math.max(1, math.ceil(drawn / 15)) end
