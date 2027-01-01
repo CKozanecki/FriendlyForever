@@ -19,6 +19,7 @@ The simulator is [wow-ui-sim](https://github.com/Osso/wow-ui-sim), adopted in #4
 | the Guild page, as its guild master first sees it, asks for the ranks and keeps its text inside it (#496) | the members' names beside a rank | #631 |
 | the Guild page, as a member sees it, keeps its text inside it (#496) | the members' names beside a rank | #631 |
 | the list shows a group cast as one row, and its text stays inside | "> Raid (40): Prayer of Shadow Protection" | #632 |
+| with a weapon buff picked in the list, the button, its tooltip and its row name the item and hand | the list row "> You: Elemental Sharpening Stone (main)", which loses the hand; checked since #627 | #632 |
 | the button says a buff is already done, in red, then moves on | the title, "Already done by Bartholomeus" | #632 |
 | each walkthrough step shown keeps its text inside it, on the screen, its row in view (#47, #362) | the "Use the new defaults (recommended)" button on `whats-new-buffs` | #632 |
 
@@ -28,7 +29,7 @@ Until #632 is fixed, these checks don't run, because they come after a line that
 - the already-done scenario stops there too: not the spell's line, the button's place on the screen, nor the next buff coming up after 2 seconds (#632);
 - the walkthrough scenario goes on to its other steps, and skips only the rest of `whats-new-buffs`: both choice buttons inside the window, and their row clear of the text and of Next (#632).
 
-The Guild page scenarios check every line and report each one that fails.
+The weapon scenario checks its row last, so nothing else in it is skipped. The Guild page scenarios check every line and report each one that fails.
 
 These quirks are gone: the stale height of a line given its text before its anchors (so `Pages.Remeasure` is gone too), the 15 to 16.5 px lines of small text, colour escapes drawn without their colour, and the caster `AddBuff` couldn't name.
 

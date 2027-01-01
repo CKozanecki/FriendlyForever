@@ -870,7 +870,10 @@ test("with a weapon buff picked in the list, the button, its tooltip and its row
         Expect(text == want, ("the weapon row reads %q, not %q"):format(text, want))
         Expect(shown[1] and (shown[1].text:GetText() or ""):find(States.WEAPONSTRANGER, 1, true) == 1,
             "the first row isn't the favour owed to " .. States.WEAPONSTRANGER)
-        for i, each in ipairs(shown) do TextInside(each, each.text, "weapon buff list row " .. i, 1) end
+        local rowLine
+        for i, each in ipairs(shown) do
+            rowLine = TextInside(each, each.text, "weapon buff list row " .. i, 1)
+        end
         OnScreen(list, "buff list (weapon buff)")
         report("LAYOUT weapon buff row: " .. text)
         -- The tooltip, as the pointer over the button shows it.
@@ -888,6 +891,9 @@ test("with a weapon buff picked in the list, the button, its tooltip and its row
             "the tooltip doesn't say what a right-click does: " .. said)
         OnScreen(GameTooltip, "buff-back button tooltip (weapon buff)")
         GameTooltip:Hide()
+        -- The hand ends the row, so a row cut short doesn't name it (#627's
+        -- testing review). Last, so the checks above run whatever it says.
+        Expect(not rowLine:find("cut short", 1, true), rowLine .. ": the weapon row is cut short")
     end)
 end)
 
