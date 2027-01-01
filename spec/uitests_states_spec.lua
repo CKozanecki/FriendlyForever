@@ -120,10 +120,13 @@ end)
 describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", function()
     -- The class first (#627): since 670c1fd SetPlayerClass takes away a rank
     -- of the class's spells taught before it.
-    it("teaches the buff with LearnSpell, as a Priest, then says the spells changed (white)", function()
+    -- Buff mode off last (#627): between states the simulator's Paladin knows
+    -- his blessings and his party is missing them, so it turns on by itself.
+    it("teaches the buff with LearnSpell, as a Priest, says the spells changed, then turns buff mode off (white)", function()
         local States, log, client = load()
         States.Learn()
-        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "event SPELLS_CHANGED" }, log)
+        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "event SPELLS_CHANGED",
+            "slash buffmode off" }, log)
         assert.are.equal(client.originals.IsSpellInSpellBook, client.C_SpellBook.IsSpellInSpellBook,
             "the spellbook is the simulator's own now")
     end)
@@ -195,7 +198,7 @@ describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", funct
             local States, log = load({ db = db })
             States.Learn()
             States.Unlearn()
-            assert.are.equal(6, #log)
+            assert.are.equal(7, #log)
         end
     end)
 
@@ -204,7 +207,8 @@ describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", funct
         States.Unlearn()
         States.Learn()
         States.Learn()
-        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "event SPELLS_CHANGED" }, log)
+        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "event SPELLS_CHANGED",
+            "slash buffmode off" }, log)
     end)
 end)
 
@@ -573,7 +577,8 @@ describe("UI scenarios: passers-by stopped for want of friendly nameplates (#521
             for _, entry in ipairs(log) do
                 if entry:find("^slash ") then slashes[#slashes + 1] = entry end
             end
-            assert.are.same({ "slash buffmode on" }, slashes)
+            -- Off first by Learn (#627), then on for the state itself.
+            assert.are.same({ "slash buffmode off", "slash buffmode on" }, slashes)
             States.PassersByNameplates.Undo()
             assert.are.equal(realGet, _G.C_CVar.GetCVar)
             assert.are.equal(realGlobal, _G.GetCVar)

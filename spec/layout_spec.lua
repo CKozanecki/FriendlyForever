@@ -180,9 +180,11 @@ describe("Layout", function()
     end)
 
     describe("the copy window", function()
-        -- A line of the small font the hint uses, in pixels: the UI simulator
-        -- draws two of them 33 px tall (docs/ui-simulator.md), so 17 is the
-        -- pessimistic choice. The game's real height was confirmed in game at launch.
+        -- A line of the small font the hint uses, in pixels. The UI simulator
+        -- drew two of them 33 px tall up to wow-ui-sim f244c42, and draws 10 a
+        -- line since 670c1fd (#627, docs/ui-simulator.md). The look was
+        -- confirmed in game at launch, but no height was written down, so 17
+        -- stays: the larger measured value is the pessimistic one.
         local SMALL_LINE = 17
 
         it("keeps its hint to two lines, above the text box, for export, import and the bug report", function()

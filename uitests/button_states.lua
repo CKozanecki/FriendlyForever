@@ -91,6 +91,10 @@ end
 -- The spellbook fixture
 ------------------------------------------------------------------------
 
+local function Command(text)
+    SlashCmdList.FRIENDLYFOREVER(text)
+end
+
 local learned -- what Learn changed: { class, back, selfBuffs }
 
 -- Make the player a Priest who knows Power Word: Fortitude. The class comes
@@ -99,7 +103,10 @@ local learned -- what Learn changed: { class, back, selfBuffs }
 -- before it among them (#627). Those spells hold a self-buff (Inner Fire),
 -- which would put "You" on the button and in the list next to what a state
 -- sets up, and turn buff mode on by itself, so "Offer my self-buffs" is off
--- until Unlearn: the states are about the taught buff alone. LearnSpell
+-- until Unlearn: the states are about the taught buff alone. Buff mode is
+-- turned off last, as by the player: between states the simulator's own
+-- player, a Paladin, now knows his blessings, and his party is missing them,
+-- so the addon turns it on by itself whenever the clock moves. LearnSpell
 -- (#100 item 2, fixed in wow-ui-sim d907b88) puts it in the spellbook the
 -- simulator's C_SpellBook.IsSpellInSpellBook and IsSpellKnown read, and
 -- fires nothing, so SPELLS_CHANGED is fired here, as the game does when your
@@ -118,6 +125,7 @@ function States.Learn()
     Admin("SetPlayerClass", States.PRIEST)
     Admin("LearnSpell", States.SPELL.id)
     States.Fire("SPELLS_CHANGED")
+    Command("buffmode off")
 end
 
 function States.Unlearn()
@@ -260,10 +268,6 @@ function States.RestoreParty()
         end
     end
     savedParty = nil
-end
-
-local function Command(text)
-    SlashCmdList.FRIENDLYFOREVER(text)
 end
 
 ------------------------------------------------------------------------
