@@ -95,7 +95,13 @@ local function Command(text)
     SlashCmdList.FRIENDLYFOREVER(text)
 end
 
-local learned -- what Learn changed: { class, back, selfBuffs }
+-- Mana enough for every rank a state offers: the taught one costs 1695, and
+-- since wow-ui-sim 670c1fd the simulator's level 20 player has 500 and
+-- C_Spell.IsSpellUsable weighs the cost, so the button would only wait
+-- ("not enough mana"), with no key lent (#627's testing review).
+States.MANA = 5000
+
+local learned -- what Learn changed: { class, back, selfBuffs, mana, manaMax }
 
 -- Make the player a Priest who knows Power Word: Fortitude. The class comes
 -- first: since wow-ui-sim 670c1fd A_Admin.SetPlayerClass teaches the class's
@@ -117,13 +123,14 @@ function States.Learn()
     if learned then return end
     local _, _, classId = UnitClass("player")
     local back = type(FriendlyForeverDB) == "table" and FriendlyForeverDB.buffBack
-    learned = { class = classId }
+    learned = { class = classId, mana = UnitPower("player", 0), manaMax = UnitPowerMax("player", 0) }
     if type(back) == "table" then
         learned.back, learned.selfBuffs = back, back.selfBuffs
         back.selfBuffs = false
     end
     Admin("SetPlayerClass", States.PRIEST)
     Admin("LearnSpell", States.SPELL.id)
+    Admin("SetPlayerPower", States.MANA, States.MANA, 0)
     States.Fire("SPELLS_CHANGED")
     Command("buffmode off")
 end
@@ -132,6 +139,9 @@ function States.Unlearn()
     if not learned then return end
     Admin("UnlearnSpell", States.SPELL.id)
     if learned.class then Admin("SetPlayerClass", learned.class) end
+    if type(learned.mana) == "number" and type(learned.manaMax) == "number" then
+        Admin("SetPlayerPower", learned.mana, learned.manaMax, 0)
+    end
     if learned.back then learned.back.selfBuffs = learned.selfBuffs end
     learned = nil
     States.Fire("SPELLS_CHANGED")
@@ -538,12 +548,60 @@ States.AlreadyDone = {
     end,
 }
 
+-- Replaces holder[key] with make(the function that was there), and notes
+-- what to put back. A holder the client lacks is left alone.
+local function Replace(saved, holder, key, make)
+    if type(holder) ~= "table" then return end
+    saved[#saved + 1] = { holder = holder, key = key, value = holder[key] }
+    holder[key] = make(holder[key])
+end
+
+-- Asks the simulator's own function, if it has one.
+local function PassOn(real, ...)
+    if type(real) == "function" then return real(...) end
+end
+
+-- Out of supplies: weapon and food buffs on, with a kind and the food with the
+-- longest name picked, and none of them in the bags (the simulator has none),
+-- so the button's reason ends with what you lack, as long as it gets. The
+-- seeded Well Fed goes too (NoWellFed). The state sets this itself: a screenshot
+-- runs it alone, and a scenario mustn't lean on what an earlier one left (#627).
+States.FOOD = { item = 250075, name = "Prehistoric Pulled Raptor" } -- uitests/pages.lua's Pages.FOOD
+local suppliesSaved
+local function OutOfSupplies()
+    local back = type(FriendlyForeverDB) == "table" and FriendlyForeverDB.buffBack
+    if type(back) == "table" and not suppliesSaved then
+        suppliesSaved = { back = back, reads = {}, settings = { weaponBuffs = back.weaponBuffs,
+            weaponMain = back.weaponMain, weaponOff = back.weaponOff, foodBuffs = back.foodBuffs,
+            foodItem = back.foodItem } }
+        back.weaponBuffs, back.weaponMain, back.weaponOff = true, "wizardOil", "sharpening"
+        back.foodBuffs, back.foodItem = true, States.FOOD.item
+        Replace(suppliesSaved.reads, _G.C_Item, "GetItemNameByID", function(real)
+            return function(item, ...)
+                if item == States.FOOD.item then return States.FOOD.name end
+                return PassOn(real, item, ...)
+            end
+        end)
+    end
+    States.NoWellFed()
+end
+
+local function SuppliesBack()
+    if not suppliesSaved then return end
+    for _, key in ipairs({ "weaponBuffs", "weaponMain", "weaponOff", "foodBuffs", "foodItem" }) do
+        suppliesSaved.back[key] = suppliesSaved.settings[key]
+    end
+    for _, put in ipairs(suppliesSaved.reads) do put.holder[put.key] = put.value end
+    suppliesSaved = nil
+end
+
 -- A long reason the button shows (#270; the specs try every length): buff
 -- mode, alone, and a favour owed to a player with a long name whose PvP flag the game won't
 -- read (UnitIsPVP answers nothing for anyone but you while this is set):
 -- "<name>: can't see whether they're flagged for PvP (target them, or show
 -- friendly nameplates); you have your buffs" (alone, the stranger's
--- Fortitude on you counts as yours, #329). Undo puts UnitIsPVP back,
+-- Fortitude on you counts as yours, #329), then the weapon oil and the food
+-- you're out of (OutOfSupplies). Undo puts UnitIsPVP back,
 -- which arms the favour, and lets it go with a right-click.
 States.LONGSTRANGER = "Wolfgangamad Featherstonx"
 local savedPVP
@@ -560,7 +618,7 @@ States.LongReason = {
         end
         States.Target(States.LONGSTRANGER)
         States.BuffedBy("target")
-        States.NoWellFed()
+        OutOfSupplies()
         Command("buffmode on")
     end,
     Undo = function()
@@ -569,6 +627,7 @@ States.LongReason = {
             _G.UnitIsPVP = savedPVP.fn
             savedPVP = nil
         end
+        SuppliesBack()
         Command("buffmode off") -- re-arms the button, now the flag can be read
         local button = States.Button()
         if button and States.MacroTarget() == States.LONGSTRANGER then button:Click("RightButton") end
@@ -643,19 +702,6 @@ States.WEAPON = { item = 18262, name = "Elemental Sharpening Stone", kind = "sha
     weapon = 12784, slot = 16, hand = "main hand", row = "main" }
 States.WEAPONSTRANGER = "Sigrun Aasen"
 local weaponSaved
-
--- Replaces holder[key] with make(the function that was there), and notes
--- what to put back. A holder the client lacks is left alone.
-local function Replace(saved, holder, key, make)
-    if type(holder) ~= "table" then return end
-    saved[#saved + 1] = { holder = holder, key = key, value = holder[key] }
-    holder[key] = make(holder[key])
-end
-
--- Asks the simulator's own function, if it has one.
-local function PassOn(real, ...)
-    if type(real) == "function" then return real(...) end
-end
 
 local function AnswerWeaponReads(saved)
     local W = States.WEAPON
@@ -923,13 +969,14 @@ States.PassersByNameplates = {
             back.passersBy = true
         end
         NameplatesOff()
-        States.NoWellFed()
+        OutOfSupplies()
         Command("buffmode on")
     end,
     Undo = function()
         if InCombatLockdown() then States.Combat(false) end
         Command("buffmode off")
         NameplatesBack()
+        SuppliesBack()
         local back = type(FriendlyForeverDB) == "table" and FriendlyForeverDB.buffBack
         if passersBySaved and type(back) == "table" then back.passersBy = passersBySaved.value end
         passersBySaved = nil

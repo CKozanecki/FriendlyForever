@@ -574,23 +574,27 @@ test("the options panel is on the screen once open", function()
 end)
 
 test("the Find a setting box's results stay on the screen, each line inside its row (#557)", function()
-    FriendlyForeverUIPages.Fill()
-    local content = FriendlyForeverUIPages.ShowFind()
-    assertNotNil(content)
-    local list
-    for _, child in ipairs({ content:GetChildren() }) do
-        if child.floating and child:IsShown() and child:GetNumChildren() > 2 then list = child end
-    end
-    assertNotNil(list)
-    OnScreen(list, "find results")
-    local shown = 0
-    for _, row in ipairs({ list:GetChildren() }) do
-        if row:IsShown() then
-            shown = shown + 1
-            TextInside(row, row:GetFontString(), "find result " .. shown, 1, true)
+    local undo = FriendlyForeverUIPages.Fill()
+    local ok, err = pcall(function()
+        local content = FriendlyForeverUIPages.ShowFind()
+        assertNotNil(content)
+        local list
+        for _, child in ipairs({ content:GetChildren() }) do
+            if child.floating and child:IsShown() and child:GetNumChildren() > 2 then list = child end
         end
-    end
-    assertTrue(shown >= 2)
+        assertNotNil(list)
+        OnScreen(list, "find results")
+        local shown = 0
+        for _, row in ipairs({ list:GetChildren() }) do
+            if row:IsShown() then
+                shown = shown + 1
+                TextInside(row, row:GetFontString(), "find result " .. shown, 1, true)
+            end
+        end
+        assertTrue(shown >= 2)
+    end)
+    undo() -- what it filled is for this page: no later scenario may lean on it (#627)
+    if not ok then error(err, 0) end
 end)
 
 -- Opens the options at the General page (#35). Its lines are on
@@ -973,6 +977,9 @@ end)
 test("in buff mode, you are offered first, then a party member missing your buff, and the text stays inside", function()
     InState("buff mode", FriendlyForeverUIStates.GroupMissing, function(button, States)
         Expect((button.mode:GetText() or ""):find("Buff mode:", 1, true) ~= nil, "buff mode isn't on")
+        -- Ready to press, not waiting for mana, say: the key is lent (#612, #627).
+        Expect(not (button.mode:GetText() or ""):find("waiting", 1, true),
+            "buff mode waits: " .. tostring(button.mode:GetText()))
         Expect(button:IsShown(), "the button isn't up")
         -- You come first, cast on yourself with [@player].
         Expect(button.title:GetText() == "You", "the title doesn't say You")
@@ -1082,8 +1089,9 @@ test("a long reason the button shows wraps whole inside it", function()
         local reason = button.subtitle:GetText() or ""
         Expect(reason:find("can't see whether they're flagged for PvP (target them, or show friendly nameplates)",
             1, true) ~= nil, ("the reason reads %q, not the long one"):format(reason))
-        -- Its last part: gone when the simulator seeds you Well Fed (#627).
-        Expect(reason:find("Food: no ", 1, true) ~= nil, ("the reason %q has no food part"):format(reason))
+        -- Its last part: gone if the simulator's seeded Well Fed stays (#627).
+        Expect(reason:find("Food: no " .. States.FOOD.name .. " in your bags", 1, true) ~= nil,
+            ("the reason %q has no food part"):format(reason))
         local line = TextInside(button, button.subtitle, "long reason")
         Expect(not line:find("cut short", 1, true), line .. ": the reason is cut short")
         TextInside(button, button.title, "long reason title", 1)
@@ -1101,7 +1109,8 @@ test("the button says passers-by need friendly nameplates, inside it", function(
         local reason = button.subtitle:GetText() or ""
         Expect(reason:find("Passers-by need friendly nameplates (", 1, true) ~= nil,
             ("the line reads %q, not why passers-by are stopped"):format(reason))
-        Expect(reason:find("Food: no ", 1, true) ~= nil, ("the line %q has no food part"):format(reason))
+        Expect(reason:find("Food: no " .. States.FOOD.name .. " in your bags", 1, true) ~= nil,
+            ("the line %q has no food part"):format(reason))
         local line = TextInside(button, button.subtitle, "passers-by reason")
         Expect(not line:find("cut short", 1, true), line .. ": the reason is cut short")
         OnScreen(button, "buff-back button (passers-by, nameplates off)")
