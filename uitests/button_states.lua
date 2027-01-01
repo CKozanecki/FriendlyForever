@@ -8,7 +8,7 @@
 -- The simulator loads the test files in name order, so this one comes before
 -- scenarios.lua and FriendlyForeverUIStates is there when they run.
 --
--- The simulator (wow-ui-sim f244c42, #561; its Forever profile since
+-- The simulator (wow-ui-sim 670c1fd, #627; its Forever profile since
 -- 936d5f5, #160) plays WoW Forever, with Forever's spell data: it names our
 -- buffs and answers their range itself (in range of every unit it shows: it
 -- has no distance model). While a state is set up,
@@ -16,11 +16,13 @@
 -- A_Admin.LearnSpell, as a Priest.
 --
 -- What it still can't model, and how this file gets around it:
---   - A_Admin.AddBuff takes a caster, but the player's aura data still names
---     the player as its source (its docs/admin-api/buffs.md). The buff is
---     added with it, so the aura is real for Blizzard's frames too. Then
---     UNIT_AURA is fired again with that aura in addedAuras, naming the
---     caster's unit token as the game would, or a bad value (#98).
+--   - A_Admin.AddBuff fires UNIT_AURA as a full update with no list of what
+--     is new, where the game names a buff just put on you in addedAuras. The
+--     buff is added with it, as your own, so the aura is real for Blizzard's
+--     frames too. Then UNIT_AURA is fired again with that aura in addedAuras,
+--     naming the caster's unit token as the game would, or a bad value (#98).
+--     Up to f244c42 the aura data couldn't name another caster at all; since
+--     670c1fd it names the one given to AddBuff (#627).
 --   - A_Admin.SetInCombat fires PLAYER_REGEN_DISABLED after the lockdown
 --     starts; the game fires it just before. See Combat.
 --   - Time runs on the simulator's manual clock (A_Admin.SetManualClock),
@@ -89,9 +91,15 @@ end
 -- The spellbook fixture
 ------------------------------------------------------------------------
 
-local learned -- what Learn changed: { class }
+local learned -- what Learn changed: { class, back, selfBuffs }
 
--- Make the player a Priest who knows Power Word: Fortitude. LearnSpell
+-- Make the player a Priest who knows Power Word: Fortitude. The class comes
+-- first: since wow-ui-sim 670c1fd A_Admin.SetPlayerClass teaches the class's
+-- own spells for the player's level and takes away its others, a rank taught
+-- before it among them (#627). Those spells hold a self-buff (Inner Fire),
+-- which would put "You" on the button and in the list next to what a state
+-- sets up, and turn buff mode on by itself, so "Offer my self-buffs" is off
+-- until Unlearn: the states are about the taught buff alone. LearnSpell
 -- (#100 item 2, fixed in wow-ui-sim d907b88) puts it in the spellbook the
 -- simulator's C_SpellBook.IsSpellInSpellBook and IsSpellKnown read, and
 -- fires nothing, so SPELLS_CHANGED is fired here, as the game does when your
@@ -101,9 +109,14 @@ local learned -- what Learn changed: { class }
 function States.Learn()
     if learned then return end
     local _, _, classId = UnitClass("player")
+    local back = type(FriendlyForeverDB) == "table" and FriendlyForeverDB.buffBack
     learned = { class = classId }
-    Admin("LearnSpell", States.SPELL.id)
+    if type(back) == "table" then
+        learned.back, learned.selfBuffs = back, back.selfBuffs
+        back.selfBuffs = false
+    end
     Admin("SetPlayerClass", States.PRIEST)
+    Admin("LearnSpell", States.SPELL.id)
     States.Fire("SPELLS_CHANGED")
 end
 
@@ -111,6 +124,7 @@ function States.Unlearn()
     if not learned then return end
     Admin("UnlearnSpell", States.SPELL.id)
     if learned.class then Admin("SetPlayerClass", learned.class) end
+    if learned.back then learned.back.selfBuffs = learned.selfBuffs end
     learned = nil
     States.Fire("SPELLS_CHANGED")
 end
@@ -130,9 +144,9 @@ end
 
 -- Someone buffs you with our spell. sourceUnit is what the game names as
 -- the caster: a unit token, or anything a damaged or unexpected event could
--- carry. The aura is added for real first (the simulator names you as its
--- caster), then UNIT_AURA names sourceUnit, as the game does for a buff
--- from your target, say.
+-- carry. The aura is added for real first (with no caster given, the
+-- simulator names you), then UNIT_AURA names sourceUnit, as the game does for
+-- a buff from your target, say.
 function States.BuffedBy(sourceUnit)
     Admin("RemoveBuff", States.SPELL.id)
     Admin("AddBuff", States.SPELL.id, States.SPELL.name, "135987", 3600, 1)

@@ -224,28 +224,6 @@ function Pages.Fill()
     end
 end
 
--- Measures again each text line of frame whose height comes from its text,
--- then sizes a scrolling page's content to its rows, as the addon does each
--- time its scroll frame shows (#482). At wow-ui-sim f244c42 a line pinned on
--- both sides wraps at the span between its anchors, but its height is
--- measured only when its text is set: a line given its text before its
--- anchors (Options.lua's Note and the like) keeps one line's height while
--- it draws two or more, so what hangs below it and the content's height
--- read short. The game's height follows the wrapped text (#561,
--- docs/ui-simulator.md). Setting the same text again measures it at its
--- anchors; a line given a height keeps it. Nothing when the client can't.
-function Pages.Remeasure(frame)
-    if type(frame) ~= "table" or not frame.GetRegions then return end
-    for _, region in ipairs({ frame:GetRegions() }) do
-        local text = region:GetObjectType() == "FontString" and region:GetText()
-        if type(text) == "string" and text ~= "" then pcall(region.SetText, region, text) end
-    end
-    local scroll = frame.GetParent and frame:GetParent()
-    local onShow = scroll and scroll.GetObjectType and scroll:GetObjectType() == "ScrollFrame"
-        and scroll:GetScript("OnShow")
-    if onShow then onShow(scroll) end
-end
-
 -- Shows the main panel afresh, so it fills its rows again from the saved
 -- settings (it fills them as it shows, not while it stays open): the way a
 -- player does, by opening another page under Friendly Forever (Start here)
@@ -278,26 +256,7 @@ function Pages.Open(which)
     if page:IsShown() then page:Hide() end
     Settings.OpenToCategory(page.category:GetID())
     if not page:IsShown() then page:Show() end
-    -- Its scrolling content, or the page itself where its lines sit on it
-    -- (the Weapon and food buffs page, the Favour Ledger).
-    Pages.Remeasure(page.content or page)
     return page
-end
-
--- Remeasure on every options page and the main panel now shown (#561): the
--- walkthrough's steps open them through the addon's own code.
-function Pages.RemeasureShown()
-    local panel = _G[Pages.PANEL]
-    if type(panel) == "table" and panel:IsVisible() then
-        for _, child in ipairs({ panel:GetChildren() }) do
-            local content = child.GetScrollChild and child:GetScrollChild()
-            if content then Pages.Remeasure(content) end
-        end
-    end
-    for _, which in ipairs({ "start", "general", "ledger", "weapon", "guild" }) do
-        local page = _G[PAGE_FRAMES[which]]
-        if type(page) == "table" and page.IsVisible and page:IsVisible() then Pages.Remeasure(page.content or page) end
-    end
 end
 
 -- For the screenshot job: the General page as a new install has it, its
@@ -378,7 +337,6 @@ function Pages.OpenTab(name)
     end
     -- The selected tab's button is disabled, and a click on it does nothing.
     if button:IsEnabled() then button:Click() end
-    Pages.Remeasure(button:GetParent())
     return button:GetParent(), tab
 end
 
@@ -437,7 +395,6 @@ function Pages.OpenBuffs(place)
     local buttons = FindButtons(content, label, 1)
     local button = buttons[#buttons]
     if button and button:IsEnabled() then button:Click() end
-    Pages.Remeasure(content)
     return content
 end
 
@@ -678,8 +635,6 @@ local function Settle(content)
         for _, p in ipairs(points) do region:SetPoint(unpack(p, 1, 5)) end
         if region.GetTop then region:GetTop() end
     end
-    -- Heights first, so the places below follow them (Pages.Remeasure).
-    Pages.Remeasure(content)
     for _ = 1, 2 do
         for _, region in ipairs({ content:GetRegions() }) do Again(region) end
         for _, child in ipairs({ content:GetChildren() }) do Again(child) end
@@ -943,21 +898,7 @@ function Pages.OpenWalkthrough(name)
     -- At most one click a step, so a title never found can't loop forever.
     for _ = 1, 20 do
         if not walkthrough:IsShown() then break end
-        if AtStep() then
-            -- The pages a step opened are measured again (Pages.Remeasure,
-            -- #561), and the step taken again from the one before, so it
-            -- places its row from their heights as the game's would be.
-            Pages.RemeasureShown()
-            local back = walkthrough.back
-            if back and back:IsShown() and back:IsEnabled() then
-                back:Click()
-                Pages.RemeasureShown()
-                walkthrough.next:Click()
-                Pages.RemeasureShown()
-                if not AtStep() then break end
-            end
-            return walkthrough
-        end
+        if AtStep() then return walkthrough end
         walkthrough.next:Click()
     end
     local why = "the walkthrough never reached " .. name

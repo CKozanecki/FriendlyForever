@@ -1,4 +1,4 @@
--- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599, #606, #611, #619
+-- Spec: #154, #223, #209, #160, #362, #424, #500, #521, #589, #599, #606, #611, #619, #627
 -- The UI scenarios' game-event helpers (uitests/button_states.lua), run here
 -- against a stand-in for the simulator's A_Admin that records each call and
 -- event in order. They follow what wow-ui-sim does itself (its admin.rs and
@@ -118,10 +118,12 @@ describe("UI scenarios: game events on wow-ui-sim (#154)", function()
 end)
 
 describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", function()
+    -- The class first (#627): since 670c1fd SetPlayerClass takes away a rank
+    -- of the class's spells taught before it.
     it("teaches the buff with LearnSpell, as a Priest, then says the spells changed (white)", function()
         local States, log, client = load()
         States.Learn()
-        assert.are.same({ "LearnSpell 10938", "SetPlayerClass 5", "event SPELLS_CHANGED" }, log)
+        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "event SPELLS_CHANGED" }, log)
         assert.are.equal(client.originals.IsSpellInSpellBook, client.C_SpellBook.IsSpellInSpellBook,
             "the spellbook is the simulator's own now")
     end)
@@ -167,11 +169,34 @@ describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", funct
         local States, log, client = load()
         States.Learn()
         States.Unlearn()
-        assert.are.same({ "LearnSpell 10938", "SetPlayerClass 5", "event SPELLS_CHANGED",
+        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "event SPELLS_CHANGED",
             "UnlearnSpell 10938", "SetPlayerClass 2", "event SPELLS_CHANGED" }, log)
         assert.are.equal(client.originals.GetSpellName, client.C_Spell.GetSpellName)
         assert.are.equal(client.originals.IsSpellInRange, client.C_Spell.IsSpellInRange)
         assert.are.equal(2, client.class)
+    end)
+
+    -- #627: a Priest's own spells hold Inner Fire, which the addon would offer
+    -- as "You" next to what a state sets up.
+    it("turns your self-buffs off while the buff is taught, and puts your own choice back (white, #627)", function()
+        for _, yours in ipairs({ true, false }) do
+            local db = { buffBack = { selfBuffs = yours } }
+            local States = load({ db = db })
+            States.Learn()
+            assert.is_false(db.buffBack.selfBuffs)
+            States.Learn()
+            States.Unlearn()
+            assert.are.equal(yours, db.buffBack.selfBuffs)
+        end
+    end)
+
+    it("teaches the buff with no saved settings to change, and with unreadable ones (black, #627)", function()
+        for _, db in ipairs({ {}, { buffBack = "broken" } }) do
+            local States, log = load({ db = db })
+            States.Learn()
+            States.Unlearn()
+            assert.are.equal(6, #log)
+        end
     end)
 
     it("does nothing on a second Learn or an Unlearn with nothing learned (black)", function()
@@ -179,7 +204,7 @@ describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", funct
         States.Unlearn()
         States.Learn()
         States.Learn()
-        assert.are.same({ "LearnSpell 10938", "SetPlayerClass 5", "event SPELLS_CHANGED" }, log)
+        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "event SPELLS_CHANGED" }, log)
     end)
 end)
 

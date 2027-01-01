@@ -223,7 +223,8 @@ test("reports what the simulator does by itself (docs/ui-simulator.md)", functio
     end)
     -- Options.lua's Note and the like: the height of a line given its text
     -- first and its anchors after, then again once the same text is set. Two
-    -- different heights mean a page's rows hang from a stale one (#561).
+    -- different heights mean a page's rows hang from a stale one: so it was at
+    -- f244c42 (#561), and not since 670c1fd (#627).
     fact("a long line given its text before its anchors", function()
         local holder = CreateFrame("Frame", nil, UIParent)
         holder:SetSize(100, 10)
@@ -237,6 +238,23 @@ test("reports what the simulator does by itself (docs/ui-simulator.md)", functio
         local after = line:GetHeight()
         holder:Hide()
         return ("is %s line(s), %.1f high, %.1f once its text is set again"):format(tostring(lines), before, after)
+    end)
+    -- A row of the button's list: word wrap off, pinned on both sides. The
+    -- count is of its whole text, though one line is drawn (DrawnLines, #627).
+    fact("a long line with word wrap off, 100 wide", function()
+        local holder = CreateFrame("Frame", nil, UIParent)
+        holder:SetSize(100, 10)
+        holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 300, -100)
+        local line = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        line:SetPoint("LEFT", holder, "LEFT", 0, 0)
+        line:SetPoint("RIGHT", holder, "RIGHT", 0, 0)
+        line:SetWordWrap(false)
+        line:SetText("one two three four five six seven eight nine ten eleven twelve")
+        local lines, height, width = line:GetNumLines(), line:GetStringHeight(), line:GetStringWidth()
+        local cut = line.IsTruncated and line:IsTruncated()
+        holder:Hide()
+        return ("counts %s line(s), %.1f high, its text %.0f wide, truncated %s"):format(tostring(lines), height,
+            width, tostring(cut))
     end)
     fact("small text wrapped onto lines", function()
         local holder = CreateFrame("Frame", nil, UIParent)
@@ -405,6 +423,17 @@ local function WrappedLines(region, left, right)
     return lines
 end
 
+-- How many lines a text line is drawn on, as the client counts them, or nil
+-- when it can't say. With word wrap off only one line is ever drawn, cut at
+-- its edge, yet GetNumLines counts the lines its whole text would break into
+-- letter by letter: in the game too, and in wow-ui-sim since 670c1fd (#627).
+local function DrawnLines(region)
+    local count = Measure(region, "GetNumLines")
+    local ok, wraps = pcall(function() return region:CanWordWrap() end)
+    if count and ok and wraps == false then return math.min(count, 1) end
+    return count
+end
+
 -- How far a text line's text reaches up and down: top, bottom. A line with
 -- no height set is as tall as its text, wrapped lines and all, so it grows
 -- away from the side it is pinned on: down from its top, up from its
@@ -444,7 +473,7 @@ local function TextInside(frame, region, label, maxLines, oneLine, grows)
     end
     -- The lines the client counts, and the lines the game would wrap onto if
     -- that is more than one and more than the client counts.
-    local count = Measure(region, "GetNumLines")
+    local count = DrawnLines(region)
     local wrapped = WrappedLines(region, tl, tr)
     if wrapped and wrapped <= 1 then wrapped = nil end
     local textLeft, textRight, cut = DrawnAcross(region, tl, tr, wrapped or (count and count > 1))
@@ -1404,10 +1433,6 @@ local function Settle(content)
         -- which were laid out the same way just before.
         Edges(region, "GetTop", "GetBottom")
     end
-    -- Text heights first, so the places below follow them (pages.lua's
-    -- Remeasure, #561). Not in spec/'s stand-in, whose heights are set.
-    local Pages = FriendlyForeverUIPages
-    if type(Pages) == "table" and Pages.Remeasure then Pages.Remeasure(content) end
     for _ = 1, 2 do
         for _, region in ipairs({ content:GetRegions() }) do Again(region) end
         for _, child in ipairs({ content:GetChildren() }) do Again(child) end
@@ -1421,8 +1446,9 @@ end
 -- and pushes down whatever is anchored below it. Where the client wraps a
 -- line onto fewer lines than the game would (WrappedLines, a guard since
 -- the client wraps lines pinned on both sides, #561), or draws its text
--- taller than its own box (the height it measured before its anchors,
--- #561), nothing moves there.
+-- taller than its own box (the height it measured before its anchors, at
+-- f244c42, #561; a guard too since 670c1fd measures it again, #627),
+-- nothing moves there.
 -- This works out where each region would end in the game: pushed down by the
 -- extra lines of every text line above it, and lower still by its own extra
 -- lines, at the pessimistic 17 px a line (docs/ui-simulator.md). Prints a
@@ -1513,9 +1539,9 @@ local function PushedDownInside(frame, label)
             local wrapped = tl and WrappedLines(region, tl, tr)
             local count = Measure(region, "GetNumLines") or 1
             local grow = wrapped and wrapped > count and (wrapped - count) * PUSH_LINE or 0
-            -- Its text drawn taller than its own box: the client wrapped it
-            -- but kept a shorter height (docs/ui-simulator.md, #561), where
-            -- the game's box grows and pushes down what hangs below. A line
+            -- Its text drawn taller than its own box: a client that wraps it
+            -- but keeps a shorter height, as f244c42 did (#561), where the
+            -- game's box grows and pushes down what hangs below. A line
             -- pinned on its top and bottom keeps between them.
             local height = Measure(region, "GetStringHeight")
             local top, bottom = Edges(region, "GetTop", "GetBottom")
@@ -2642,7 +2668,9 @@ test("each walkthrough step shown keeps its text inside it, on the screen, its r
                 -- (docs/ui-simulator.md).
                 Settle(content)
                 for _, region in ipairs({ content:GetRegions() }) do
-                    if region:IsVisible() and (region:GetText() or ""):find(row, 1, true) == 1 then found = region end
+                    -- A texture has no GetText since wow-ui-sim 670c1fd, as in the game (#627).
+                    local text = region:IsVisible() and region.GetText and region:GetText() or ""
+                    if text:find(row, 1, true) == 1 then found = region end
                 end
                 check(found ~= nil, label .. ": no row \"" .. row .. "\"")
                 RowInView(found, scroll, walkthrough, label .. " row \"" .. row .. "\"")
