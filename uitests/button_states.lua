@@ -238,21 +238,37 @@ end
 local FORTITUDE_IDS = { 10938, 10937, 2791, 1245, 1244, 1243, 21564, 21562 }
 States.FORTITUDE_IDS = FORTITUDE_IDS -- for spec/uitests_states_spec.lua
 
--- The simulator seeds the player with 4 to 6 random buffs when it starts, and
--- its pool includes Power Word: Fortitude (21562) one start in five (wow-ui-sim
--- 936d5f5, docs/ui-simulator.md). Then buff mode never offers you your own
--- Fortitude, and a scenario that expects "You" first flakes (#223). Take every
--- Fortitude off the player, and fail loudly if one stays, so a change to the
--- simulator's pool can't make a scenario pass or fail by chance.
-function States.NoFortitude()
-    for _, id in ipairs(FORTITUDE_IDS) do Admin("RemoveBuff", id) end
+-- The Well Fed the simulator can seed: since wow-ui-sim 670c1fd it is one of
+-- those the addon knows (FoodBuffs.lua's WELL_FED_SPELLS), on most starts.
+States.WELL_FED_IDS = { 19705 } -- for spec/uitests_states_spec.lua
+
+-- Take every one of these buffs off the player, and fail loudly if one stays.
+local function TakeOff(ids, what)
+    for _, id in ipairs(ids) do Admin("RemoveBuff", id) end
     for i = 1, 255 do
         local aura = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
         if not aura then return end
-        for _, id in ipairs(FORTITUDE_IDS) do
-            if aura.spellId == id then error("the player still wears Fortitude (" .. id .. ")", 2) end
+        for _, id in ipairs(ids) do
+            if aura.spellId == id then error("the player still wears " .. what .. " (" .. id .. ")", 3) end
         end
     end
+end
+
+-- The simulator seeds the player with 4 to 6 random buffs when it starts
+-- (docs/ui-simulator.md). Up to wow-ui-sim f244c42 its pool held Power Word:
+-- Fortitude (21562), worn one start in five: then buff mode never offers you
+-- your own Fortitude, and a scenario that expects "You" first flakes (#223).
+-- Since 670c1fd the pool holds none, but a change to it mustn't make a
+-- scenario pass or fail by chance, so every Fortitude is still taken off.
+function States.NoFortitude()
+    TakeOff(FORTITUDE_IDS, "Fortitude")
+end
+
+-- Since 670c1fd the pool's Well Fed is one the addon counts, so most starts
+-- had nothing to say about your food, and the longest reasons the button can
+-- show lost their last part by chance (#627's architecture review).
+function States.NoWellFed()
+    TakeOff(States.WELL_FED_IDS, "Well Fed")
 end
 
 -- Put the party back as it was (its members' names, classes and levels;
@@ -544,6 +560,7 @@ States.LongReason = {
         end
         States.Target(States.LONGSTRANGER)
         States.BuffedBy("target")
+        States.NoWellFed()
         Command("buffmode on")
     end,
     Undo = function()
@@ -906,6 +923,7 @@ States.PassersByNameplates = {
             back.passersBy = true
         end
         NameplatesOff()
+        States.NoWellFed()
         Command("buffmode on")
     end,
     Undo = function()

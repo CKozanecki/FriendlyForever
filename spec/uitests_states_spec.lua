@@ -172,7 +172,7 @@ describe("UI scenarios: the spellbook fixture on wow-ui-sim (#154, #160)", funct
         local States, log, client = load()
         States.Learn()
         States.Unlearn()
-        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "event SPELLS_CHANGED",
+        assert.are.same({ "SetPlayerClass 5", "LearnSpell 10938", "event SPELLS_CHANGED", "slash buffmode off",
             "UnlearnSpell 10938", "SetPlayerClass 2", "event SPELLS_CHANGED" }, log)
         assert.are.equal(client.originals.GetSpellName, client.C_Spell.GetSpellName)
         assert.are.equal(client.originals.IsSpellInRange, client.C_Spell.IsSpellInRange)
@@ -242,6 +242,36 @@ describe("UI scenarios: the player's seeded buffs on wow-ui-sim (#223)", functio
         States.GroupMissing.Set()
         assert.are.same({ { spellId = 1459 } }, client.auras, "no Fortitude is left once the state is set")
         assert.is_true(table.concat(log, "\n"):find("RemoveBuff 21562", 1, true) ~= nil)
+    end)
+
+    -- #627: since 670c1fd most starts wear a Well Fed the addon counts, which
+    -- took the food part off the longest reasons the button can show.
+    it("takes the seeded Well Fed off where a state shows the longest reasons (white, #627)", function()
+        for _, name in ipairs({ "LongReason", "PassersByNameplates" }) do
+            local cvar, global, pvp = _G.C_CVar, _G.GetCVar, _G.UnitIsPVP
+            local ok, err = pcall(function()
+                local States, log, client = load({ lenient = true, db = { buffBack = {} } })
+                client.auras = { { spellId = 19705 }, { spellId = 1459 } }
+                States[name].Set()
+                for _, aura in ipairs(client.auras) do assert.are_not.equal(19705, aura.spellId, name) end
+                assert.are.equal("slash buffmode on", log[#log], name .. ": before buff mode turns on")
+            end)
+            _G.C_CVar, _G.GetCVar, _G.UnitIsPVP = cvar, global, pvp
+            assert(ok, err)
+        end
+    end)
+
+    it("fails loudly when the Well Fed stays (black, #627)", function()
+        local States, _, client = load()
+        client.auras = { { spellId = 19705 } }
+        client.stubborn = true
+        assert.has_error(function() States.NoWellFed() end, "the player still wears Well Fed (19705)")
+    end)
+
+    it("takes off only a Well Fed the addon counts (FoodBuffs.lua) (white, #627)", function()
+        local States = load()
+        local ns = require("spec.support.wow").boot()
+        for _, id in ipairs(States.WELL_FED_IDS) do assert.is_true(ns.FoodBuffs.WELL_FED[id]) end
     end)
 
     it("removes exactly the IDs the addon counts as Priest Fortitude (BuffData.lua), so a rank change can't leave one (white)", function()

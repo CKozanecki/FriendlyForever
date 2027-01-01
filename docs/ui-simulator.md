@@ -11,18 +11,24 @@ The simulator is [wow-ui-sim](https://github.com/Osso/wow-ui-sim), adopted in #4
 - a texture no longer has `GetText`, as in the game: a search over a frame's regions asks for the method first (#627);
 - text is measured about 8 to 14% wider, so some of the addon's own lines no longer fit their place. That is addon layout, which #627 doesn't change.
 
-**Known failures at `670c1fd`**, the same in all three passes, each with its open issue. Any other failing scenario is new. Take a line out when its issue is fixed:
+**Known failures at `670c1fd`**, the same in all three passes, each with its open issue (#627). Any other failing scenario is new, and so is any other failing line inside one of these. Take a row out when its issue is fixed:
 
-| Scenario | Issue |
-| --- | --- |
-| the Guild page, as its guild master sees it with a long roster, keeps its text inside it (#496) | #631 |
-| the Guild page, as its guild master first sees it, asks for the ranks and keeps its text inside it (#496) | #631 |
-| the Guild page, as a member sees it, keeps its text inside it (#496) | #631 |
-| the list shows a group cast as one row, and its text stays inside | #632 |
-| the button says a buff is already done, in red, then moves on | #632 |
-| each walkthrough step shown keeps its text inside it, on the screen, its row in view (#47, #362) | #632 |
+| Scenario | The line that fails | Issue |
+| --- | --- | --- |
+| the Guild page, as its guild master sees it with a long roster, keeps its text inside it (#496) | the members' names beside a rank | #631 |
+| the Guild page, as its guild master first sees it, asks for the ranks and keeps its text inside it (#496) | the members' names beside a rank | #631 |
+| the Guild page, as a member sees it, keeps its text inside it (#496) | the members' names beside a rank | #631 |
+| the list shows a group cast as one row, and its text stays inside | "> Raid (40): Prayer of Shadow Protection" | #632 |
+| the button says a buff is already done, in red, then moves on | the title, "Already done by Bartholomeus" | #632 |
+| each walkthrough step shown keeps its text inside it, on the screen, its row in view (#47, #362) | the "Use the new defaults (recommended)" button on `whats-new-buffs` | #632 |
 
-A scenario stops at its first failure, so what it checks after that isn't checked until its issue is fixed.
+Until #632 is fixed, these checks don't run, because they come after a line that fails:
+
+- the group row scenario stops there, so the Warlocks and Warriors rows aren't measured (#632);
+- the already-done scenario stops there too: not the spell's line, the button's place on the screen, nor the next buff coming up after 2 seconds (#632);
+- the walkthrough scenario goes on to its other steps, and skips only the rest of `whats-new-buffs`: both choice buttons inside the window, and their row clear of the text and of Next (#632).
+
+The Guild page scenarios check every line and report each one that fails.
 
 These quirks are gone: the stale height of a line given its text before its anchors (so `Pages.Remeasure` is gone too), the 15 to 16.5 px lines of small text, colour escapes drawn without their colour, and the caster `AddBuff` couldn't name.
 
@@ -43,7 +49,7 @@ Several workarounds live in `uitests/button_states.lua`, which sets up the buff 
 | `A_Admin.AddBuff` fires `UNIT_AURA` as a full update, with no list of what is new, where the game names a buff just put on you in `addedAuras`. Since `670c1fd` the aura data names the caster given to `AddBuff` (the `FACT sim` line); before, it always named the player. | `States.BuffedBy` adds the buff as your own, then fires `UNIT_AURA` again with the caster's unit token in `addedAuras`, as the game sends it. That also lets a scenario name a bad caster (#98), so it stays. | #100 (1), #154, #627 |
 | `SetInCombat` fires `PLAYER_REGEN_DISABLED`/`ENABLED` (since `d907b88`), but after the state change. That's right for the end of a fight, but at the start the game fires it just before the lockdown, the addon's last chance to change its secure button. | `Combat` fires `PLAYER_REGEN_DISABLED` itself, then calls `SetInCombat`, whose copy arrives a second time in the lockdown. That's the pessimistic case; the addon must take it in its stride, and does: `Empty` in `BuffButton.lua` never shows or hides the protected button in a lockdown, which the game would block (`spec/buffback_spec.lua`). | #100 (3), #154 |
 | `SetPartySize` keeps existing members. `SetPartyMember` clears a member's auras when the name changes (since `d907b88`), so restored members come back without buffs. | Use a newly made member. | #100 (5), #154 |
-| The player starts with 4 to 6 random buffs from a pool (`default_player_buffs` in `src/lua_api/game_data.rs`, the same at `936d5f5`), and up to `f244c42` the pool included Power Word: Fortitude (21562) about one start in five, so a scenario that expects "You" to be offered first in buff mode failed by chance (#223). Since `670c1fd` Forever's pool is Blessing of Might and of Wisdom, Arcane Intellect, Battle Shout, Dampen Magic and Well Fed (`seeded_auras.rs`). The workflow doesn't set `WOW_SIM_NO_BUFFS`. | `States.NoFortitude` (`uitests/button_states.lua`) takes every Fortitude off the player before buff mode turns on, and errors if one stays. It is kept as the state's own starting point, which no later pool can change by chance (#627). Any assertion over the player's own auras needs the same. | #223, #627 |
+| The player starts with 4 to 6 random buffs from a pool (`default_player_buffs` in `src/lua_api/game_data.rs`, the same at `936d5f5`), and up to `f244c42` the pool included Power Word: Fortitude (21562) about one start in five, so a scenario that expects "You" to be offered first in buff mode failed by chance (#223). Since `670c1fd` Forever's pool is Blessing of Might and of Wisdom, Arcane Intellect, Battle Shout, Dampen Magic and Well Fed (`seeded_auras.rs`). That Well Fed (19705) is one the addon counts, and about 93% of starts wear it, so the button's reasons say nothing about your food. The workflow doesn't set `WOW_SIM_NO_BUFFS`. | `States.NoFortitude` (`uitests/button_states.lua`) takes every Fortitude off the player before buff mode turns on, and errors if one stays. It is kept as the state's own starting point, which no later pool can change by chance (#627). `States.NoWellFed` does the same for Well Fed in the two states that show the button's longest reasons, and their scenarios check that the food part is there (#627). Any assertion over the player's own auras needs the same. | #223, #627 |
 | Every run starts in a demo party of 4 wearing buffs (`GetNumGroupMembers()` is 5): `run-tests` too, since `936d5f5`. `WOW_SIM_NO_PARTY=1` would start solo; the workflow doesn't set it. | Save the party before the first change and put it back (`States.Party`, `RestoreParty`), so a scenario's party is the one it made. | #100 (6), #160 |
 | Nothing in the simulator dies unless told to, and a global an addon writes stays tainted for the rest of the run, even once put back: #601's first resurrect state replaced unit globals (`UnitIsDeadOrGhost`, `UnitIsConnected`, `UnitPower` and others) that Blizzard's compact party frames read, and the run's `FACT sim blocked actions` went from none to 15 actions naming FriendlyForever, their protected `Show` and `Hide` blocked in a later fight. | `States.Resurrect` (`uitests/button_states.lua`) kills the member with `A_Admin.KillPartyMember` and brings them back with `ResPartyMember`, and sets your mana with `SetPlayerPower` (the simulator's `docs/admin-api/party.md` and `health-power.md` at `f244c42`), so the simulator answers dead, ghost, feigning, online, flagged and incoming resurrection itself. It answers only three `C_Spell` reads, for Resurrection alone. A state never replaces a unit global. | #599, #601 |
 | Party changes in combat take 20–90 s, because of Blizzard's party and raid frames. | Change the party only out of combat. | #96 |

@@ -172,8 +172,9 @@ function Pages.Fill()
     db.buffBack.weaponBuffs, db.buffBack.weaponMain, db.buffBack.weaponOff = true, "wizardOil", "sharpening"
     -- Food buffs (#544) on the same page: switched on, with the longest name
     -- a food has chosen. The simulator has no bags, so it reads "(none
-    -- carried)", and names every item "Unknown" (docs/ui-simulator.md): the
-    -- client's name for the food is answered here while the pages are filled.
+    -- carried)". Up to wow-ui-sim f244c42 it named every item "Unknown"
+    -- (docs/ui-simulator.md), so the client's name for the food is answered
+    -- here while the pages are filled, whatever its item table holds.
     local food = { foodBuffs = db.buffBack.foodBuffs, foodItem = db.buffBack.foodItem }
     db.buffBack.foodBuffs, db.buffBack.foodItem = true, Pages.FOOD
     local items = _G.C_Item

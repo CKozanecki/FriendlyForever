@@ -1076,6 +1076,8 @@ test("a long reason the button shows wraps whole inside it", function()
         local reason = button.subtitle:GetText() or ""
         Expect(reason:find("can't see whether they're flagged for PvP (target them, or show friendly nameplates)",
             1, true) ~= nil, ("the reason reads %q, not the long one"):format(reason))
+        -- Its last part: gone when the simulator seeds you Well Fed (#627).
+        Expect(reason:find("Food: no ", 1, true) ~= nil, ("the reason %q has no food part"):format(reason))
         local line = TextInside(button, button.subtitle, "long reason")
         Expect(not line:find("cut short", 1, true), line .. ": the reason is cut short")
         TextInside(button, button.title, "long reason title", 1)
@@ -1093,6 +1095,7 @@ test("the button says passers-by need friendly nameplates, inside it", function(
         local reason = button.subtitle:GetText() or ""
         Expect(reason:find("Passers-by need friendly nameplates (", 1, true) ~= nil,
             ("the line reads %q, not why passers-by are stopped"):format(reason))
+        Expect(reason:find("Food: no ", 1, true) ~= nil, ("the line %q has no food part"):format(reason))
         local line = TextInside(button, button.subtitle, "passers-by reason")
         Expect(not line:find("cut short", 1, true), line .. ": the reason is cut short")
         OnScreen(button, "buff-back button (passers-by, nameplates off)")
