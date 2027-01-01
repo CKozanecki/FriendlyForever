@@ -71,6 +71,15 @@ From #32 ([research comment](https://github.com/CKozanecki/FriendlyForever/issue
 - There are 10 playable races: Classic's eight plus the two Skyborne peoples, High Order (Alliance) and Windshaper (Horde). Source: [#52](https://github.com/CKozanecki/FriendlyForever/issues/52#issuecomment-6484052636) ([Warcraft Tavern: races](https://www.warcrafttavern.com/forever/guides/races/), [seemeta](https://seemeta.com/en/wow-forever/races)).
 - The Skyborne share one race file name; the addon tells them apart by race ID 95 (High Order) and 96 (Windshaper), with the faction as the fallback. Source: #52 (no external source for the IDs). The race and ID in `/friendly status`: **confirmed in game** (launch, Nov 4).
 
+## Name masking in patch 1.60.2 (#610)
+
+Patch 1.60.2's streamer mode masks BattleTag and Real ID names, **not character names**, which are the only names this addon shows. So the addon has nothing to mask: the owner closed #610 as not needed on 2027-01-01. Reopen it if a later build masks character names.
+
+Source for all of this: Blizzard's UI source, [Gethe/wow-ui-source branch `forever_ptr`](https://github.com/Gethe/wow-ui-source/tree/forever_ptr) at `3b81db7`, 1.60.2 (71567), 19 Dec 2026, read through a read-only clone. It is the PTR's code, **not checked in game**.
+
+- **Names:** every call of `NameMaskingUtil.MaskName` is in `Blizzard_SharedXML/AccountUtil.lua` (lines 52 and 73), on a BattleTag or a Battle.net account name. In chat, `ChatFrameUtil.GetWhisperDisplayName` returns the name unchanged unless the chat type is `BN_WHISPER` or `BN_WHISPER_INFORM` (`Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua`, line 1082). Source: #610, the clone above.
+- **Messages:** the settings `groupMessageMasking` (party, raid and raid warning) and `whisperMessageMasking` (whispers) replace the **text** of other players' messages with asterisks, not the sender's name (`ChatFrameUtil.GetMaskedMessageDisplayText`, same file, line 1101). Source: #610, the clone above.
+
 ## Maps and capitals
 
 From #34 ([research comment](https://github.com/CKozanecki/FriendlyForever/issues/34#issuecomment-6484024537); [C_Map.GetBestMapForUnit](https://warcraft.wiki.gg/wiki/API_C_Map.GetBestMapForUnit), [Warcraft Tavern: Skyborne](https://www.warcrafttavern.com/forever/guides/skyborne/), [Icy Veins: Skyborne](https://www.icy-veins.com/wow-forever/news/all-skyborne-official-info-customization-druid-forms-zones-classes-abilities-and-more/)).
