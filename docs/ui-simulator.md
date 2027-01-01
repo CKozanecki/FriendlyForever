@@ -6,9 +6,9 @@ The simulator is [wow-ui-sim](https://github.com/Osso/wow-ui-sim), adopted in #4
 
 **What `670c1fd` changed** (#627). Its first run ([53074440945](https://github.com/CKozanecki/FriendlyForever/actions/runs/53074440945)) failed 12 of 53 scenarios, the same 12 in all three passes. With the fixtures put right, the next run ([53079161375](https://github.com/CKozanecki/FriendlyForever/actions/runs/53079161375)) failed 7, one of them still ours. The causes:
 
-- the player's class now brings its own spells, so our fixture's Priest also had Inner Fire to offer, and the Paladin between two states has blessings his party is missing, which turns buff mode on by itself (the spellbook row below);
-- a text line with word wrap off now counts the lines its whole text would break into (its row below);
-- a texture no longer has `GetText`, as in the game: a search over a frame's regions asks for the method first;
+- the player's class now brings its own spells, so our fixture's Priest also had Inner Fire to offer, and the Paladin between two states has blessings his party is missing, which turns buff mode on by itself (the spellbook row below) (#627);
+- a text line with word wrap off now counts the lines its whole text would break into (its row below) (#627);
+- a texture no longer has `GetText`, as in the game: a search over a frame's regions asks for the method first (#627);
 - text is measured about 8 to 14% wider, so some of the addon's own lines no longer fit their place. That is addon layout, which #627 doesn't change.
 
 **Known failures at `670c1fd`**, the same in all three passes, each with its open issue. Any other failing scenario is new. Take a line out when its issue is fixed:
@@ -129,12 +129,12 @@ This section replaces the trackers #100 (the gaps collected for upstream) and #3
 
 **In the pin since #627**, from the last move's watch list and the watcher's finds on #627:
 
-- **`58261b102`** and the later height fixes (`6859549a5`, `69214d416`, `a863805db`, `be081d08c`): a line is measured again after its anchors. `Pages.Remeasure` is gone.
-- **`81e84ccaa`**: a line is as tall as its font, rounded. See the small text row above.
-- **`e2c0d3f2d`**: a line shorter than its font is painted and measured whole. We saw no line of ours that shows it.
-- **`666be334b`**, **`421e3e419`**, **`888ab31ac`**, **`b9b9717b4`**: "..." and word wrap off, in the rows above.
-- **`3cbf5af04`**, **`8d70eabd2`**: text colour. See the colour escapes row above.
-- **`8ff71001a`**: `C_VoiceChat.CanAccessSettings` on Forever. The Settings window opens as before.
+- **`58261b102`** and the later height fixes (`6859549a5`, `69214d416`, `a863805db`, `be081d08c`): a line is measured again after its anchors. `Pages.Remeasure` is gone (#627).
+- **`81e84ccaa`**: a line is as tall as its font, rounded. See the small text row above (#627).
+- **`e2c0d3f2d`**: a line shorter than its font is painted and measured whole. We saw no line of ours that shows it (#627).
+- **`666be334b`**, **`421e3e419`**, **`888ab31ac`**, **`b9b9717b4`**: "..." and word wrap off, in the rows above (#627).
+- **`3cbf5af04`**, **`8d70eabd2`**: text colour. See the colour escapes row above (#627).
+- **`8ff71001a`**: `C_VoiceChat.CanAccessSettings` on Forever. The Settings window opens as before (#627).
 
 **Watch at the next pin move:** nothing named yet.
 
