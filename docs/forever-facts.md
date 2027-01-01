@@ -75,7 +75,7 @@ From #32 ([research comment](https://github.com/CKozanecki/FriendlyForever/issue
 
 Patch 1.60.2's streamer mode masks BattleTag and Real ID names, **not character names**, which are the only names this addon shows. So the addon has nothing to mask: the owner closed #610 as not needed on 2027-01-01. Reopen it if a later build masks character names.
 
-Source for all of this: Blizzard's UI source, [Gethe/wow-ui-source branch `forever_ptr`](https://github.com/Gethe/wow-ui-source/tree/forever_ptr) at `3b81db7`, 1.60.2 (71567), 19 Dec 2026, read through a read-only clone. It is the PTR's code, **not checked in game**.
+Source for all of this: Blizzard's UI source, [Gethe/wow-ui-source branch `forever_ptr`](https://github.com/Gethe/wow-ui-source/tree/forever_ptr) at `3b81db7`, 1.60.2 (71567), 19 Dec 2026, read through a read-only clone. It is the PTR's code, **not checked in game** (#629, which says how, was closed unchecked with #610).
 
 - **Names:** every call of `NameMaskingUtil.MaskName` is in `Blizzard_SharedXML/AccountUtil.lua` (lines 52 and 73), on a BattleTag or a Battle.net account name. In chat, `ChatFrameUtil.GetWhisperDisplayName` returns the name unchanged unless the chat type is `BN_WHISPER` or `BN_WHISPER_INFORM` (`Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua`, line 1082). Source: #610, the clone above.
 - **Messages:** the settings `groupMessageMasking` (party, raid and raid warning) and `whisperMessageMasking` (whispers) replace the **text** of other players' messages with asterisks, not the sender's name (`ChatFrameUtil.GetMaskedMessageDisplayText`, same file, line 1101). Source: #610, the clone above.
