@@ -426,10 +426,19 @@ function GuildPanel.Create()
     w.ranks = {}
     widgets.ranks = {}
     for index = 1, GuildPanel.MAX_RANKS - 1 do
-        local cb = UI.Checkbox(content, "", function(on) Say(GuildPanel.SetRankLeads(index, on)) end)
+        -- A row as wide as the page, so the names end at its right edge and
+        -- the game cuts what doesn't fit with "..." (#631).
+        local row = CreateFrame("Frame", nil, content)
+        local cb = UI.Checkbox(row, "", function(on) Say(GuildPanel.SetRankLeads(index, on)) end)
+        local height = cb:GetHeight()
+        row:SetSize(560, type(height) == "number" and height > 0 and height or 32)
+        cb:SetPoint("LEFT", row, "LEFT", 0, 0)
         cb.members = UI.Label(cb, "", "GameFontHighlightSmall")
         cb.members:SetPoint("LEFT", cb.label, "RIGHT", 8, 0)
+        cb.members:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+        cb.members:SetJustifyH("LEFT")
         cb.members:SetWordWrap(false)
+        cb.row = row
         w.ranks[index] = cb
         widgets.ranks[index] = cb
     end
@@ -556,6 +565,7 @@ function GuildPanel.Fill()
     for _, index in ipairs(inGuild and GuildPanel.ShownRanks() or {}) do shown[index] = true end
     for index, cb in ipairs(w.ranks) do
         cb:SetShown(shown[index] == true)
+        cb.row:SetShown(shown[index] == true)
         cb:SetEnabled(role == "master")
         if shown[index] then
             cb.label:SetText(ns.Diag.Safe(GuildPanel.RankName(index)))
@@ -569,7 +579,7 @@ function GuildPanel.Fill()
             end
             cb.members:SetText(ns.Colours.Text("muted", text))
         end
-        Add(cb, 12, 2)
+        Add(cb.row, 12, 2, true)
     end
     Add(w.ranksNote, 16, 4, true)
 

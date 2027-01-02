@@ -1,4 +1,4 @@
--- Spec: #43, #227, #252, #305, #313, #424, #611
+-- Spec: #43, #227, #252, #305, #313, #424, #611, #632
 -- The clickable list beside the buff button: everyone the button would offer
 -- to, and the buff for each; a click makes that player the next offer.
 local wow = require("spec.support.wow")
@@ -625,6 +625,29 @@ describe("A group cast in the list (#227)", function()
                 -- list cuts this row. The game's own font is checked in game (#214).
                 assert.is_true(w[4] + 30 <= ns.BuffList.WIDTH + 1, text .. " fits the list's width")
             end
+        end)
+
+        it("shows the longest group rows and a weapon row with its hand whole (#632)", function()
+            -- The widths the simulator's font gives these at wow-ui-sim 670c1fd,
+            -- estimated from its measured rows (#632): what the row must hold.
+            for _, case in ipairs({
+                { "> Warlocks (12): Greater Blessing of Wisdom", 257, "Warlocks", 12 },
+                { "> Warriors (40): Greater Blessing of Wisdom", 252, "Warriors", 40 },
+            }) do
+                ns.BuffList.Update(button, { { name = "Ann-Vale", spell = "Greater Blessing of Wisdom", buff = {},
+                    cast = { label = case[3], count = case[4] } } }, "Ann-Vale")
+                local row = ns.BuffList.Rows()[1]
+                assert.are.equal(case[1], row.text:GetText())
+                local list = ns.BuffList.Frame()
+                local left, right = wow.horizontalEdges(row.text, list.content)
+                assert.is_true(right - left >= case[2], ("%s: %d of room"):format(case[1], right - left))
+            end
+            ns.BuffList.Update(button, { { name = "Ann-Vale", spell = "Elemental Sharpening Stone", self = true,
+                hand = "main hand", weapon = {} } }, "Ann-Vale")
+            local row = ns.BuffList.Rows()[1]
+            local list = ns.BuffList.Frame()
+            local drawn = wow.drawnText(row.text, list.content)
+            assert.are.equal("> You: Elemental Sharpening Stone (main)", drawn.text)
         end)
 
         it("is hidden in combat", function()

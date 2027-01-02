@@ -1,4 +1,4 @@
--- Spec: #47, #169, #330, #40, #408, #45, #491, #508, #537, #496, #544, #574, #599, #606
+-- Spec: #47, #169, #330, #40, #408, #45, #491, #508, #537, #496, #544, #574, #599, #606, #632
 -- The Start here page and the walkthrough: the page's controls change the
 -- same settings as their full pages, the walkthrough reaches buff mode's key
 -- and triggers, skipping or finishing it is remembered, it can be replayed,
@@ -1127,6 +1127,9 @@ describe("What's new: the Buffs tab and the keep-or-reset choice (#408)", functi
             assert.is_true(choiceShown())
             assert.are.equal("Keep my settings", tour.keep:GetText())
             assert.are.equal("Use the new defaults (recommended)", tour.new:GetText())
+            -- The simulator draws these words 244 wide (#632), inside a window of 460.
+            assert.is_true(tour.new:GetWidth() >= 244 + 8, "too narrow: " .. tour.new:GetWidth())
+            assert.is_true(14 + tour.keep:GetWidth() + 8 + tour.new:GetWidth() <= 460 - 14)
             assert.is_truthy(text():find("You changed who gets 2 of your buffs, and 1 buff on your other characters. "
                 .. "How would you like to start?", 1, true))
             assert.is_truthy(text():find("recommended if you never changed them, or aren't sure", 1, true))

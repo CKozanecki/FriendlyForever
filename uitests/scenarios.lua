@@ -903,13 +903,29 @@ end)
 
 -- A druid in a form (#500, #452, #495): the words the button and its mode line
 -- show for the shift back, a refused one and the key's "click to buff", with
--- the longest form name, Dire Bear Form, and a long reason. The mode line is
--- one line anchored by its bottom only, so it grows with the reason: it must
--- stay on screen at every size. Each reports a LAYOUT line.
+-- the longest form name, Dire Bear Form, and the longest reason. The mode line
+-- is anchored by its bottom and grows upward: it is no wider than the button,
+-- on at most two lines (#622), so it stays clear of the frames beside the
+-- button, and on screen at every size. Each reports a LAYOUT line.
 local function ModeLine(button, what)
     local text = button.mode:GetText() or ""
     report("LAYOUT " .. what .. " mode line: " .. text)
     OnScreen(button.mode, what .. " mode line")
+    local left, right = Edges(button.mode, "GetLeft", "GetRight")
+    local bl, br = Edges(button, "GetLeft", "GetRight")
+    local bottom, top = Edges(button.mode, "GetBottom", "GetTop")
+    local buttonTop = Measure(button, "GetTop")
+    if not (left and bl and bottom and buttonTop) then
+        report("LAYOUT " .. what .. " mode line bounds: edges can't be read here")
+        return text
+    end
+    local line = ("LAYOUT %s mode line bounds: %.0f..%.0f x %.0f..%.0f, button %.0f..%.0f, top %.0f"):format(
+        what, left, right, bottom, top, bl, br, buttonTop)
+    report(line)
+    check(left >= bl - 1 and right <= br + 1, line .. ": wider than the button")
+    check(bottom >= buttonTop - 1, line .. ": runs over the button")
+    -- Two lines of the small font, each 10 px here and no more than 13 in game.
+    check(top - bottom <= 27, line .. ": more than two lines")
     return text
 end
 

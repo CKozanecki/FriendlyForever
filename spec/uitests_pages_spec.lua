@@ -229,6 +229,24 @@ describe("the UI simulator's options tabs", function()
             'shoot options-favours-move-unlocked --exec-lua "@/shot-lua/tab-favours-move-unlocked.lua"', 1, true))
     end)
 
+    it("shoots no picture twice: the locked move button is the middle shot's, which has no twin (#633, white)", function()
+        local workflow = wow.readFile(".github/workflows/ui-sim.yml")
+        assert.is_falsy(workflow:find("move-locked", 1, true), "a second shot of the middle rows is back")
+        assert.is_truthy(workflow:find(
+            'shoot options-favours-middle --exec-lua "@/shot-lua/tab-favours-middle.lua"', 1, true))
+        -- The middle shot scrolls as the move shot does, and a fresh button is
+        -- locked, so it shows the locked move button.
+        local scrolled
+        Pages.OpenTab = function() return {} end
+        Pages.ScrollToRow = function(row) scrolled = row end
+        assert.is_false(ns.db.buffBack.unlocked)
+        Pages.ShowMoveButton("locked")
+        local moveRow = scrolled
+        scrolled = nil
+        Pages.ShowTabMiddle("favours")
+        assert.are.equal(moveRow, scrolled)
+    end)
+
     it("has the screenshot job shoot every tab, each named after it (white)", function()
         local workflow = wow.readFile(".github/workflows/ui-sim.yml")
         local names = {}

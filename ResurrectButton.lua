@@ -34,8 +34,8 @@ ResurrectButton.DISMISS_SECONDS = 10
 -- your mana comes back, as you move and rest.
 ResurrectButton.RECHECK_SECONDS = 2
 -- Its bottom sits this far above the buff button's top, clear of the
--- "Buff mode: <key>" line there.
-ResurrectButton.GAP = 18
+-- "Buff mode:" line there, which takes up to two lines (#622).
+ResurrectButton.GAP = 28
 -- After a press, a cast going out this soon is its answer; once out, the
 -- cast's 10 seconds and the server's answer; the game's error text this
 -- soon after a press or a failed cast is about it; a result shows this long.

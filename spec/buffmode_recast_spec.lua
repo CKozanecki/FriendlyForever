@@ -1,4 +1,4 @@
--- Spec: #256, #491, #611, #612
+-- Spec: #256, #491, #611, #612, #632
 -- What buff mode recasts (#256, part 2): your buff goes over one someone
 -- outside the group put up, never over a group member's; your own earlier
 -- buff goes out once more in the round that starts as you enter a dungeon or
@@ -326,9 +326,36 @@ describe("What buff mode recasts (#256)", function()
             assert.are.equal("GameFontNormalSmall", button.title:GetFontObject():GetName())
             local long = ns.Colours.Text("bad", "Already done by Bartholomeus")
             button.title:SetText(long)
-            assert.is_true(button.title:GetStringWidth() <= 220 - 36 - 4 - 6 - 6, "too wide: " .. button.title:GetStringWidth())
+            local drawn = wow.drawnText(button.title, button)
+            assert.are.equal(1, drawn.lines)
+            assert.are.equal("Already done by Bartholomeus", drawn.text, "cut short")
+            assert.is_true(button.title:GetStringWidth() <= ns.BuffButton.WIDTH - ns.BuffButton.TEXT_LEFT - 6,
+                "too wide: " .. button.title:GetStringWidth())
             wow.advance(ns.BuffButton.ALREADY_DONE_SECONDS)
             assert.are.equal("GameFontNormal", button.title:GetFontObject():GetName(), "the next buff in the title's own font")
+        end)
+
+        it("a name too wide for the line wraps whole, above the spell, and the button grows (#632)", function()
+            local height = button:GetHeight()
+            wow.leaveDungeon()
+            wow.advance(ns.BuffButton.ALREADY_DONE_SECONDS)
+            group("party", { "Wwwwwwwwwwwwwwwwwwww-Rock", "Dot-Fern" })
+            wow.wearBuff("party1", MOTW, { source = "party1" })
+            wow.wearBuff("party2", MOTW, { source = "party1" })
+            wow.enterDungeon(DEADMINES, "The Deadmines")
+            assert.is_truthy(button.title:GetText():find("Wwwwwwwwwwwwwwwwwwww", 1, true))
+            assert.is_true(button.title:CanWordWrap())
+            local drawn = wow.drawnText(button.title, button)
+            assert.are.equal(2, drawn.lines)
+            assert.is_nil(drawn.text:find("…", 1, true), "cut short")
+            local _, _, _, _, y = button.subtitle:GetPoint(1)
+            assert.are.equal(-(ns.BuffButton.SUBTITLE_TOP + wow.LINE_HEIGHT.GameFontNormalSmall), y,
+                "the spell hangs below both lines")
+            assert.is_true(button:GetHeight() > height, "the button grew")
+            wow.advance(ns.BuffButton.ALREADY_DONE_SECONDS)
+            assert.is_false(button.title:CanWordWrap(), "a name is one line again")
+            local _, _, _, _, back = button.subtitle:GetPoint(1)
+            assert.are.equal(-ns.BuffButton.SUBTITLE_TOP, back)
         end)
 
         it("fades out over its last half second", function()

@@ -1,4 +1,4 @@
--- Spec: #612, #611
+-- Spec: #612, #611, #622
 -- Buff mode lends its key only while the key can cast what the button holds
 -- (#612, the owner's decisions of 20 Dec 2026): the button's own action for
 -- the key (BuffButton.KEY_BUTTON). In every other state the key goes back
@@ -438,6 +438,35 @@ describe("Buff mode lends its key only while it can cast (#612)", function()
     describe("what the game won't cast now (white)", function()
         local NO_MANA = "not enough mana for Mark of the Wild"
         local function leftMacro() return button:GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText) end
+        local function tooltip()
+            wow.run(button, "OnEnter")
+            return table.concat(_G.GameTooltip.lines, "\n")
+        end
+
+        it("the line above the button is no wider than it, on two lines at most (#622)", function()
+            boot()
+            wow.state.unusable["Mark of the Wild"] = "power"
+            recheck()
+            local mode = button.mode
+            assert.are.equal(ns.BuffButton.WIDTH, mode:GetWidth())
+            assert.is_true(mode:CanWordWrap(), "it wraps")
+            assert.are.equal(2, mode:GetMaxLines())
+            local drawn = wow.drawnText(mode, button)
+            assert.are.equal(2, drawn.lines, "this reason takes both lines")
+            assert.is_true(drawn.left >= 0 and drawn.right <= button:GetWidth(), "inside the button's width")
+        end)
+
+        it("the tooltip and /friendly status give the reason whole (#622)", function()
+            boot()
+            assert.is_falsy(tooltip():find("Buff mode:", 1, true), "nothing to repeat while the key casts")
+            wow.state.unusable["Mark of the Wild"] = "power"
+            recheck()
+            assert.is_truthy(tooltip():find("waiting (" .. NO_MANA .. ")", 1, true), tooltip())
+            assert.is_truthy(friendlyStatus():find(NO_MANA, 1, true))
+            wow.state.unusable = {}
+            recheck()
+            assert.is_falsy(tooltip():find("Buff mode:", 1, true), "gone once it can cast again")
+        end)
 
         it("a party buff with too little mana: handed back, the click kept, lent again once there's mana", function()
             boot()
