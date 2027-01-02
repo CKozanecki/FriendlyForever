@@ -448,10 +448,8 @@ describe("Problem reports (#642)", function()
             local names = { ["ann-vale"] = "Ann-Vale", ["bo-lake"] = "Bo-Lake" }
             local line = "Ann-Vale, meet me at the inn, hunter2"
             local messages = {}
-            for _, type in ipairs({ "guildLogin", "buff", "guildJoin", "partyJoin", "partyHello", "levelUp" }) do
-                messages[type] = { messages = { line } }
-            end
-            messages.buffBack = { messages = { line }, whoGets = { motw = { always = names }, thorns = { never = names } } }
+            for _, type in ipairs(ns.Config.TYPES) do messages[type] = { messages = { line } } end
+            messages.buffBack.whoGets = { motw = { always = names }, thorns = { never = names } }
             messages.ignore = { ["Lake-Vale"] = true }
             messages.profiles = { ["Night Owls"] = {} }
             ns = wow.boot({ db = messages, before = function(state)
@@ -473,7 +471,7 @@ describe("Problem reports (#642)", function()
             ns.BuffMode.Set(true)
             wow.advance(3)
             -- They're really there, in the settings and on the button.
-            assert.are.equal(line, ns.db.buffBack.messages[1])
+            for _, type in ipairs(ns.Config.TYPES) do assert.are.same({ line }, ns.db[type].messages, type) end
             assert.are.same(names, ns.db.buffBack.whoGets.motw.always)
             assert.is_truthy(ns.db.profiles["Night Owls"])
             assert.is_truthy(next(ns.db.ignore))
