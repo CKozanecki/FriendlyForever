@@ -6,23 +6,27 @@
 -- button, on your click or its key (ResurrectButton.lua). Buff mode has no
 -- part in it: it shows with buff mode off, and never turns buff mode on.
 --
--- Someone is offered only when every one of these holds; anything that
--- can't be read offers nothing for that member (or nobody, when it's about
--- you):
---   the setting is on, and you know your class's resurrection spell (the
---   out-of-combat ones only: Resurrection, Redemption, Ancestral Spirit,
---   and Forever's Revive for druids; never a battle resurrection such as
---   Rebirth);
---   you're alive, out of combat, not casting, not mounted or on a flight
---   path (#589), and not in a battleground, its preparation phase included
---   (the owner, #605, #606);
---   your mana is at least the spell's own cost (no buffer: the owner);
---   they're in your party or raid, online, and dead or released (a ghost:
---   the owner), not feigning death, with no resurrection already on its
---   way to them (UnitHasIncomingResurrection), and the game's own range
---   check says your spell reaches them;
---   a member flagged for PvP only as a buff would be (GroupBuffs: never
---   while you aren't flagged, except inside with everyone there).
+-- The button is there whenever someone in your group is dead and you're out
+-- of combat (the owner, #640): lit when your resurrection can go to someone
+-- now, dimmed with the reason above it when it can't. It is never there at
+-- all, whoever is dead, when:
+--   the setting is off, or you don't know your class's resurrection spell
+--   (the out-of-combat ones only: Resurrection, Redemption, Ancestral
+--   Spirit, and Forever's Revive for druids; never a battle resurrection
+--   such as Rebirth);
+--   you're in combat, mounted or on a flight path (#589), or in a
+--   battleground, its preparation phase included (the owner, #605, #606);
+--   you're dead yourself.
+--
+-- Someone dead (or released, a ghost: the owner) in your party or raid is
+-- passed over only for a plain reason: offline, a resurrection on its way to
+-- them or waiting for them to accept, out of range, or flagged for PvP when
+-- a buff wouldn't go to them either (GroupBuffs). An answer the game doesn't
+-- give is no reason (#640): on Forever your own mana is always a secret
+-- value, and waiting for a plain number hid the button from everyone. A
+-- press the game refuses costs nothing, says why, and the next press tries
+-- the next member. The exceptions are combat, where you are, and a PvP flag:
+-- those must be read plainly.
 --
 -- Who comes first (the owner, #606):
 --   1. members who can resurrect others: a priest, paladin, shaman or druid
@@ -31,7 +35,9 @@
 --   3. everyone else.
 -- Within each, the nearest first where the game gives a distance
 -- (UnitDistanceSquared, which it gives only outside instances), then those
--- it gives none for, in the group's order (party1..4, raid1..40).
+-- it gives none for, in the group's order (party1..4, raid1..40). Before
+-- all that: those the game plainly says are in range come before those it
+-- gives no range for, and one it just refused comes last (#640).
 local _, ns = ...
 local Util = ns.Util
 local Read = Util.ReadGameValues
@@ -58,8 +64,9 @@ Resurrect.SPELLS = {
 -- answer (UnitHasIncomingResurrection) may not show it yet.
 Resurrect.ACCEPT_SECONDS = 60
 -- A refusal about them (out of range, out of sight), or a press the game
--- cast nothing for, holds them this long, as a buff's refusal does
--- (GroupBuffs.HELD_BACK_SECONDS), so the next press tries the next member.
+-- cast nothing for, puts them last for this long, so the next press tries
+-- the next member. Last, not left out (#640): with nobody else to try, a
+-- press tries them again at once, as you step closer.
 Resurrect.HELD_BACK_SECONDS = 10
 -- The level each class learns its resurrection spell: its first rank's,
 -- from Forever's data (docs/forever-facts.md, "Resurrection (#599)"). A
@@ -67,7 +74,26 @@ Resurrect.HELD_BACK_SECONDS = 10
 -- others, and comes first (#606). A level that can't be read doesn't count.
 Resurrect.LEARNED_AT = { PRIEST = 10, PALADIN = 12, SHAMAN = 12, DRUID = 12 }
 
-local MANA = 0 -- Enum.PowerType.Mana
+-- Why a dead member can't have your resurrection now: label, above the
+-- dimmed button in brackets (the owner's wording, #640), and why, for
+-- /friendly buffback. The one the button shows is the first here that holds
+-- for anyone, in the order #640 lists them.
+local REASONS = {
+    { key = "range", label = "out of range", why = "out of range" },
+    { key = "incoming", label = "already being resurrected", why = "a resurrection is on its way" },
+    { key = "given", label = "waiting for them to accept", why = "yours reached them" },
+    { key = "pvp", label = "flagged for PvP", why = "flagged for PvP" },
+    { key = "offline", label = "offline", why = "not online" },
+    { key = "name", label = "name not loaded yet", why = "a name can't be read" },
+}
+local REASON = {}
+for order, reason in ipairs(REASONS) do
+    reason.order = order
+    REASON[reason.key] = reason
+end
+-- And why you can't cast it at all now.
+local NO_MANA = { label = "not enough mana", why = "not enough mana" }
+local CASTING = { label = "you're casting", why = "you're casting" }
 
 local given = {}    -- [name] = when your resurrection reached them
 local heldBack = {} -- [name] = when the game refused your cast to them
@@ -102,7 +128,8 @@ local function NameOf(id)
     local name = Read(C_Spell and C_Spell.GetSpellName, id)
     if type(name) ~= "string" then
         local info = Read(C_Spell and C_Spell.GetSpellInfo, id)
-        name = type(info) == "table" and not Util.IsSecret(info) and info.name or nil
+        if Util.IsSecret(info) or type(info) ~= "table" then return nil end
+        name = info.name
     end
     if Util.IsSecret(name) or type(name) ~= "string" then return nil end
     return name
@@ -127,44 +154,24 @@ function Resurrect.Spell()
     return { name = spell.name, rank = known, ids = ids, icon = icon }
 end
 
--- Its mana cost as the game gives it for the rank "/cast <name>" casts (by
--- its ID, which the game and the UI simulator both take), or nil when that
--- can't be read: the game's cost entry in mana (its full cost), a plain number.
--- A readable list with no entry in mana, empty included, is free: 0 (#614,
--- the Legacy perk The Quick and the Dead makes your spells free after you're
--- resurrected). Any entry that can't be read is nil, as is no list at all.
-local function Cost(rank)
-    local fn = C_Spell and C_Spell.GetSpellPowerCost
-    if type(fn) ~= "function" then return nil end
-    local ok, costs = pcall(fn, rank)
-    if not ok or Util.IsSecret(costs) or type(costs) ~= "table" then return nil end
-    for _, entry in ipairs(costs) do
-        if Util.IsSecret(entry) or type(entry) ~= "table" then return nil end
-        local kind, cost = entry.type, entry.cost
-        if Util.IsSecret(kind) or Util.IsSecret(cost) then return nil end
-        if kind == MANA then
-            if type(cost) ~= "number" or cost ~= cost or cost < 0 then return nil end
-            return cost
-        end
-    end
-    -- No entry in mana: nothing to pay in mana (#614).
-    return 0
+-- Whether you're plainly short of mana for the rank "/cast <name>" casts, by
+-- the game's own answer (IsSpellUsable's second). Your mana is never read:
+-- on Forever it is always a secret value to an addon (#640), and a free
+-- spell's cost may be no list at all (#621). No plain answer isn't short: a
+-- press then is only refused.
+local function ShortOfMana(rank)
+    local fn = C_Spell and C_Spell.IsSpellUsable
+    if type(fn) ~= "function" then fn = IsUsableSpell end
+    local _, noPower = Read(fn, rank)
+    return noPower == true
 end
 
--- Your mana now, a plain number, or nil.
-local function Mana()
-    local mana = Read(UnitPower, "player", MANA)
-    if type(mana) ~= "number" or mana ~= mana then return nil end
-    return mana
-end
-
--- Whether you're casting: true, false, or nil when the game won't say. Any
--- answer at all (a name, or a secret) is a cast under way.
+-- Whether you're casting: any answer at all (a name, or a secret) is a cast
+-- under way.
 local function Casting()
-    if type(UnitCastingInfo) ~= "function" then return nil end
+    if type(UnitCastingInfo) ~= "function" then return false end
     local ok, name = pcall(UnitCastingInfo, "player")
-    if not ok then return nil end
-    return name ~= nil
+    return ok and name ~= nil
 end
 
 -- The resurrection spell's name while you're casting a rank of it (the
@@ -185,9 +192,10 @@ end
 
 -- Why the resurrect button can't be there at all now, or nil (the owner,
 -- #606): in combat, in a battleground (its preparation phase too, #605),
--- or mounted or on a flight path (#589, as the buff button). Only a plain
--- answer lets it show: where you are that can't be read is a reason too.
--- Riding is believed only on a plain yes (Util.Riding, as the buff button).
+-- mounted or on a flight path (#589, as the buff button), or while you're
+-- dead yourself. Only a plain answer about a fight and where you are lets it
+-- show; riding (Util.Riding, as the buff button) and being dead are believed
+-- only on a plain yes.
 function Resurrect.Never()
     if InCombatLockdown() then return "you're in combat" end
     local fighting = Read(UnitAffectingCombat, "player")
@@ -195,62 +203,62 @@ function Resurrect.Never()
     local _, kind = Read(IsInInstance)
     if type(kind) ~= "string" then return "can't tell whether you're in a battleground" end
     if kind == "pvp" then return "you're in a battleground" end
+    if Read(UnitIsDeadOrGhost, "player") == true then return "you're dead" end
     return Util.Riding()
 end
 
--- Why you can't resurrect anyone now, or nil. Each answer about you that
--- can't be read is a reason too.
-local function YouCant(spell)
-    local never = Resurrect.Never()
-    if never then return never end
-    local dead = Read(UnitIsDeadOrGhost, "player")
-    if dead ~= false then return dead and "you're dead" or "can't tell whether you're alive" end
-    local casting = Casting()
-    if casting ~= false then return casting and "you're casting" or "can't tell whether you're casting" end
-    local cost, mana = Cost(spell.rank), Mana()
-    if not cost or not mana then return "can't read your mana or " .. spell.name .. "'s cost" end
-    if mana < cost then return string.format("not enough mana for %s (%d of %d)", spell.name, mana, cost) end
+-- Whether your resurrection reaches them: true, false, or nil when the game
+-- won't say. Its own range check for the spell, by the rank's ID and then by
+-- name. With no answer, a body the game plainly says isn't in view is out of
+-- range; a released player's isn't judged so, since it may be their ghost
+-- that's out of view.
+local function InReach(spell, unit)
+    local inRange = Util.InSpellRange(spell.rank, unit)
+    if inRange == nil then inRange = Util.InSpellRange(spell.name, unit) end
+    if inRange == nil and Read(UnitIsVisible, unit) == false and Read(UnitIsGhost, unit) == false then
+        return false
+    end
+    return inRange
 end
 
--- Why this member, already read as dead (Next), can't be resurrected now,
--- or nil if they may. Only a plain answer of the right kind lets them through.
-local function TheyCant(unit, name, spell, flaggedOk)
-    if Read(UnitIsConnected, unit) ~= true then return "not online" end
-    -- A hunter feigning death isn't dead (and may read as dead).
-    if Read(UnitIsFeignDeath, unit) ~= false then return "feigning death" end
-    if Read(UnitHasIncomingResurrection, unit) ~= false then return "a resurrection is on its way" end
-    if Recently(given[name], Resurrect.ACCEPT_SECONDS) then return "yours reached them" end
-    if Recently(heldBack[name], Resurrect.HELD_BACK_SECONDS) then return "the game refused your last cast" end
-    if not flaggedOk and Read(UnitIsPVP, unit) ~= false then return "flagged for PvP" end
-    if Util.InSpellRange(spell.rank, unit) ~= true then return "out of range" end
+-- Why this dead member can't be resurrected now (one of REASONS), or nil if
+-- they may.
+local function TheyCant(unit, name, inRange, flaggedOk)
+    if name == nil then return REASON.name end
+    if Read(UnitIsConnected, unit) == false then return REASON.offline end
+    -- Yours first: the game may still say one is on its way while they decide.
+    if Recently(given[name], Resurrect.ACCEPT_SECONDS) then return REASON.given end
+    -- No resurrection on its way may be a nil (#640), so only a plain yes counts.
+    if Read(UnitHasIncomingResurrection, unit) == true then return REASON.incoming end
+    if not flaggedOk and Read(UnitIsPVP, unit) ~= false then return REASON.pvp end
+    if inRange == false then return REASON.range end
 end
 
--- The group's slots: raid1..40 in a raid, party1..4 in a party, none
--- solo; nil when the game won't say which (GroupBuffs.RaidAnswer, #346).
+-- The group's slots: raid1..40 in a raid, party1..4 in a party, none solo.
+-- Whether it's a raid that can't be read is settled by a first raid slot;
+-- any slot of either kind holds a member of your group (#640).
 local function Slots()
-    local inRaid = ns.GroupBuffs.RaidAnswer()
-    if inRaid == true then return "raid", 40 end
-    local inGroup = Read(IsInGroup)
-    if inRaid == false and inGroup == true then return "party", 4 end
-    if inRaid == false and inGroup == false then return nil, 0 end
-    return nil
+    if Read(IsInRaid) == true or Read(UnitExists, "raid1") == true then return "raid", 40 end
+    if Read(IsInGroup) == false then return nil, 0 end
+    return "party", 4
 end
 
 -- The slots of the members the game plainly says are dead (or released),
--- in group order, you left out; nil and why when the group can't be read.
--- A member the game plainly says is alive is forgotten by the notes about a
--- death of theirs: a second death after they accepted, or after a refusal,
--- is a new one, offered at once.
+-- in group order, you left out; and those of hunters plainly feigning death,
+-- who aren't dead (but may read as dead). A member the game plainly says is
+-- alive is forgotten by the notes about a death of theirs: a second death
+-- after they accepted, or after a refusal, is a new one, offered at once.
 local function DeadSlots()
     local prefix, count = Slots()
-    if prefix == nil and count ~= 0 then return nil, "can't tell who is in your group" end
     local noted = next(given) ~= nil or next(heldBack) ~= nil
-    local units = {}
+    local units, feigning = {}, {}
     for i = 1, count do
         local unit = prefix .. i
-        if Read(UnitExists, unit) == true and Read(UnitIsUnit, unit, "player") == false then
+        if Read(UnitExists, unit) == true and Read(UnitIsUnit, unit, "player") ~= true then
             local dead = Read(UnitIsDeadOrGhost, unit)
-            if dead == true then
+            if dead == true and Read(UnitIsFeignDeath, unit) == true then
+                feigning[#feigning + 1] = unit
+            elseif dead == true then
                 units[#units + 1] = unit
             elseif dead == false and noted then
                 local name = Util.UnitFullName(unit)
@@ -258,14 +266,15 @@ local function DeadSlots()
             end
         end
     end
-    return units
+    return units, feigning
 end
 
--- Whether anyone in your group is dead, by the game's plain answer (the
--- resurrect button re-checks while anyone is).
-function Resurrect.AnyoneDead()
-    local units = DeadSlots()
-    return units ~= nil and #units > 0
+-- Whether the resurrect button keeps looking (ResurrectButton.Refresh): all
+-- the while you could resurrect someone, in any group, since no event is sure
+-- to tell of every death (#640). Only a plain no stops it: turning the
+-- setting on, learning the spell and joining a group each look again.
+function Resurrect.Watching()
+    return Resurrect.On() and Read(IsInGroup) ~= false and Resurrect.Spell() ~= nil
 end
 
 -- Whether a dead member can resurrect others (#606): their class has a
@@ -295,56 +304,105 @@ function Resurrect.Distance(unit)
     return distance
 end
 
--- The owner's order (#606): the group first, then the nearest where the
--- distance is known, those with none after them, then the group's order.
+-- The order: one the game just refused last, the longest ago first; those
+-- plainly in range before those whose range it won't say (#640). Then the
+-- owner's (#606): the group first, then the nearest where the distance is
+-- known, those with none after them, then the group's order.
 local function Before(a, b)
+    if (a.held ~= nil) ~= (b.held ~= nil) then return a.held == nil end
+    if a.held and a.held ~= b.held then return a.held < b.held end
+    if a.inRange ~= b.inRange then return a.inRange end
     if a.rank ~= b.rank then return a.rank < b.rank end
     if (a.distance ~= nil) ~= (b.distance ~= nil) then return a.distance ~= nil end
     if a.distance and a.distance ~= b.distance then return a.distance < b.distance end
     return a.slot < b.slot
 end
 
--- The dead members your resurrection can reach now, in the owner's order:
--- each { name, unit, spell, icon, castIds, ghost, rank } appended to out
--- (when given). Returns the first, or nil and why not (nil alone when the
--- setting is off, you have no resurrection spell, or nobody is dead: then
--- there is nothing to say).
+-- Every dead member, in that order: { name, unit, spell, icon, castIds,
+-- ghost, rank, inRange (true only when the game plainly says so), cant (one of
+-- REASONS, or nil when they may be resurrected) }.
+local function Dead(spell, units)
+    local flaggedOk = ns.GroupBuffs.FlaggedMayBeBuffed()
+    local dead = {}
+    for slot, unit in ipairs(units) do
+        local name = Util.UnitFullName(unit)
+        local inRange = InReach(spell, unit)
+        local held = heldBack[name]
+        dead[slot] = { name = name, unit = unit, spell = spell.name, icon = spell.icon, castIds = spell.ids,
+            ghost = Read(UnitIsGhost, unit) == true, rank = Resurrect.Rank(unit),
+            distance = Resurrect.Distance(unit), slot = slot, inRange = inRange == true,
+            held = Recently(held, Resurrect.HELD_BACK_SECONDS) and held or nil,
+            cant = TheyCant(unit, name, inRange, flaggedOk) }
+    end
+    table.sort(dead, Before)
+    return dead
+end
+
+-- Whom to resurrect now: the first of the dead members your resurrection may
+-- go to, in order, each appended to out (when given). Otherwise nil, why not
+-- (nil when the setting is off, you have no resurrection spell, or nobody is
+-- dead: then there is nothing to say), and, when the button is there dimmed
+-- (#640), whom it shows and the label above it: { member, label }.
 function Resurrect.Next(out)
     if not Resurrect.On() then return nil end
     local spell = Resurrect.Spell()
     if not spell then return nil end
     -- Anyone dead at all, before reading anything about you.
-    local units, groupWhy = DeadSlots()
-    if not units then return nil, groupWhy end
+    local units = DeadSlots()
     if #units == 0 then return nil end
-    local why = YouCant(spell)
-    if why then return nil, why end
-    local flaggedOk = ns.GroupBuffs.FlaggedMayBeBuffed()
-    local offers, firstWhy = {}, nil
-    for slot, unit in ipairs(units) do
-        local name = Util.UnitFullName(unit)
-        local cant = name == nil and "a name can't be read" or TheyCant(unit, name, spell, flaggedOk)
-        if cant then
-            firstWhy = firstWhy or ((name and Util.DisplayName(name) or "a dead member") .. ": " .. cant)
+    local never = Resurrect.Never()
+    if never then return nil, never end
+    local first, blocked
+    local casting, short = Casting(), ShortOfMana(spell.rank)
+    for _, member in ipairs(Dead(spell, units)) do
+        if member.cant then
+            if not blocked or member.cant.order < blocked.cant.order then blocked = member end
         else
-            offers[#offers + 1] = { name = name, unit = unit, spell = spell.name, icon = spell.icon,
-                castIds = spell.ids, ghost = Read(UnitIsGhost, unit) == true, rank = Resurrect.Rank(unit),
-                distance = Resurrect.Distance(unit), slot = slot }
+            first = first or member
+            if out and not casting and not short then out[#out + 1] = member end
         end
     end
-    if #offers == 0 then return nil, firstWhy end
-    table.sort(offers, Before)
-    if out then
-        for _, offer in ipairs(offers) do out[#out + 1] = offer end
+    if first then
+        local you = casting and CASTING or short and NO_MANA or nil
+        if not you then return first end
+        return nil, you.why, { member = first, label = you.label }
     end
-    return offers[1]
+    return nil, (blocked.name and Util.DisplayName(blocked.name) or "a dead member") .. ": " .. blocked.cant.why,
+        { member = blocked, label = blocked.cant.label }
+end
+
+-- For /friendly buffback (#640): a line for each dead member, whether your
+-- resurrection may go to them now or why not, and what the game said about
+-- their range; then one for your mana. Nothing when there is nobody, or you
+-- have no resurrection spell.
+function Resurrect.Lines()
+    local lines = {}
+    local spell = Resurrect.Spell()
+    if not spell then return lines end
+    local units, feigning = DeadSlots()
+    for _, member in ipairs(Dead(spell, units)) do
+        local range = InReach(spell, member.unit)
+        lines[#lines + 1] = string.format("%s (%s%s): %s; in range: %s",
+            member.name and Util.DisplayName(member.name) or "a dead member", member.unit,
+            member.ghost and ", released" or "",
+            member.cant and member.cant.why or "can be resurrected" .. (member.held and ", just refused" or ""),
+            range == nil and "the game won't say" or range and "yes" or "no")
+    end
+    for _, unit in ipairs(feigning) do
+        local name = Util.UnitFullName(unit)
+        lines[#lines + 1] = (name and Util.DisplayName(name) or "a member") .. " (" .. unit .. "): feigning death"
+    end
+    if #units > 0 then
+        lines[#lines + 1] = "mana for " .. spell.name .. ": " .. (ShortOfMana(spell.rank) and "not enough" or "enough")
+    end
+    return lines
 end
 
 -- Your resurrection reached them (the game said so): not offered again
 -- while they may accept it.
 function Resurrect.NoteGiven(name) given[name] = GetTime() end
 -- The game refused it for a reason about them (out of range, say), or cast
--- nothing for the press: held a moment, so the next press tries the next.
+-- nothing for the press: last for a moment, so the next press tries the next.
 function Resurrect.NoteRefused(name) heldBack[name] = GetTime() end
 -- The game plainly shows them alive: the notes about a death of theirs go,
 -- so another death is offered at once. Called by Next's scan and on every
@@ -354,15 +412,16 @@ function Resurrect.Forget(name) given[name], heldBack[name] = nil, nil end
 -- The macro that casts spellName on the group member in slot unit: aimed
 -- with [@unit], so your target stays as it is and a released player (a
 -- ghost, whom you can't see to target by name) is reached through their
--- slot. [help] casts only on a friendly unit, and [nocombat] never in a
--- fight (the button also empties as one starts). The slot is read again at
--- every press (ResurrectButton re-arms before each), and the game refuses a
--- resurrection on anyone alive. nil when a part isn't safe.
+-- slot. [dead] casts only on someone dead or released (the game's
+-- UnitIsDeadOrGhost; whether [help] holds for a ghost isn't known, #640),
+-- and [nocombat] never in a fight (the button also empties as one starts).
+-- The slot is read again at every press (ResurrectButton re-arms before
+-- each). nil when a part isn't safe.
 function Resurrect.Macro(unit, spellName)
     if type(unit) ~= "string" or not (unit:match("^party[1-4]$") or unit:match("^raid[1-9]%d?$")) then return nil end
     if unit:match("^raid(%d+)$") and tonumber(unit:match("^raid(%d+)$")) > 40 then return nil end
     if not ns.BuffButton.IsSafeMacroArgument(spellName) then return nil end
-    local text = "/cast [@" .. unit .. ",help,nocombat] " .. spellName
+    local text = "/cast [@" .. unit .. ",dead,nocombat] " .. spellName
     if #text > ns.BuffButton.MACRO_MAX_LENGTH then return nil end
     return text
 end

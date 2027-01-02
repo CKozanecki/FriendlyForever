@@ -557,7 +557,7 @@ rezSpell("Ancestral Spirit", { 20777, 20776, 20610, 20609, 2008 }, { 1000, 800, 
 rezSpell("Revive", { 1237951, 1237950, 1237949, 1237948, 437138 }, { 1000, 800, 600, 380, 125 })
 rezSpell("Rebirth", { 20748, 20747, 20742, 20739, 20484 }, { 1000, 800, 600, 380, 125 }, true)
 M.RESURRECT_CAST_SECONDS = 10
-M.NOT_DEAD_ERROR = "Target is not dead"
+M.NOT_DEAD_ERROR = "Target is alive"
 M.NO_MANA_ERROR = "Not enough mana"
 M.IN_PROGRESS_ERROR = "Another action is in progress"
 -- The group versions (#41): each covers the target's party (in a raid, the
@@ -1170,8 +1170,8 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         a released player it is to wherever unit.distance
 --                         says: whether the game measures to the ghost or
 --                         the corpse is unknown (#600).
---   Resurrection (#599; UNCONFIRMED in game, #600 says
---                         how to check each): M.RESURRECT's spells, by
+--   Resurrection (#599; what #600's research found is in
+--                         docs/forever-facts.md): M.RESURRECT's spells, by
 --                         Forever's IDs (docs/forever-facts.md); a cast
 --                         needs a dead target (a ghost too, reached
 --                         through its slot with [@unit]: whether the game
@@ -1180,9 +1180,10 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         in state.mana, else fails with M.NOT_DEAD_ERROR or
 --                         M.NO_MANA_ERROR; then you cast for
 --                         M.RESURRECT_CAST_SECONDS (UnitCastingInfo answers),
---                         it is on its way meanwhile and after
---                         (UnitHasIncomingResurrection true, the pessimistic
---                         reading: until they accept or decline,
+--                         it is on its way meanwhile, and only then
+--                         (UnitHasIncomingResurrection, as the wiki says,
+--                         #600; state.rezStaysIncoming, the other reading,
+--                         keeps it true until they accept or decline,
 --                         M.acceptResurrect, M.declineResurrect), and the mana
 --                         is spent as it lands. While it is cast, any other
 --                         cast is refused with M.IN_PROGRESS_ERROR (Classic's
@@ -1191,12 +1192,25 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         (pessimistic), and UnitIsFeignDeath says so. The
 --                         costs are fixed numbers here; the game's are a
 --                         percent of base mana. [nocombat] holds out of a fight.
---                         The Legacy perk The Quick and the Dead (#614;
---                         UNCONFIRMED in game, #621 says how to check): while
---                         state.freeSpells is set, a resurrection costs no
---                         mana, and GetSpellPowerCost gives a list with no
---                         mana entry ("empty", the pessimistic reading: no
---                         number to compare) or a mana entry of 0 ("zero").
+--                         The Legacy perk The Quick and the Dead (#614):
+--                         while state.freeSpells is set, a resurrection costs
+--                         no mana, and GetSpellPowerCost gives no list at all
+--                         ("nil": Blizzard's documentation, "may return nil if
+--                         spell ... has no resource costs", #621), a list with
+--                         no mana entry ("empty") or a mana entry of 0
+--                         ("zero"); IsSpellUsable says it isn't short.
+--                         Your mana (#640): UnitPower("player") is always a
+--                         secret to an addon, in a fight or out of it
+--                         (Blizzard's SecretWhenUnitPowerRestricted; Forever
+--                         addons found it so in game, docs/forever-facts.md).
+--                         There is no switch for a plain number, so no test
+--                         can pass on one. Whether it's enough is
+--                         IsSpellUsable's second answer, which the game never
+--                         makes a secret.
+--                         No resurrection on its way is nil (the wiki:
+--                         "nil/false otherwise"). A released player may not
+--                         pass a macro's [help] (unit.ghostNoHelp; unknown),
+--                         but does pass [dead].
 --   Casts on members out of reach (#260): a cast on a unit that is hidden (out
 --                         of sight, or zoneOut) fails with "Target not in line
 --                         of sight", and one on a unit marked outOfRange with
@@ -1499,10 +1513,17 @@ local function knownRank(name)
     return best
 end
 
--- Macro conditions on a unit: help (friendly), nodead.
+-- Macro conditions on a unit: help (friendly; not for a released player
+-- while unit.ghostNoHelp is set, since whether the game counts a ghost as one
+-- isn't known, #640), nodead, dead.
 local CONDITIONS = {
-    help = function(t) return t ~= nil and not t.hostile and not t.cantAssist end,
+    help = function(t)
+        return t ~= nil and not t.hostile and not t.cantAssist and not (t.ghost and t.ghostNoHelp)
+    end,
     nodead = function(t) return t ~= nil and not t.dead end,
+    -- Dead or released: UnitIsDeadOrGhost (#640, the wiki's Macro
+    -- conditionals). A hunter feigning death reads as dead there.
+    dead = function(t) return t ~= nil and (t.dead == true or t.feigning == true) end,
     -- Not in a fight (#599): about you, whatever the unit.
     nocombat = function() return not M.state.inCombat end,
 }
@@ -1794,6 +1815,12 @@ local function cast(args)
             if not (M.state.casting and M.state.casting.guid == guid) then return end
             M.state.casting = nil
             M.state.mana = (M.state.mana or 0) - rezCost(rez)
+            -- Cast: no longer on its way (#600), and said so before the
+            -- cast is answered: the pessimistic order.
+            if not M.state.rezStaysIncoming then
+                target.incomingRez = nil
+                if token then M.fire("INCOMING_RESURRECT_CHANGED", token) end
+            end
             answer()
         end)
         return
@@ -3200,6 +3227,8 @@ function M.reset()
             yes, noPower = false, true
         elseif M.state.unusable[name] then
             yes = false
+        elseif M.RESURRECT[id] and (M.state.mana or 0) < rezCost(M.RESURRECT[id]) then
+            yes, noPower = false, true -- the game compares the mana it keeps from addons (#640)
         end
         return selfRead("usable", yes), selfRead("usable", noPower)
     end
@@ -3230,16 +3259,21 @@ function M.reset()
         if M.state.feignError then error("UnitIsFeignDeath failed") end
         return feign(unit)
     end
+    -- No resurrection on its way is nil, the harder of the wiki's "nil/false"
+    -- (#640), unless it's a secret.
     local incoming = unitFlag("incomingRez", function(u) return u.incomingRez == true end)
     _G.UnitHasIncomingResurrection = function(unit)
         if M.state.noIncomingRezApi then error("attempt to call a nil value") end
-        return incoming(unit)
+        local answer = incoming(unit)
+        if not isSecret(answer) and answer == false then return nil end
+        return answer
     end
-    -- Your mana (#599): state.mana, a secret with state.selfSecrets.mana.
+    -- Your mana (#599): state.mana, always a secret, in a fight or out of it,
+    -- as on Forever (#640; see ASSUMPTIONS).
     -- Anyone else's, or another power, is 0.
     _G.UnitPower = function(unit, powerType)
         if unit ~= "player" or (powerType ~= nil and powerType ~= 0) then return 0 end
-        return selfRead("mana", M.state.mana or 0)
+        return M.secret(M.state.mana or 0)
     end
     -- What you're casting (#599): state.casting = { name, id, guid } while a
     -- cast with a cast time is under way, else nil. state.selfSecrets.casting
@@ -3256,8 +3290,9 @@ function M.reset()
     -- state.costError makes it fail, state.selfSecrets.cost makes the
     -- cost a secret, state.costs[id] overrides it ({} for no cost at all,
     -- or a list of entries as the game gives them). state.freeSpells (#614,
-    -- The Quick and the Dead's window): "empty", no entry at all, the
-    -- pessimistic reading; "zero", a mana entry of 0.
+    -- The Quick and the Dead's window): "nil", no list at all, what
+    -- Blizzard's documentation says for no resource costs (#621); "empty", no
+    -- entry at all; "zero", a mana entry of 0.
     _G.C_Spell.GetSpellPowerCost = function(spell)
         if M.state.costError then error("GetSpellPowerCost failed") end
         local id = spell
@@ -3265,7 +3300,8 @@ function M.reset()
         if not id or not M.SPELL_NAMES[id] then return nil end
         if M.state.costs and M.state.costs[id] then return M.state.costs[id] end
         local rez = M.RESURRECT[id]
-        if not rez or M.state.freeSpells == "empty" then return {} end
+        if not rez or M.state.freeSpells == "nil" then return nil end
+        if M.state.freeSpells == "empty" then return {} end
         return { { type = 0, name = "MANA", cost = selfRead("cost", rezCost(rez)), minCost = rezCost(rez), costPercent = 0,
             costPerSec = 0, hasRequiredAura = false, requiredAuraID = 0 } }
     end

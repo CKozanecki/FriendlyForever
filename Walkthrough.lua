@@ -366,7 +366,7 @@ Walkthrough.STEPS = {
         text = function()
             local on = Section("buffBack").resurrect == true
             return "Priests, paladins, shamans and druids: a resurrect button, just above the buff button, shows "
-                .. "out of combat when someone in your party or raid is dead and in range and you have the mana. "
+                .. "out of combat when someone in your party or raid is dead, dimmed while they're out of range. "
                 .. "Click it to cast your Resurrection, Redemption, Ancestral Spirit or Revive on them, released ones "
                 .. "too: those who can resurrect first, then the tank, then everyone else. It works with buff mode "
                 .. "off, and its key is in Key Bindings > Friendly Forever. Right-click dismisses it for a few "

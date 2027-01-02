@@ -5,12 +5,15 @@
 -- Resurrect.lua decides whom; this only shows it and lets the game cast it.
 --
 --   It shows while the setting is on ("Resurrect button" on the Buffs tab,
---   off by default) and someone is there to resurrect now, whether or not
---   buff mode is on; buff mode's key (the mouse wheel by default) never
---   presses it, and nothing here turns buff mode on.
+--   off by default) and someone in your group is dead, whether or not buff
+--   mode is on; buff mode's key (the mouse wheel by default) never presses
+--   it, and nothing here turns buff mode on. Lit, a click resurrects; when
+--   nobody can be resurrected now it is dimmed, holds nothing to cast, and
+--   says why above it, such as "(out of range)" (the owner, #640).
 --   Never in combat, in a battleground (its preparation phase too), or
---   while you're mounted or on a flight path (Resurrect.Never): it empties
---   and hides. A fight's start empties it while the game still allows it.
+--   while you're mounted, on a flight path or dead (Resurrect.Never): it
+--   empties and hides. A fight's start empties it while the game still
+--   allows it.
 --   Right-click dismisses it; it comes back after DISMISS_SECONDS while
 --   anyone is still there to resurrect.
 --   It hangs from the buff button's top (above its "Buff mode:" line), or,
@@ -30,8 +33,9 @@ ResurrectButton.FRAME_NAME = "FriendlyForeverResurrectButton"
 -- Dismissed (a right-click), it stays away this long, then comes back while
 -- anyone is still there to resurrect (the owner's "a few seconds", #606).
 ResurrectButton.DISMISS_SECONDS = 10
--- While anyone is dead, how often it looks again: they come into range, or
--- your mana comes back, as you move and rest.
+-- While you could resurrect someone in your group (Resurrect.Watching), how
+-- often it looks again: someone dies, they come into range, or your mana
+-- comes back, as you move and rest.
 ResurrectButton.RECHECK_SECONDS = 2
 -- Its bottom sits this far above the buff button's top, clear of the
 -- "Buff mode:" line there, which takes up to two lines (#622).
@@ -43,6 +47,8 @@ ResurrectButton.ANSWER_SECONDS = 3
 ResurrectButton.SENT_ANSWER_SECONDS = 25
 ResurrectButton.ERROR_ANSWER_SECONDS = 0.5
 ResurrectButton.RESULT_SHOWN_SECONDS = 4
+-- How faint it is with nobody to resurrect now (#640).
+ResurrectButton.DIMMED_ALPHA = 0.5
 
 -- The secure template's attributes for a left click, which is also what
 -- the key binding "CLICK <name>:LeftButton" presses ("*": any modifiers).
@@ -58,6 +64,7 @@ local button, eventFrame
 local armed           -- what it holds: { name, unit, spell, castIds, ghost, macroText }
 local appliedText     -- the macro last written to it
 local notArmedReason  -- why it's empty, for /friendly buffback
+local dimmed          -- there with nobody to resurrect now (#640): { label (the reason above it), who }
 local dismissal       -- the last right-click's: { over } (its own timer ends it)
 local shownResult     -- { text, shownAt }
 local lastResultText = "nothing pressed yet"
@@ -122,7 +129,18 @@ local function SetLabels(title, subtitle)
     end
 end
 
--- Whether a result is still being shown under it (and show it).
+-- Lit (nil), or dimmed for blocked (Resurrect.Next's third answer, #640).
+-- Its words and icon only: the reason above stays bright.
+local function Dim(blocked)
+    dimmed = blocked and { label = blocked.label,
+        who = blocked.member.name and Util.DisplayName(blocked.member.name) or "a group member" } or nil
+    local alpha = blocked and ResurrectButton.DIMMED_ALPHA or 1
+    button.icon:SetAlpha(alpha)
+    button.title:SetAlpha(alpha)
+    button.subtitle:SetAlpha(alpha)
+end
+
+-- Whether a result is still being shown by it (and show it).
 local function ShowRecentResult()
     if shownResult and GetTime() - shownResult.shownAt <= ResurrectButton.RESULT_SHOWN_SECONDS then
         button.result:SetText(shownResult.text)
@@ -140,6 +158,7 @@ end
 local function Empty(reason, keepShown)
     armed = nil
     notArmedReason = reason
+    Dim(nil)
     SetMacro(nil)
     if not InCombatLockdown() then button:SetShown(keepShown and true or false) end
 end
@@ -153,6 +172,16 @@ local function Casting()
     for i = #presses, 1, -1 do
         if presses[i].sent then return presses[i] end
     end
+end
+
+-- Whom it's about: the first name on the first line (a long whole name is
+-- cut short there, #264); the whole name below, wrapping. A ghost has
+-- released. A name not loaded yet is "a group member".
+local function ShowMember(member)
+    local first = member.name and Util.FirstName(member.name) or "a group member"
+    button.icon:SetTexture(member.icon or ns.BuffButton.PLACEHOLDER_ICON)
+    SetLabels("Resurrect " .. first, member.spell .. " on "
+        .. (member.name and Util.DisplayName(member.name) or first) .. (member.ghost and " (released)" or ""))
 end
 
 -- Write whom to resurrect next onto the button, or empty it. Out of combat
@@ -187,7 +216,15 @@ local function Arm()
         SetLabels("Casting " .. raising, press and ("on " .. Util.DisplayName(press.name)) or "")
         return
     end
-    local offer, reason = ns.Resurrect.Next()
+    local offer, reason, blocked = ns.Resurrect.Next()
+    if not offer and blocked then
+        -- Someone is dead, and nobody can be resurrected now (#640).
+        Empty(reason, true)
+        Dim(blocked)
+        ShowMember(blocked.member)
+        if not showingResult then button.result:SetText("(" .. blocked.label .. ")") end
+        return
+    end
     if not offer then return Empty(reason or "nobody to resurrect", showingResult) end
     local macroText = ns.Resurrect.Macro(offer.unit, offer.spell)
     if not macroText then return Empty("the name or spell can't be put in a macro safely", showingResult) end
@@ -195,11 +232,8 @@ local function Arm()
     armed = { name = offer.name, unit = offer.unit, spell = offer.spell, castIds = offer.castIds,
         ghost = offer.ghost, macroText = macroText }
     notArmedReason = nil
-    button.icon:SetTexture(offer.icon or ns.BuffButton.PLACEHOLDER_ICON)
-    -- The first name on the first line (a long whole name is cut short
-    -- there, #264); the whole name below, wrapping. A ghost has released.
-    SetLabels("Resurrect " .. Util.FirstName(offer.name),
-        offer.spell .. " on " .. Util.DisplayName(offer.name) .. (offer.ghost and " (released)" or ""))
+    Dim(nil)
+    ShowMember(offer)
     button:SetShown(true)
 end
 
@@ -213,14 +247,16 @@ local function ScheduleRecheck()
 end
 
 -- Re-arm now (out of combat), and keep looking while there's a reason to:
--- anyone dead, a result showing, a press waiting or a dismissal running out.
+-- someone in your group could die or be resurrected (Resurrect.Watching), a
+-- result showing, a press waiting or a dismissal running out.
 function ResurrectButton.Refresh()
     if not button then return end
     ns.Resurrect.Prune()
-    Arm()
-    if ns.Resurrect.On() and (ns.Resurrect.AnyoneDead() or shownResult or #presses > 0 or Dismissed()) then
+    -- Before the look, so an error in it can't end the re-checks (#640).
+    if ns.Resurrect.On() and (ns.Resurrect.Watching() or shownResult or #presses > 0 or Dismissed()) then
         ScheduleRecheck()
     end
+    Arm()
 end
 
 -- One refresh on the next frame for any number of events now. Nothing
@@ -244,11 +280,24 @@ end
 -- Pressing, and the game's answer
 ------------------------------------------------------------------------
 
+-- The same line goes to chat once, however often the press is repeated:
+-- again only after RESULT_SHOWN_SECONDS without it. By its text, so two
+-- members refused in turn, each put behind the other (#640), fold too.
+local saidInChat = {} -- [text] = when it last came up
+local function SayOnce(text)
+    local now = GetTime()
+    for line, at in pairs(saidInChat) do
+        if now - at >= ResurrectButton.RESULT_SHOWN_SECONDS then saidInChat[line] = nil end
+    end
+    if saidInChat[text] == nil then ns.Print(text) end
+    saidInChat[text] = now
+end
+
 local function ShowResult(text, alsoInChat)
     shownResult = { text = text, shownAt = GetTime() }
     lastResultText = text
     ns.Diag.LogFolded("result", "resurrect", "%s", text)
-    if alsoInChat then ns.Print(text) end
+    if alsoInChat then SayOnce(text) end
 end
 
 local function ForgetPress(press)
@@ -261,10 +310,16 @@ local function ForgetPress(press)
     return false
 end
 
--- No answer in time. A press the game cast nothing for (it found nobody
--- to cast on: the [help] check, say) holds them a moment, so the next
--- press tries the next member; a failed cast gave no reason; a cast that
--- went out but was never answered may have landed.
+-- The game cast nothing for a press (it found nobody to cast on: the [dead]
+-- check, say): they go last a moment, so the next press tries the next.
+local function Ignored(press)
+    ns.Resurrect.NoteRefused(press.name)
+    ShowResult("No answer: the game cast nothing on " .. Util.DisplayName(press.name) .. ".", true)
+end
+
+-- No answer in time. A press the game cast nothing for is Ignored; a failed
+-- cast gave no reason; a cast that went out but was never answered may have
+-- landed.
 local function Unanswered(press)
     if not ForgetPress(press) then return end
     local who = Util.DisplayName(press.name)
@@ -273,8 +328,7 @@ local function Unanswered(press)
     elseif press.sent then
         ShowResult("No word back on " .. press.spell .. " for " .. who .. ".")
     else
-        ns.Resurrect.NoteRefused(press.name)
-        ShowResult("No answer: the game cast nothing on " .. who .. ".", true)
+        Ignored(press)
     end
     ResurrectButton.Refresh()
 end
@@ -303,22 +357,48 @@ local function AddPress()
     return press
 end
 
+-- A new press, with the last one still not sent: the game says a cast is sent
+-- (or refuses it) as the press runs, so after ERROR_ANSWER_SECONDS it cast
+-- nothing. Settled now, or clicking faster than ANSWER_SECONDS would try the
+-- same member for ever (#640).
+local function SettleIgnored()
+    local newest = presses[#presses]
+    if not newest or newest.sent or GetTime() - newest.at <= ResurrectButton.ERROR_ANSWER_SECONDS then return end
+    ForgetPress(newest)
+    Ignored(newest)
+end
+
+-- A press while it's dimmed (#640).
+local function SayWhyNot()
+    ShowResult("Can't resurrect " .. dimmed.who .. ": " .. dimmed.label .. ".")
+    ShowRecentResult()
+end
+
 -- Before the secure action runs, for each half of a left click or a press
 -- of its key: re-arm at the last moment, and note the press (on its down
 -- half, or its up half when no down half came first). If the button holds
 -- someone else by the up half, and nothing went out yet, that's whom the
--- press is about. Any other mouse button has no secure action.
+-- press is about. Any other mouse button has no secure action. Still dimmed
+-- after that look, it has nothing to cast: it says why not, once a press
+-- (#640).
+local dimmedPressSaid = false
 local function OnPreClick(_, mouseButton, isDown)
     if mouseButton ~= "LeftButton" then return end
+    -- The up half of a press held down isn't a new one: it may be the half
+    -- that casts.
+    if isDown == true or not pressFromDownHalf then SettleIgnored() end
     Arm()
     if isDown == true then
         pressFromDownHalf = armed and AddPress() or nil
+        dimmedPressSaid = not armed and dimmed ~= nil
+        if dimmedPressSaid then SayWhyNot() end
         return
     end
     local press = pressFromDownHalf
     pressFromDownHalf = nil
     if not press then
-        if armed then AddPress() end
+        if armed then AddPress() elseif dimmed and not dimmedPressSaid then SayWhyNot() end
+        dimmedPressSaid = false
         return
     end
     if not press.sent and armed and (armed.name ~= press.name or armed.spell ~= press.spell) then
@@ -395,20 +475,22 @@ function ResurrectButton.OnSpellcastSucceeded(unit, castGUID, spellId)
     ResurrectButton.Refresh()
 end
 
-local lastRefusal -- { text, at }: a key held down on the same refusal says it once
+-- Whether a refusal is about them, not you: the buff button's list, or any
+-- text that names the target ("Target has a resurrection pending", "Target
+-- cannot be resurrected", "Target is alive", "Target must be in this
+-- instance": the client's own, docs/forever-facts.md).
+local function AboutThem(kind, text)
+    return kind == "target" or text:lower():find("%f[%a]target%f[%A]") ~= nil
+end
 
 local function ReportRefusal(press, text)
     ForgetPress(press)
     local kind = ns.BuffButton.RefusalKind(text)
     if kind == "cooldown" then return ResurrectButton.Refresh() end
-    -- Only a refusal about them holds them (out of range, out of sight);
-    -- one about you (mana, moving) holds nobody.
-    if kind == "target" then ns.Resurrect.NoteRefused(press.name) end
-    local line = "Couldn't resurrect " .. Util.DisplayName(press.name) .. ": " .. Util.StripChat(text)
-    local repeated = lastRefusal ~= nil and lastRefusal.text == line and GetTime() - lastRefusal.at >= 0
-        and GetTime() - lastRefusal.at < ResurrectButton.RESULT_SHOWN_SECONDS
-    if not repeated then lastRefusal = { text = line, at = GetTime() } end
-    ShowResult(line, not repeated)
+    -- Only a refusal about them puts them last (out of range, out of
+    -- sight); one about you (mana, moving) nobody.
+    if AboutThem(kind, text) then ns.Resurrect.NoteRefused(press.name) end
+    ShowResult("Couldn't resurrect " .. Util.DisplayName(press.name) .. ": " .. Util.StripChat(text), true)
     ResurrectButton.Refresh()
 end
 
@@ -484,6 +566,9 @@ local function ShowTooltip(self)
     if armed then
         GameTooltip:AddLine("Casts " .. armed.spell .. " on " .. Util.DisplayName(armed.name)
             .. "; your target stays as it is. They choose whether to accept it.", r, g, b, true)
+    elseif dimmed then
+        GameTooltip:AddLine("Nobody can be resurrected now (" .. dimmed.label
+            .. "). It lights up by itself when someone can.", r, g, b, true)
     end
     r, g, b = ns.Colours.RGB("text")
     GameTooltip:AddLine("First those who can resurrect, then the tank, then everyone else; the nearest first "
@@ -512,9 +597,12 @@ local function CreateEventFrame()
         INCOMING_RESURRECT_CHANGED = RefreshSoon,
         -- SPELLS_CHANGED needs nothing here: the buff button's handler
         -- refreshes, and its Refresh refreshes this one.
-        -- Into or out of a battleground, onto a mount or a flight path and
-        -- off it: the re-check while anyone is dead is what's relied on
-        -- (#594), these make it sooner.
+        -- Your own death and return (#640), into or out of a battleground,
+        -- onto a mount or a flight path and off it: the re-check is what's
+        -- relied on (#594), these make it sooner.
+        PLAYER_DEAD = RefreshSoon,
+        PLAYER_ALIVE = RefreshSoon,
+        PLAYER_UNGHOST = RefreshSoon,
         ZONE_CHANGED_NEW_AREA = RefreshSoon,
         PLAYER_MOUNT_DISPLAY_CHANGED = RefreshSoon,
         PLAYER_CONTROL_LOST = RefreshSoon,
@@ -593,7 +681,10 @@ function ResurrectButton.StatusLines()
         out[#out + 1] = "resurrect macro: " .. armed.macroText
     else
         out[#out + 1] = "resurrect: " .. tostring(notArmedReason or "nobody to resurrect")
+            .. (dimmed and " (shown dimmed)" or "")
     end
+    -- Each dead member and why (#640).
+    for _, line in ipairs(ns.Resurrect.Lines()) do out[#out + 1] = "resurrect: " .. line end
     out[#out + 1] = ResurrectButton.LastResultLine()
     return out
 end
