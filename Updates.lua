@@ -137,7 +137,7 @@ end
 local function Heard(now)
     local byName = {}
     for name, mate in pairs(ns.GuildLead.Mates()) do
-        if type(mate) == "table" and Recent(mate.seen, now) then
+        if type(name) == "string" and type(mate) == "table" and Recent(mate.seen, now) then
             local version = NewerThanOurs(mate.version)
             if version then byName[name] = { version = version, seen = mate.seen } end
         end
@@ -191,8 +191,9 @@ end
 
 -- Bring the saved version up to date with what has been heard, and return
 -- it, or nil when no newer version is known. What was heard last wins, even
--- when it's the lower of the two: a false version is then forgotten as soon
--- as a true one is heard.
+-- when it's the lower of the two, so a false version goes once those who said
+-- it no longer count (they said another, or REMEMBER passed) and a true one
+-- is heard.
 function Updates.Remember()
     if type(ns.db) ~= "table" then return nil end
     local now = ns.GuildLead.Now()
@@ -313,7 +314,7 @@ function Updates.OnLogin(isReload)
     local function Tick(first)
         if run ~= mine then return end
         C_Timer.After(Updates.EVERY, ns.Diag.Wrap(Tick))
-        if not first then Updates.SayHello() end
+        if not first then ScheduleHello() end -- after a random wait too: groups form for many at once
         Updates.Check()
     end
     C_Timer.After(Updates.LOGIN_WAIT, ns.Diag.Wrap(function() Tick(true) end))

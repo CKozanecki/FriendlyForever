@@ -297,6 +297,19 @@ describe("A newer version is out (#641)", function()
             noErrors(ns)
         end)
 
+        it("a guild memory damaged while you play raises no error", function()
+            local ns = boot({ group = false })
+            wow.fire("GUILD_ROSTER_UPDATE")
+            checkIn("Ann-Vale", NEWER)
+            local mates = ns.GuildLead.Memory().mates -- the live one
+            for _, key in ipairs({ 5, true }) do mates[key] = { version = NEWER, seen = _G.time() } end
+            wow.advance(ns.Updates.LOGIN_WAIT)
+            ns.Updates.StatusLine()
+            logout()
+            assert.are.equal(0, said(), "a damaged entry is nobody")
+            noErrors(ns)
+        end)
+
         it("players on your ignore list don't count", function()
             local ns = boot()
             ns.Ignore.Add("Ann Vale")
@@ -476,11 +489,41 @@ describe("A newer version is out (#641)", function()
 
         it("says it every hour, on the raid's route in a raid", function()
             local ns = boot({ before = function() wow.setGroup("raid", PARTY) end })
-            wow.advance(ns.Updates.HELLO_WAIT_MAX)
+            wow.advance(60)
             assert.are.equal(1, #hellos())
             wow.advance(3 * HOUR)
             assert.are.equal(4, #hellos())
             for _, m in ipairs(hellos()) do assert.are.equal("RAID", m.channel) end
+            noErrors(ns)
+        end)
+
+        it("keeps the gap between the hourly one and one for someone joining just before it", function()
+            local ns = boot({ group = false })
+            ns.Updates.random = function() return 0 end
+            wow.advance(HOUR + ns.Updates.LOGIN_WAIT - 10) -- 10 s before the hourly one
+            wow.setGroup("party", PARTY)
+            wow.fire("GROUP_ROSTER_UPDATE")
+            wow.advance(ns.Updates.HELLO_WAIT_MIN)
+            assert.are.equal(1, #hellos())
+            wow.advance(ns.Updates.HELLO_GAP - 1)
+            assert.are.equal(1, #hellos(), "under the gap")
+            wow.advance(ns.Updates.HELLO_WAIT_MIN + 11)
+            assert.are.equal(2, #hellos(), "then the hourly one")
+        end)
+
+        it("each copy's version is one debug line, until it changes", function()
+            local ns = boot({ db = { debug = true } })
+            local function lines()
+                local n = 0
+                for _, line in ipairs(ns.db.diagLog) do
+                    if line:find("Ann-Vale runs Friendly Forever", 1, true) then n = n + 1 end
+                end
+                return n
+            end
+            for _ = 1, 5 do hello("Ann-Vale", TOC) end
+            assert.are.equal(1, lines())
+            hello("Ann-Vale", NEWER)
+            assert.are.equal(2, lines())
         end)
 
         it("sends none inside an instance, when the game won't say, in lockdown or unreadable groups (black)", function()
