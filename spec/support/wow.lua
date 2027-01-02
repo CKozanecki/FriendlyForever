@@ -140,7 +140,7 @@ function methods:SetAttribute(key, value)
     self.attributes[key] = value
 end
 function methods:GetAttribute(key) return self.attributes and self.attributes[key] end
-function methods:RegisterForClicks(...) self.clicks = { ... } end
+function methods:RegisterForClicks(...) guardProtected(self, "RegisterForClicks"); self.clicks = { ... } end
 function methods:SetAlpha(a) self.alpha = a end
 function methods:GetAlpha() return self.alpha or 1 end
 function methods:IsShown() return self.shown end
@@ -152,11 +152,13 @@ local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5,
     FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
 function methods:SetFrameStrata(strata)
     assert(STRATA[strata], "SetFrameStrata: unknown strata " .. tostring(strata))
+    guardProtected(self, "SetFrameStrata")
     self.strata = strata
 end
 function methods:GetFrameStrata() return self.strata end
 function methods:SetFrameLevel(level)
     assert(type(level) == "number", "SetFrameLevel needs a number")
+    guardProtected(self, "SetFrameLevel")
     self.level = math.max(0, level)
 end
 function methods:GetFrameLevel() return self.level end
@@ -304,6 +306,12 @@ function methods:SetPoint(point, relativeTo, relativePoint, x, y)
     end
     self.points[#self.points + 1] = anchor
 end
+-- Both opposite corners of relativeTo (the parent, unless given).
+function methods:SetAllPoints(relativeTo)
+    guardAnchors(self, "SetAllPoints")
+    local to = type(relativeTo) == "table" and relativeTo or self.parent
+    self.points = { { "TOPLEFT", to, "TOPLEFT", 0, 0 }, { "BOTTOMRIGHT", to, "BOTTOMRIGHT", 0, 0 } }
+end
 function methods:ClearAllPoints() guardAnchors(self, "ClearAllPoints"); self.points = nil end
 function methods:GetNumPoints() return self.points and #self.points or 0 end
 -- point, relativeTo, relativePoint, x, y of the index-th anchor (default 1).
@@ -315,9 +323,35 @@ function methods:GetPoint(index)
     if not a then error("invalid anchor index " .. tostring(index or 1), 2) end
     return a[1], a[2], a[3], a[4], a[5]
 end
-function methods:EnableKeyboard(on) self.keyboard = on and true or false end
-function methods:EnableMouseWheel(on) self.mouseWheel = on and true or false end
-function methods:EnableMouse(on) self.mouse = on and true or false end
+function methods:EnableKeyboard(on) guardProtected(self, "EnableKeyboard"); self.keyboard = on and true or false end
+function methods:EnableMouseWheel(on)
+    guardProtected(self, "EnableMouseWheel")
+    self.mouseWheel = on and true or false
+end
+function methods:EnableMouse(on) guardProtected(self, "EnableMouse"); self.mouse = on and true or false end
+-- Dragging a frame (#656): frame.moving while it follows the mouse.
+function methods:StartMoving() guardProtected(self, "StartMoving"); self.moving = true end
+function methods:StartSizing() guardProtected(self, "StartSizing"); self.moving = true end
+function methods:StopMovingOrSizing() guardProtected(self, "StopMovingOrSizing"); self.moving = false end
+function methods:RegisterForDrag(...) guardProtected(self, "RegisterForDrag"); self.drag = { ... } end
+function methods:SetScale(scale) guardProtected(self, "SetScale"); self.scale = scale end
+function methods:GetScale() return self.scale or 1 end
+-- The rest of the guarded calls keep nothing the specs read.
+for _, name in ipairs({ "SetClampedToScreen", "SetHitRectInsets", "SetID", "SetToplevel", "Raise", "Lower" }) do
+    methods[name] = function(self) guardProtected(self, name) end
+end
+-- A new parent is refused for a protected frame or part of one, and onto one
+-- made from a secure template, or onto its parts. Not onto a frame that only
+-- holds one, as UIParent does.
+function methods:SetParent(parent)
+    guardAnchors(self, "SetParent")
+    local f = parent
+    while M.state.inCombat and type(f) == "table" do
+        if f.protected then error("SetParent onto a protected frame, or part of one, in combat") end
+        f = f.parent
+    end
+    self.parent = parent
+end
 function methods:SetPropagateKeyboardInput(on)
     if M.state.inCombat then error("SetPropagateKeyboardInput is protected in combat") end
     self.propagate = on and true or false
@@ -1344,6 +1378,22 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         API_Region_IsProtected). Moving a child, text
 --                         line or texture of a secure frame is refused too: no
 --                         source says either way, so the harder side.
+--   Other protected calls (#656): StartMoving, StartSizing,
+--                         StopMovingOrSizing, SetScale, SetFrameStrata,
+--                         SetFrameLevel, Raise, Lower, SetToplevel,
+--                         EnableKeyboard, EnableMouse, EnableMouseWheel,
+--                         RegisterForClicks, SetClampedToScreen,
+--                         SetHitRectInsets and SetID are refused
+--                         (IsProtectedFunction in Blizzard's API docs;
+--                         docs/forever-facts.md). SetParent and SetAllPoints
+--                         are flagged too, and refused as SetPoint is
+--                         (SetParent onto a secure frame or its parts as
+--                         well, though not onto one that only holds it).
+--                         RegisterForDrag is documented without the flag and
+--                         refused anyway, the harder side. SetMovable,
+--                         SetUserPlaced and SetAlpha are allowed.
+--                         Not modelled: combat doesn't end a drag by itself
+--                         (unconfirmed whether the game's does).
 --   Addon messages (#32): C_ChatInfo.RegisterAddonMessagePrefix and
 --                         SendAddonMessage answer with the 10.2.7+ result codes
 --                         (Enum.*Result). The game's throttle is a burst of 10
