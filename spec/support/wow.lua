@@ -340,10 +340,16 @@ function methods:GetScale() return self.scale or 1 end
 for _, name in ipairs({ "SetClampedToScreen", "SetHitRectInsets", "SetID", "SetToplevel", "Raise", "Lower" }) do
     methods[name] = function(self) guardProtected(self, name) end
 end
--- A new parent is refused for a protected frame or part of one, and onto one.
+-- A new parent is refused for a protected frame or part of one, and onto one
+-- made from a secure template, or onto its parts. Not onto a frame that only
+-- holds one, as UIParent does.
 function methods:SetParent(parent)
     guardAnchors(self, "SetParent")
-    if type(parent) == "table" then guardAnchors(parent, "SetParent onto") end
+    local f = parent
+    while M.state.inCombat and type(f) == "table" do
+        if f.protected then error("SetParent onto a protected frame, or part of one, in combat") end
+        f = f.parent
+    end
     self.parent = parent
 end
 function methods:SetPropagateKeyboardInput(on)
@@ -1381,7 +1387,8 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         (IsProtectedFunction in Blizzard's API docs;
 --                         docs/forever-facts.md). SetParent and SetAllPoints
 --                         are flagged too, and refused as SetPoint is
---                         (SetParent onto a protected frame as well).
+--                         (SetParent onto a secure frame or its parts as
+--                         well, though not onto one that only holds it).
 --                         RegisterForDrag is documented without the flag and
 --                         refused anyway, the harder side. SetMovable,
 --                         SetUserPlaced and SetAlpha are allowed.

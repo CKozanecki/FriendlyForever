@@ -41,6 +41,22 @@ describe("The simulated client's other protected calls in combat (#656)", functi
         assert.is_false((pcall(other.SetParent, other, button)))
         assert.are.equal(_G.UIParent, other:GetParent())
         assert.is_true(call(other, "SetScale"))
+        -- UIParent holds the button, and still takes new children in combat.
+        assert.is_true((pcall(other.SetParent, other, _G.UIParent)))
+    end)
+
+    it("refuses re-anchoring or re-parenting a secure button's own text and textures (black)", function()
+        local parts = { button:CreateFontString(), button:CreateTexture() }
+        wow.enterCombat()
+        for _, part in ipairs(parts) do
+            assert.is_false((pcall(part.SetAllPoints, part, button)))
+            assert.is_false((pcall(part.SetParent, part, _G.UIParent)))
+        end
+        wow.leaveCombat()
+        for _, part in ipairs(parts) do
+            part:SetAllPoints(button)
+            part:SetParent(_G.UIParent)
+        end
     end)
 
     it("anchors to the given frame's corners with SetAllPoints (white)", function()
@@ -120,6 +136,24 @@ describe("Dragging the buff button into a fight (#656)", function()
         ns.ResurrectButton.Refresh = function() refreshes = refreshes + 1 end
         ns.BuffButton.OnCombatEnd()
         assert.is_true(refreshes > 0)
+        assert.is_false(button.moving)
+    end)
+
+    it("doesn't start a drag in combat, and does again after (black)", function()
+        wow.run(button, "OnDragStop")
+        wow.enterCombat()
+        wow.run(button, "OnDragStart")
+        assert.is_false(button.moving)
+        assert.are.same({}, wow.errors)
+        wow.leaveCombat()
+        wow.run(button, "OnDragStart")
+        assert.is_true(button.moving)
+    end)
+
+    it("doesn't drag a locked button whose drag is still registered (black)", function()
+        wow.run(button, "OnDragStop")
+        ns.db.buffBack.unlocked = false
+        wow.run(button, "OnDragStart")
         assert.is_false(button.moving)
     end)
 
