@@ -77,6 +77,52 @@ describe("Dragging the buff button into a fight (#656)", function()
         assert.are.same({}, wow.errors)
     end)
 
+    -- The resurrect button's own handler may run first: nothing of the drag
+    -- may show it again in the fight.
+    it("doesn't refresh the resurrect button as the fight starts (black)", function()
+        local refreshes = 0
+        local real = ns.ResurrectButton.Refresh
+        ns.ResurrectButton.Refresh = function() refreshes = refreshes + 1; return real() end
+        ns.BuffButton.OnCombatStart()
+        assert.are.equal(0, refreshes)
+        assert.is_false(button.moving)
+    end)
+
+    it("ends the drag after the fight when combat locked the button before the event (black)", function()
+        wow.state.inCombat = true
+        wow.fire("PLAYER_REGEN_DISABLED")
+        assert.is_true(button.moving, "nothing protected can be called")
+        wow.run(button, "OnDragStop")
+        assert.are.same({}, wow.errors)
+        local refreshes = 0
+        local real = ns.ResurrectButton.Refresh
+        ns.ResurrectButton.Refresh = function() refreshes = refreshes + 1; return real() end
+        wow.leaveCombat()
+        assert.is_false(button.moving)
+        assert.is_true(refreshes > 0)
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("does at the fight's start what the release does: not user-placed, the result line placed (white)", function()
+        local placed
+        button.SetUserPlaced = function(_, on) placed = on end
+        button.bottom, _G.UIParent.bottom = 10, 0
+        wow.enterCombat()
+        assert.is_false(placed)
+        assert.are.equal("BOTTOM", (button.result:GetPoint()), "the line goes above a button at the bottom")
+    end)
+
+    it("places the resurrect button after ending a drag the fight's start couldn't (white)", function()
+        wow.state.inCombat = true
+        ns.BuffButton.OnCombatStart()
+        wow.state.inCombat = false
+        local refreshes = 0
+        ns.ResurrectButton.Refresh = function() refreshes = refreshes + 1 end
+        ns.BuffButton.OnCombatEnd()
+        assert.is_true(refreshes > 0)
+        assert.is_false(button.moving)
+    end)
+
     it("leaves a finished drag alone when a fight starts (black)", function()
         wow.run(button, "OnDragStop")
         local stops = 0

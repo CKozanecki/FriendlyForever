@@ -1075,31 +1075,36 @@ function BuffButton.Refresh()
     ns.ResurrectButton.Refresh()
 end
 
--- A fight is starting: empty the button while the game still allows it, so
--- nothing armed for the world outside the fight is cast in it.
 -- A drag of the unlocked button in progress. The game protects
 -- StopMovingOrSizing on a secure button, so a drag a fight starts during
--- ends here, before combat locks it, not at the mouse's release (#656).
+-- ends before combat locks it, not at the mouse's release (#656).
 local moving = false
 local function EndDrag()
     moving = false
     button:StopMovingOrSizing()
     -- Our saved position is the one to use, not the game's layout cache.
     button:SetUserPlaced(false)
-    -- The result line goes above the button at the screen's bottom (#645),
-    -- and the resurrect button hangs from this one: above it, or below it
-    -- where the screen's top leaves no room (#606).
+    -- The result line goes above the button at the screen's bottom (#645).
     BuffButton.PlaceResult()
-    ns.ResurrectButton.Refresh()
 end
 
+-- A fight is over. A drag its start couldn't end, because combat had locked
+-- the button already, ends now (#656).
+function BuffButton.OnCombatEnd()
+    if moving then EndDrag() end
+    -- Places the resurrect button too.
+    BuffButton.Refresh()
+end
+
+-- A fight is starting: empty the button while the game still allows it, so
+-- nothing armed for the world outside the fight is cast in it.
 function BuffButton.OnCombatStart()
     ns.BuffMode.OnCombatStart()
     ns.PassersBy.Watch(true) -- (#521)
     chosenName = nil
     ForgetForm("a fight started") -- (#495)
     if not button then return end
-    if moving then EndDrag() end
+    if moving and not InCombatLockdown() then EndDrag() end
     Empty("in combat: the button is empty until the fight ends", false)
 end
 
@@ -1914,7 +1919,7 @@ local function CreateEventFrame()
         PLAYER_CONTROL_LOST = RefreshSoon,
         PLAYER_CONTROL_GAINED = RefreshSoon,
         PLAYER_REGEN_DISABLED = BuffButton.OnCombatStart,
-        PLAYER_REGEN_ENABLED = BuffButton.Refresh,
+        PLAYER_REGEN_ENABLED = BuffButton.OnCombatEnd,
         SPELLS_CHANGED = OnSpellsChanged,
         -- Into or out of a form: whether buff mode's key waits (#452). A
         -- press re-reads the form anyway; this keeps the button's words right.
@@ -1971,8 +1976,13 @@ function BuffButton.Create()
         end
     end)
     button:SetScript("OnDragStop", function()
-        -- In combat the fight's start has ended the drag (OnCombatStart).
-        if not InCombatLockdown() then EndDrag() end
+        -- In combat the fight's start has ended the drag, or its end will.
+        if InCombatLockdown() then return end
+        EndDrag()
+        -- The resurrect button hangs from this one: above it, or below it
+        -- where the screen's top leaves no room (#606). Only here and after
+        -- a fight: at a fight's start it would show its placeholder again.
+        ns.ResurrectButton.Refresh()
     end)
     button:SetScript("OnEnter", ShowTooltip)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)

@@ -1375,15 +1375,16 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --   Other protected calls (#656): StartMoving, StartSizing,
 --                         StopMovingOrSizing, SetScale, SetFrameStrata,
 --                         SetFrameLevel, Raise, Lower, SetToplevel,
---                         EnableKeyboard, SetClampedToScreen, SetHitRectInsets
---                         and SetID are refused (IsProtectedFunction in
---                         Blizzard's SimpleFrameAPIDocumentation.lua).
---                         SetParent and SetAllPoints move a frame, so they're
---                         refused as SetPoint is (SetParent onto a protected
---                         frame too). EnableMouse, EnableMouseWheel,
---                         RegisterForClicks and RegisterForDrag are refused
---                         with no source either way, the harder side.
---                         SetMovable, SetUserPlaced and SetAlpha aren't.
+--                         EnableKeyboard, EnableMouse, EnableMouseWheel,
+--                         RegisterForClicks, SetClampedToScreen,
+--                         SetHitRectInsets and SetID are refused
+--                         (IsProtectedFunction in Blizzard's API docs;
+--                         docs/forever-facts.md). SetParent and SetAllPoints
+--                         are flagged too, and refused as SetPoint is
+--                         (SetParent onto a protected frame as well).
+--                         RegisterForDrag is documented without the flag and
+--                         refused anyway, the harder side. SetMovable,
+--                         SetUserPlaced and SetAlpha are allowed.
 --                         Not modelled: combat doesn't end a drag by itself
 --                         (unconfirmed whether the game's does).
 --   Addon messages (#32): C_ChatInfo.RegisterAddonMessagePrefix and
