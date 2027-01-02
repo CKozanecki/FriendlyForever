@@ -16,7 +16,9 @@ Closes #
 - [ ] Any safety-critical code (casting, secret values, saved settings) was mutation-checked: each new or changed line changed, a test failed, the file restored, and every mutation with its result listed below. Say "none" if there is none ([what counts](https://github.com/CKozanecki/FriendlyForever/blob/main/CONTRIBUTING.md#review-loops))
 - [ ] New or changed behavior has a test in `spec/`, and changed spec files name their issue (`-- Spec: #27`)
 - [ ] Checked the latest Forever patch notes and hotfixes for the game APIs this touches, and cited what I found (or "no relevant change since <date>"): [Specs and traceability](https://github.com/CKozanecki/FriendlyForever/blob/main/CONTRIBUTING.md#specs-and-traceability). Say "no game API touched" if none
-- [ ] Tried in game (say where: beta, stress test, live) and what was checked:
+
+<!-- Optional information, never a condition (CONTRIBUTING.md's Unconfirmed game facts): if anyone tried it in game, say where (beta, stress test, live) and what was checked. -->
+Tried in game (optional):
 
 ## Release
 
