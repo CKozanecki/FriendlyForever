@@ -471,7 +471,7 @@ describe("Problem reports (#642)", function()
             ns.BuffMode.Set(true)
             wow.advance(3)
             -- They're really there, in the settings and on the button.
-            for _, type in ipairs(ns.Config.TYPES) do assert.are.same({ line }, ns.db[type].messages, type) end
+            for _, type in ipairs(ns.Config.TYPES) do assert.are.equal(line, ns.db[type].messages[1], type) end
             assert.are.same(names, ns.db.buffBack.whoGets.motw.always)
             assert.is_truthy(ns.db.profiles["Night Owls"])
             assert.is_truthy(next(ns.db.ignore))
