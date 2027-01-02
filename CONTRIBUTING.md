@@ -38,6 +38,17 @@ Every change can be traced from its spec to its code, tests, pull request and re
 - **Changelog** entries are bullets, one per change, and end with the issues they come from: `(#27)`, or `(#27, #52)` for several. A pull request adds its note as a file of its own, never in `CHANGELOG.md`: [Changelog notes](#changelog-notes) below. The release notes on CurseForge leave the tags out.
 - **Releases:** the Release workflow creates the GitHub release for each tag. Its notes are that version's changelog section without the issue tags, the same notes CurseForge shows. The changelog's tags trace each entry to its issues, and squash-merge titles trace each commit to its pull request.
 
+### Unconfirmed game facts
+
+**No ticket for each unconfirmed game fact, and no in-game pass for a release** (the owner, 2027-01-02, #637). This is the one place the rule is written; everything else links here.
+
+- **A question about the game is answered by research** (the owner, 2027-01-02): lightweight research agents read what bears on it (Blizzard's Forever UI code, the API docs, Forever's spell and item data, patch notes, hotfixes and guides) and bring back an answer with its evidence. Claude's are `haiku` subagents ([CLAUDE.md](CLAUDE.md#models-and-effort)). A guess is never written down as an answer.
+- **If a question is still unanswered after that,** note what was searched. The code takes the pessimistic side and must work whichever way the fact turns out. A feature that depends on the fact still works when it turns out false: it falls back, and never goes silent.
+- **Write it down:** the fact, its source and that choice go in [`docs/forever-facts.md`](docs/forever-facts.md) and, where the simulated client models it, in the ASSUMPTIONS block of `spec/support/wow.lua`, with what was searched if it's still unanswered. No ticket is filed.
+- **The one exception:** file a ticket (labelled `quality`) to check something in game only when the answer needs the owner to run a game-testing agent: research can't settle it, and the code can't be made safe or useful either way. The ticket says why, and exactly what to run.
+- **Releases** never wait for, or ask for, an in-game test pass.
+- **Still issues:** a bug, and a fact that a patch changes (the Patch notes watcher files those).
+
 ### Changelog notes
 
 Each pull request with a change players (or the release) should hear about writes its note as a file of its own, so two pull requests never edit the same lines (#261). This is the one place the rule is written; everything else links here.
@@ -207,7 +218,7 @@ The **UI simulator** workflow loads the packaged addon in [wow-ui-sim](https://g
 
 ## Releasing (maintainer)
 
-[docs/launch-day-runbook.md](docs/launch-day-runbook.md) is the ordered in-game test pass (from #50), completed on launch day, and the steps to 1.0.0.
+[docs/launch-day-runbook.md](docs/launch-day-runbook.md) is the ordered in-game test pass (from #50), completed on launch day, and the steps to 1.0.0. It is a record of that pass: no later release waits for or asks for one ([Unconfirmed game facts](#unconfirmed-game-facts)).
 
 0.8.0 was the first file on CurseForge and 1.0.0 is the launch release. A tag uploads as a normal release; the packager marks a file alpha or beta only when its tag contains that word, and the Release workflow accepts only a tag that is exactly `v` plus the TOC version. No beta route is set up yet.
 
