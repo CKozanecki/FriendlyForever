@@ -104,6 +104,32 @@ describe("The buff button while you're dead (#654)", function()
         assert.is_false(ns.PassersBy.Waiting())
     end)
 
+    -- Solo with "Offer my own buffs when I'm not in a group" off, nothing of
+    -- yours is looked at, so only the dead check keeps it from being done.
+    it("leaves the campfire's buff mode on while you're dead, and offers the passer-by after (black)", function()
+        ns = wow.boot({ autoBuffMode = true, noBuffMode = true, before = function(state)
+            state.class = "DRUID"
+            state.knownSpells = { [MOTW_1] = true, [MOTW] = true }
+        end })
+        button = ns.BuffButton.Frame()
+        for _, field in ipairs({ "autoOnJoin", "autoOnDeath", "autoOnBuffed", "autoOnMissing" }) do
+            ns.db.buffBack[field] = false
+        end
+        ns.db.buffBack.soloOwnBuffs = false
+        ns.db.buffBack.passersBy = true
+        stranger("nameplate1", "Bob")
+        wow.gainBuff({ spellId = 1232234, name = "Cozy Fire" })
+        assert.is_true(ns.BuffMode.IsAuto(), "the campfire turned it on")
+        die()
+        wow.advance(30) -- past the re-checks
+        assert.is_true(ns.BuffMode.IsAuto())
+        wow.resurrect()
+        wow.advance(1)
+        assert.is_true(ns.BuffMode.IsAuto())
+        assert.matches("Bob Stone", macro(), 1, true)
+        assert.are.same({}, wow.errors)
+    end)
+
     for _, atHealer in ipairs({ false, true }) do
         it("offers the favour again once you're alive" .. (atHealer and " as a ghost's return" or "")
             .. " (black)", function()

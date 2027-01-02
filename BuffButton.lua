@@ -1885,14 +1885,14 @@ local function CreateEventFrame()
         -- Into or out of a rested place, where weapon buffs (#449) and your
         -- food (#544) aren't offered.
         PLAYER_UPDATE_RESTING = RefreshSoon,
-        -- On or off a mount, onto a flight path or off it, where the button
-        -- hides (#589). These are documented on Forever, but that they fire
-        -- then is unconfirmed (#594): the re-check every few seconds is what's
-        -- relied on, and these only make it sooner.
         -- Your own death and return (#654), as the resurrect button hears them.
         PLAYER_DEAD = RefreshSoon,
         PLAYER_ALIVE = RefreshSoon,
         PLAYER_UNGHOST = RefreshSoon,
+        -- On or off a mount, onto a flight path or off it, where the button
+        -- hides (#589). These are documented on Forever, but that they fire
+        -- then is unconfirmed (#594): the re-check every few seconds is what's
+        -- relied on, and these only make it sooner.
         PLAYER_MOUNT_DISPLAY_CHANGED = RefreshSoon,
         PLAYER_CONTROL_LOST = RefreshSoon,
         PLAYER_CONTROL_GAINED = RefreshSoon,
