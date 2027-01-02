@@ -36,9 +36,11 @@ describe("The simulated client's other protected calls in combat (#656)", functi
 
     it("refuses scaling a frame that holds a secure button, and parenting onto the button (black)", function()
         local other = _G.CreateFrame("Frame", nil, _G.UIParent)
+        local child = _G.CreateFrame("Frame", nil, button)
         wow.enterCombat()
         assert.is_false(call(parent, "SetScale"))
         assert.is_false((pcall(other.SetParent, other, button)))
+        assert.is_false((pcall(other.SetParent, other, child)))
         assert.are.equal(_G.UIParent, other:GetParent())
         assert.is_true(call(other, "SetScale"))
         -- UIParent holds the button, and still takes new children in combat.
