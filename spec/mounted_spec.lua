@@ -1,4 +1,4 @@
--- Spec: #589
+-- Spec: #589, #594
 -- While you're mounted or on a flight path, the buff button offers nothing
 -- that would take you off your mount: no favour, no group buff, none of your
 -- own, no request, no passer-by, no shift back into your form. Buff mode's
@@ -265,6 +265,34 @@ describe("No offers while you're mounted (#589)", function()
                 wow.fire(case[4] or case[1])
                 wow.advance(0)
                 assert.is_true(button:IsShown(), case[1] .. ": back")
+            end
+        end)
+
+        -- #594: which of these fire, and when, isn't known on Forever; in
+        -- retail UnitOnTaxi still says no as PLAYER_CONTROL_LOST fires at
+        -- takeoff, and may still say yes at PLAYER_CONTROL_GAINED.
+        it("an event that comes before the game's answer changes: a press before the next look casts nothing, and the "
+            .. "re-check hides it, and brings it back (#594)", function()
+            boot()
+            everything()
+            for _, case in ipairs({
+                { "onTaxi", "you're on a flight path", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED" },
+                { "mounted", "you're mounted", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_MOUNT_DISPLAY_CHANGED" },
+            }) do
+                wow.fire(case[3]) -- still on foot, as the game tells it
+                wow.advance(0)
+                assert.is_true(button:IsShown(), case[1])
+                wow.state[case[1]] = true
+                assert.are.equal(0, pressBoth(), case[1] .. ": a press before the re-check casts nothing")
+                wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+                assert.is_true(hiddenFor(case[2]))
+                wow.fire(case[4]) -- still riding, as the game tells it
+                wow.advance(0)
+                assert.is_true(hiddenFor(case[2]))
+                wow.state[case[1]] = false
+                wow.advance(ns.BuffButton.RECHECK_SECONDS + 1)
+                assert.is_true(button:IsShown(), case[1] .. ": back on the re-check")
+                assert.is_truthy(clickMacro())
             end
         end)
 

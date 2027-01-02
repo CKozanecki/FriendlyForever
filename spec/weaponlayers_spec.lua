@@ -1,10 +1,10 @@
--- Spec: #619
+-- Spec: #619, #620
 -- Two weapon buffs per hand where Forever stacks them: each hand has a stone
 -- or oil layer and an imbue layer (a poison, a shaman's imbue, a warlock's
 -- Firestone or Spellstone), each chosen on its own. A hand with one layer is
--- offered its missing layer only where Blizzard says the two share a hand,
--- and nothing where they don't or the layers can't be told apart (fail
--- closed). A warlock carrying no Firestone or Spellstone is offered its
+-- offered its missing layer, whatever the pair (the owner, #620), and nothing
+-- over an enchant the addon doesn't know or when the layers can't be told
+-- apart (fail closed). A warlock carrying no Firestone or Spellstone is offered its
 -- Create spell, which buff mode's key may cast; the stone itself is used by a
 -- click only (#544). Old settings, one kind per hand, load cleanly.
 local wow = require("spec.support.wow")
@@ -12,15 +12,6 @@ local wow = require("spec.support.wow")
 local W = wow.WEAPON
 local ROCKBITER_6 = 16316
 local CREATE_FIRESTONE, CREATE_SPELLSTONE = 17953, 17728
-
--- The pairs Blizzard's deep dives name (docs/forever-facts.md, "Two weapon
--- buffs on one hand"): [imbue's class] = the stones and oils it shares a
--- hand with. Anything else doesn't stack (the owner, #619).
-local NAMED = {
-    SHAMAN = { sharpening = true, weightstone = true, wizardOil = true },
-    ROGUE = { sharpening = true, weightstone = true },
-    WARLOCK = { wizardOil = true },
-}
 -- Each class's imbue here, the item or spell it is, and its enchant.
 local IMBUES = {
     SHAMAN = { kind = "rockbiter", enchant = 1664, macro = "/cast [@player,nodead] Rockbiter Weapon\n/use 16" },
@@ -83,55 +74,39 @@ describe("Two weapon buffs per hand (#619)", function()
     describe("every layer combination (white)", function()
         for class, imbue in pairs(IMBUES) do
             for stoneKey, stone in pairs(STONES) do
-                local stacks = NAMED[class][stoneKey] == true
                 local pair = class .. "'s " .. imbue.kind .. " with " .. stoneKey
+                local useStone = "/use item:" .. stone.item .. "\n/use 16"
 
-                it(pair .. ": both bare, the imbue first, then the stone or oil only if they share the hand", function()
+                it(pair .. ": both bare, the imbue first, then the stone or oil, and both stay", function()
                     bootPair(class, stoneKey)
                     assert.are.equal(imbue.macro, macro(), "the imbue first")
                     press()
                     assert.are.equal(imbue.enchant, wow.enchantOn(16, "imbue").id)
                     settle()
-                    if stacks then
-                        assert.are.equal("/use item:" .. stone.item .. "\n/use 16", macro())
-                        press()
-                        assert.are.equal(stone.enchant, wow.enchantOn(16, "stone").id)
-                        assert.are.equal(imbue.enchant, wow.enchantOn(16, "imbue").id, "both on the hand")
-                    else
-                        assert.is_nil(macro(), "it would replace the imbue")
-                        assert.matches("doesn't share it with", why(), 1, true)
-                    end
+                    assert.are.equal(useStone, macro())
+                    press()
+                    assert.are.equal(stone.enchant, wow.enchantOn(16, "stone").id)
+                    assert.are.equal(imbue.enchant, wow.enchantOn(16, "imbue").id, "both on the hand")
                     settle()
                     assert.is_nil(macro(), "nothing more")
                     assert.are.same({}, wow.errors)
                 end)
 
-                it(pair .. ": a stone or oil already on, the imbue only if they share the hand", function()
+                it(pair .. ": a stone or oil already on, the imbue beside it", function()
                     bootPair(class, stoneKey, function(s)
                         s.weaponEnchants[16] = { id = stone.enchant, expires = 1e9, charges = 0 }
                     end)
-                    if stacks then
-                        assert.are.equal(imbue.macro, macro())
-                        press()
-                        assert.are.equal(stone.enchant, wow.enchantOn(16, "stone").id, "the stone or oil kept")
-                    else
-                        assert.is_nil(macro())
-                        assert.matches("doesn't share it with " .. ns.WeaponBuffs.KINDS[imbue.kind].label, why(), 1,
-                            true)
-                        assert.are.equal(0, #wow.applied)
-                    end
+                    assert.are.equal(imbue.macro, macro())
+                    press()
+                    assert.are.equal(imbue.enchant, wow.enchantOn(16, "imbue").id)
+                    assert.are.equal(stone.enchant, wow.enchantOn(16, "stone").id, "the stone or oil kept")
                 end)
 
-                it(pair .. ": the imbue already on, the stone or oil only if they share the hand", function()
+                it(pair .. ": the imbue already on, the stone or oil beside it", function()
                     bootPair(class, stoneKey, function(s)
                         s.weaponImbues[16] = { id = imbue.enchant, expires = 1e9, charges = 0 }
                     end)
-                    if stacks then
-                        assert.are.equal("/use item:" .. stone.item .. "\n/use 16", macro())
-                    else
-                        assert.is_nil(macro())
-                        assert.matches("doesn't share it", why(), 1, true)
-                    end
+                    assert.are.equal(useStone, macro())
                 end)
             end
         end
@@ -145,6 +120,9 @@ describe("Two weapon buffs per hand (#619)", function()
                 s.weaponEnchants[16] = { id = 9999, expires = 1e9, charges = 0 }
             end)
             assert.is_nil(macro(), "an unknown stone or oil shares it with nothing")
+            wow.state.weaponImbues[16] = { id = 1664, expires = 1e9, charges = 0 }
+            ns.db.buffBack.weaponMain = "none"
+            assert.is_nil(why(), "your imbue is on: nothing to say about the other layer")
         end)
 
         it("gives each hand its own layers: a rogue's off hand too", function()
@@ -156,17 +134,7 @@ describe("Two weapon buffs per hand (#619)", function()
             ns.WeaponBuffs.Next(out)
             local seen = {}
             for _, offer in ipairs(out) do seen[#seen + 1] = offer.slot .. " " .. offer.spell end
-            -- Mana oil shares no hand with a poison: it isn't listed beside one.
-            assert.are.same({ "16 Deadly Poison", "16 Sharpening stone", "17 Instant Poison" }, seen)
-        end)
-
-        it("leaves the stone or oil to wait when an imbue the same look offers wouldn't share the hand", function()
-            boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "wizardOil",
-                items = { [W.deadlyPoison5] = 1, [W.brilliantWizardOil] = 1 } })
-            local out = {}
-            ns.WeaponBuffs.Next(out)
-            assert.are.equal(1, #out, "the poison alone")
-            assert.are.equal(W.deadlyPoison5, out[1].item)
+            assert.are.same({ "16 Deadly Poison", "16 Sharpening stone", "17 Instant Poison", "17 Mana oil" }, seen)
         end)
 
         it("offers the stone or oil when the imbue chosen can't be had (none carried)", function()
@@ -213,20 +181,12 @@ describe("Two weapon buffs per hand (#619)", function()
             assert.is_false(ns.BuffMode.IsOn(), "both on: done")
         end)
 
-        it("counts it in its layer until the game shows it: the other layer only if they share the hand", function()
+        it("counts it in its layer until the game shows it: the other layer is offered meanwhile", function()
             boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "sharpening",
                 items = { [W.deadlyPoison5] = 2, [W.denseSharpeningStone] = 1 } })
             press()
             slow()
             assert.are.equal("/use item:12404\n/use 16", macro(), "the stone, never the poison again")
-            boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "wizardOil",
-                items = { [W.deadlyPoison5] = 2, [W.brilliantWizardOil] = 1 } })
-            press()
-            slow()
-            assert.is_nil(macro())
-            local _, reason, settled = ns.WeaponBuffs.Next()
-            assert.are.equal("your Deadly Poison on your main hand doesn't share it with Wizard oil", reason)
-            assert.is_true(settled)
             settle()
             assert.are.equal("/use item:20844\n/use 16", macro(), "still not shown: offered again")
         end)
@@ -252,6 +212,15 @@ describe("Two weapon buffs per hand (#619)", function()
             assert.is_nil(macro())
             settle()
             assert.are.equal("/use item:20844\n/use 16", macro())
+            -- Beside one of yours too (#620): held, and nothing learned.
+            press()
+            settle()
+            assert.are.equal("/use item:12404\n/use 16", macro())
+            ns.WeaponBuffs.NoteGiven(16, "somethingNew")
+            assert.is_nil(macro())
+            settle()
+            assert.are.equal("/use item:12404\n/use 16", macro())
+            assert.are.same({}, wow.errors)
         end)
 
         it("keeps the other layer's refusals when one lands", function()
@@ -395,7 +364,7 @@ describe("Two weapon buffs per hand (#619)", function()
             assert.are.equal("no Firestone in your bags, and can't cast Create Firestone now", why())
         end)
 
-        it("shares the main hand with wizard oil only", function()
+        it("shares the main hand with a stone or oil", function()
             boot({ class = "WARLOCK", imbue = "firestone", stone = "wizardOil",
                 items = { [W.majorFirestone] = 1, [W.brilliantWizardOil] = 1 } })
             press()
@@ -406,7 +375,7 @@ describe("Two weapon buffs per hand (#619)", function()
             assert.are.equal(2628, wow.enchantOn(16, "stone").id)
         end)
 
-        it("is never offered for the off hand (#620: the pessimistic choice)", function()
+        it("is never offered for the off hand (#620)", function()
             boot({ class = "WARLOCK", offImbue = "firestone", items = { [W.majorFirestone] = 1 },
                 before = function(s) s.equipped[17] = wow.GEAR.dagger end })
             assert.is_nil(macro())

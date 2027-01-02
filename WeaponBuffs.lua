@@ -25,13 +25,10 @@
 -- imbues too).
 --
 -- Two layers on one hand (#619; docs/forever-facts.md, "Two weapon buffs on
--- one hand"): Forever lets an imbue share a hand with a stone or oil only
--- where Blizzard says so: a shaman's imbue with a sharpening stone,
--- weightstone or wizard oil; a poison with a sharpening stone or
--- weightstone; Firestone or Spellstone with wizard oil (STACKS). Any other
--- pair is taken not to stack, and the second is never offered over the
--- first: one press would replace it. Which kind is on a hand is read from
--- its enchant ID; one that isn't one of ours stacks with nothing.
+-- one hand"): an imbue and a stone or oil share a hand; two of the same
+-- layer don't, and a layer that holds one is never offered another (the
+-- owner, #620). Which kind is on a hand is read from its enchant ID; one
+-- that isn't one of ours shares its hand with nothing.
 --
 -- What it reads, and what "can't tell" does (the owner's decisions on #45):
 --   your weapons' enchants: C_Item.GetWeaponEnchantInfo(hand), each hand's
@@ -142,27 +139,14 @@ WeaponBuffs.KINDS = {
         ranks = { 16356, 16355, 10456, 8038, 8033 }, enchants = { 1668, 1667, 524, 12, 2 } },
     windfury = { label = "Windfury Weapon", class = "SHAMAN", mainHand = true, imbue = true,
         ranks = { 16362, 10486, 8235, 8232 }, enchants = { 1669, 525, 284, 283 } },
-    -- Which hand a Firestone or Spellstone may go on is unconfirmed (#620
-    -- says how to check): the main hand only, the pessimistic choice.
+    -- A Firestone or Spellstone: the main hand only. A warlock has no second
+    -- weapon to put one on (#620, docs/forever-facts.md).
     firestone = { label = "Firestone", class = "WARLOCK", mainHand = true, imbue = true, items = {
         { 13701, 17949 }, { 13700, 17947 }, { 13699, 17945 }, { 1254, 758 } }, enchants = { 1825, 1824, 1823, 1803 },
         create = { name = "Create Firestone", ranks = { 17953, 17952, 17951, 6366 } } },
     spellstone = { label = "Spellstone", class = "WARLOCK", mainHand = true, imbue = true, items = {
         { 13603, 1237159 }, { 13602, 1237156 }, { 5522, 1237152 } }, enchants = { 8061, 8060, 8059 },
         create = { name = "Create Spellstone", ranks = { 17728, 17727, 2362 } } },
-}
--- Each kind of the imbue layer, with the stones and oils Forever lets share
--- its hand: only the pairs Blizzard names (docs/forever-facts.md, "Two weapon
--- buffs on one hand", #619). Mana oil names none, so it shares a hand with
--- nothing: anything unconfirmed doesn't stack (the owner, #619).
-local SHAMAN_STACKS = { sharpening = true, weightstone = true, wizardOil = true }
-local POISON_STACKS = { sharpening = true, weightstone = true }
-local WARLOCK_STACKS = { wizardOil = true }
-WeaponBuffs.STACKS = {
-    rockbiter = SHAMAN_STACKS, flametongue = SHAMAN_STACKS, frostbrand = SHAMAN_STACKS, windfury = SHAMAN_STACKS,
-    instantPoison = POISON_STACKS, deadlyPoison = POISON_STACKS, cripplingPoison = POISON_STACKS,
-    mindNumbingPoison = POISON_STACKS, woundPoison = POISON_STACKS,
-    firestone = WARLOCK_STACKS, spellstone = WARLOCK_STACKS,
 }
 -- [enchant ID] = the kind that leaves it; [create key] = the kind a Create
 -- spell makes (an offer's weaponKind for it, so its refusals count apart).
@@ -175,14 +159,6 @@ for key, kind in pairs(WeaponBuffs.KINDS) do
         kind.create.handListed = true -- "/cast <name>" only for a rank the client names so (#350)
         CREATE_OF[kind.create.key] = kind
     end
-end
-
--- Whether an imbue and a stone or oil (kinds) may share a hand.
-function WeaponBuffs.Stacks(a, b)
-    local imbue, stone = a, b
-    if b.imbue then imbue, stone = b, a end
-    local with = WeaponBuffs.STACKS[imbue.key]
-    return with ~= nil and with[stone.key] == true
 end
 
 -- The listed items, [item ID] = the spell it casts: the only items a macro is built for.
@@ -225,6 +201,7 @@ local function Landed(slot, imbue)
     if given and Recently(given.at, WeaponBuffs.JUST_GIVEN_SECONDS) then return given.kind end
     return nil
 end
+
 
 -- All of fn's answers, as { n = count, ... }, or nil when it can't be asked
 -- (no such function, or an error). A secret answer is kept as it is: each
@@ -531,6 +508,7 @@ function WeaponBuffs.Next(out)
         local hand, kind = chosen.hand, chosen.kind
         if read[hand.slot] == nil then read[hand.slot] = Layers(hand) or false end
         local layers = read[hand.slot]
+        local key = RefusalKey(hand.slot, kind.imbue)
         local mine, other
         if layers then
             mine, other = layers[kind.imbue and "imbue" or "stone"], layers[kind.imbue and "stone" or "imbue"]
@@ -541,12 +519,11 @@ function WeaponBuffs.Next(out)
             other = other or Landed(hand.slot, not kind.imbue) or offered[hand.slot] or false
         end
         local offer, why, waits, weapon
-        local key = RefusalKey(hand.slot, kind.imbue)
         if mine then refused[key] = nil end
         -- A layer already covered is never topped up (Q4).
         if not layers then
             why, waits = "can't read your " .. hand.words .. "'s enchants", true
-        elseif not mine and other and (other == true or not WeaponBuffs.Stacks(kind, other)) then
+        elseif not mine and other == true then
             why, waits = "your " .. (other == true and "weapon buff" or other.label) .. " on your " .. hand.words
                 .. " doesn't share it with " .. kind.label, false
         elseif not mine then

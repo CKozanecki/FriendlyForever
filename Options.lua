@@ -2093,10 +2093,8 @@ function Options.CreateWeaponPage()
     end
     w.note = Note(page, above, "Stones and oils for anyone; poisons for rogues; a shaman's imbues, and a "
         .. "warlock's Firestone or Spellstone, for the main hand (with none in your bags, the button casts Create "
-        .. "Firestone or Create Spellstone first). Both layers go on one hand only where Forever lets them share it: "
-        .. "a shaman's imbue with a sharpening stone, weightstone or wizard oil; a poison with a sharpening stone or "
-        .. "weightstone; a Firestone or Spellstone with wizard oil. Otherwise the second waits until the first wears "
-        .. "off. A hand whose weapon has its own Use is left for you to do by hand. In a druid's form or "
+        .. "Firestone or Create Spellstone first). A stone or oil and an imbue can share a hand; two of the same sort "
+        .. "can't. A hand whose weapon has its own Use is left for you to do by hand. In a druid's form or "
         .. "Ghost Wolf, a click may drop you out of the form to put it on, as doing it by hand would.")
     w.foodHelp = Note(page, w.note, Options.FOOD_HELP)
     w.foodEnabled = Checkbox(page, "Offer my food in buff mode, after my weapon buffs", function(on)

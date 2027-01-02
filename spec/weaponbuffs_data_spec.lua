@@ -121,25 +121,6 @@ describe("Weapon buffs' IDs", function()
         for key in pairs(ns.WeaponBuffs.KINDS) do assert.is_true(settings[key], key) end
     end)
 
-    it("let only an imbue and a stone or oil share a hand, as Blizzard names them (#619)", function()
-        local KINDS = ns.WeaponBuffs.KINDS
-        -- docs/forever-facts.md, "Two weapon buffs on one hand": the pairs
-        -- Blizzard's deep dives name, and nothing else.
-        local NAMED = {
-            SHAMAN = { sharpening = true, weightstone = true, wizardOil = true },
-            ROGUE = { sharpening = true, weightstone = true },
-            WARLOCK = { wizardOil = true },
-        }
-        for a, kindA in pairs(KINDS) do
-            for b, kindB in pairs(KINDS) do
-                local imbue, stone = kindA, kindB
-                if kindB.imbue then imbue, stone = kindB, kindA end
-                local expected = imbue.imbue == true and not stone.imbue and NAMED[imbue.class][stone.key] == true
-                assert.are.equal(expected, ns.WeaponBuffs.Stacks(kindA, kindB), a .. " with " .. b)
-            end
-        end
-    end)
-
     it("match the simulated client's items, spells, enchants and layers", function()
         for item, info in pairs(wow.WEAPON_ITEMS) do
             local spell, data = ItemData(item)

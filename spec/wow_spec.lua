@@ -1285,14 +1285,24 @@ describe("The simulated client's chat from players (#40)", function()
             assert.are.same({}, _G.C_Item.GetWeaponEnchantInfo(1), "the off hand bare")
             local old = { _G.GetWeaponEnchantInfo() }
             assert.are.equal(1664, old[4], "the old reading: one a hand, the imbue first")
-            wow.enchant(16, 2629, 60) -- mana oil shares no hand: it replaces the stone, and the imbue goes
+            wow.enchant(16, 2629, 60) -- mana oil replaces the stone, and shares the hand with the imbue (#620)
+            assert.are.same({ 1664, 2629 }, { wow.enchantOn(16, "imbue").id, wow.enchantOn(16, "stone").id })
+            wow.enchant(16, 2630, 60) -- a poison replaces the imbue, and shares it with the oil
+            assert.are.same({ 2630, 2629 }, { wow.enchantOn(16, "imbue").id, wow.enchantOn(16, "stone").id })
+            -- The other reading: only the pairs Blizzard names share a hand.
+            wow.state.unnamedReplace = true
+            wow.enchant(16, 2629, 60)
             assert.are.equal(2629, wow.enchantOn(16, "stone").id)
-            assert.is_nil(wow.enchantOn(16, "imbue"))
-            wow.enchant(16, 2630, 60) -- a poison doesn't share it with mana oil either
-            assert.is_nil(wow.enchantOn(16, "stone"))
-            assert.are.equal(2630, wow.enchantOn(16, "imbue").id)
-            wow.enchant(16, 1703, 60) -- a weightstone does
+            assert.is_nil(wow.enchantOn(16, "imbue"), "mana oil took the poison off")
+            wow.enchant(16, 2630, 60)
+            assert.is_nil(wow.enchantOn(16, "stone"), "and the poison the mana oil")
+            wow.enchant(16, 1703, 60) -- a weightstone and a poison: a named pair
             assert.are.same({ 2630, 1703 }, { wow.enchantOn(16, "imbue").id, wow.enchantOn(16, "stone").id })
+            wow.state.unnamedReplace = nil
+            wow.enchant(16, 9999, 60) -- one the client here doesn't know shares it with nothing
+            assert.is_nil(wow.enchantOn(16, "imbue"))
+            wow.enchant(16, 1703, 60)
+            wow.enchant(16, 2630, 60)
             wow.state.weaponSecrets.enchantList = true
             assert.is_true(_G.issecretvalue(_G.C_Item.GetWeaponEnchantInfo(0)))
         end)
