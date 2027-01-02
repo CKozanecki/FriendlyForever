@@ -40,22 +40,22 @@ For each session, keep: its issue, its branch and PR, who drives the PR (one dri
 
 ## Estimates
 
-The owner asked for this on 2027-01-01, after the coordinator gave #627 5 to 8 hours and it took 2 hours 19 minutes. It had scaled up from the number of upstream commits (388 took 1h36m, 3,000 took 4h42m, so 8,455 looked longer still). The commits weren't the work: little of our own setup broke.
+The owner asked for this on 2027-01-01, after the coordinator gave #627 5 to 8 hours and it took 2 hours 19 minutes. It had scaled up from the number of upstream commits (388 took 1h36m, 3,000 took 4h42m, so 8,455 looked longer still). The commits weren't the work: what broke was a handful of scenarios, half of them from our own test harness, and that didn't grow with the commits.
 
-**Start from the kind of PR,** not the size of what prompted it. Time from a PR opening to its merge, for 121 PRs merged up to 2027-01-01 (#282 to #630, release PRs left out):
+**Start from the kind of PR,** not the size of what prompted it. Time from a PR opening to its merge, for the 126 PRs merged from #282 to #630, release PRs left out:
 
 | The PR changes | PRs | Median | Middle half |
 | --- | --- | --- | --- |
 | Only `.md` files | 7 | 12 min | 10 to 15 min |
-| Addon code, nothing in `uitests/` | 60 | 1h27m | 50 min to 2h30m |
-| Addon code and `uitests/` | 28 | 3h05m | 1h50m to 5h30m |
+| Addon code, nothing in `uitests/` | 63 | 1h30m | 50 min to 2h40m |
+| Addon code and `uitests/` | 30 | 3h35m | 1h55m to 5h50m |
 | Tests, workflows or the simulator only | 26 | 2h15m | 1h to 3h05m |
 
-- **What it leaves out:** the work before the PR opens, so add that. It includes waits, such as for the owner overnight: four of the PRs took over 12 hours.
+- **What it leaves out:** the work before the PR opens, so add that. It includes waits: four of the PRs took over 12 hours.
 - **Then count rounds.** Each push that needs new screenshots costs a full UI simulator run, 25 to 36 minutes on #628, with the reviews after it; CI alone is about 10 minutes. A fix found by the testing review usually means one more round.
-- **For a simulator pin move,** ask what breaks at the new commit, not how many commits there are. The first full run tells you: until then give a wide range.
+- **For a simulator pin move,** ask what breaks at the new commit, not how many commits there are. The first full run tells you: until then give a wide range. Read its scenario count, not its colour: the job only reports, so it goes green with scenarios failing.
 - **Give a range, what it's based on, and how sure you are.** If nothing measured fits, say it's a guess.
-- **Update it when the evidence changes:** the first CI or simulator run, a review's verdict, a new blocker. Never repeat an old estimate at a check-in without checking it against where the work is now. On #627 the coordinator repeated "1 to 4 AM" after the first full run had already worked.
+- **Update it when the evidence changes:** the first CI or simulator run, a review's verdict, a new blocker. Never repeat an old estimate at a check-in without checking it against where the work is now. On #627 the coordinator repeated "1 to 4 AM" after the first full run had built and shown what was left (12 of 53 scenarios failing).
 - **Compare when it's done.** Tell the owner the estimate and the actual time. When it missed by half or more, add the reason here, in the next PR that changes this file.
 
 ## A PR announced ready
