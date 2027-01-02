@@ -175,14 +175,13 @@ end
 -- known: the client's name for its text, the text in English for a client
 -- without it, and how a report says it. Not here: what changes between the
 -- check and the press or can't be known (out of range or sight, moving, mana
--- the game keeps secret, silenced, the global cooldown).
+-- the game keeps secret, silenced, the global cooldown, or someone else's
+-- resurrection waiting to be accepted: the client can't see one, #600).
 local REFUSALS = {
     { key = "alive", global = "SPELL_FAILED_TARGET_NOT_DEAD", text = "Target is alive",
         says = "the target is alive" },
     { key = "dead", global = "SPELL_FAILED_TARGETS_DEAD", text = "Your target is dead",
         says = "the target is dead" },
-    { key = "pending", global = "SPELL_FAILED_TARGET_HAS_RESURRECT_PENDING",
-        text = "Target has a resurrection pending", says = "the target has a resurrection waiting" },
     { key = "lowLevel", global = "SPELL_FAILED_LOWLEVEL", text = "Target is too low level",
         says = "the target's level is too low for the rank" },
     { key = "stronger", global = "SPELL_FAILED_AURA_BOUNCED", text = "A more powerful spell is already active",

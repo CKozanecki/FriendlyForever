@@ -206,8 +206,8 @@ describe("Problem reports (#642)", function()
         end
 
         it("a resurrection refused for something the addon checks itself saves one, with no name in it (black)", function()
-            for text, reason in pairs({ ["Target is alive"] = "alive", ["Target has a resurrection pending."] = "pending",
-                ["You are mounted."] = "mounted", ["You are dead"] = "youDead", ["Spell not learned"] = "notKnown" }) do
+            for text, reason in pairs({ ["Target is alive"] = "alive", ["You are mounted."] = "mounted",
+                ["You are dead"] = "youDead", ["Spell not learned"] = "notKnown" }) do
                 refused(text)
                 assert.are.equal(1, #list(), text)
                 assert.are.equal("refused", list()[1].kind)
@@ -220,7 +220,8 @@ describe("Problem reports (#642)", function()
 
         it("one refused for what it couldn't know saves none (black)", function()
             for _, text in ipairs({ wow.OUT_OF_RANGE_ERROR, wow.LINE_OF_SIGHT_ERROR, wow.NO_MANA_ERROR,
-                "Can't do that while moving", "You are silenced", "Spell is not ready yet", "Ann-Vale says no" }) do
+                "Can't do that while moving", "You are silenced", "Spell is not ready yet", "Ann-Vale says no",
+                "Target has a resurrection pending" }) do -- someone else's: the client can't see it (#600)
                 refused(text)
                 assert.are.equal(0, #list(), text)
             end
