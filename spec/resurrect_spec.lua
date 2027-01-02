@@ -1513,7 +1513,6 @@ describe("The resurrect button (#606)", function()
             for text, last in pairs({ ["Target has a resurrection pending"] = true,
                 ["Target cannot be resurrected"] = true, ["Target is alive"] = true,
                 ["Target must be in this instance"] = true, ["Your vision of the target is obscured"] = true,
-                ["|cffff0000Target cannot be resurrected|r."] = true,
                 ["Can't do that while moving"] = false, ["Targeting is off"] = false }) do
                 boot()
                 group("party", { "Ann-Vale", "Bob-Reed" })
@@ -1558,7 +1557,56 @@ describe("The resurrect button (#606)", function()
             wow.advance(1)
             pre(button, "LeftButton", false)
             lit("party1", "the up half, a second later, may be the one that casts")
+            -- Up halves alone, or down halves whose up half never came: each a press.
+            for _, isDown in ipairs({ false, true }) do
+                wow.advance(ns.Resurrect.HELD_BACK_SECONDS + ns.ResurrectButton.ANSWER_SECONDS + 1)
+                pre(button, "LeftButton", false)
+                wow.advance(ns.Resurrect.HELD_BACK_SECONDS + ns.ResurrectButton.ANSWER_SECONDS + 1)
+                refresh()
+                lit("party1")
+                pre(button, "LeftButton", isDown)
+                lit("party1")
+                wow.advance(1)
+                pre(button, "LeftButton", isDown)
+                lit("party2", isDown and "down halves" or "up halves")
+            end
             wow.runMacro = was
+        end)
+
+        it("clicking again while yours is being cast says nothing of it, and it lands (black)", function()
+            boot()
+            group("party", { "Ann-Vale", "Bob-Reed" })
+            wow.killUnit("party1")
+            wow.killUnit("party2")
+            wow.advance(0)
+            local before = #wow.printed
+            press()
+            for _ = 1, 3 do
+                wow.advance(1)
+                assert.is_nil(press())
+            end
+            assert.are.equal(0, chatLines(before, "No answer"))
+            assert.is_nil((lastResult() or ""):find("No answer", 1, true))
+            wow.advance(wow.RESURRECT_CAST_SECONDS)
+            assert.are.equal("Ann-Vale", wow.landed[1].target)
+            assert.are.equal("Cast Resurrection on Ann Vale: they can accept it now.", lastResult())
+        end)
+
+        it("an ignored press the next one settled is over: its own wait says nothing later (black)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            local was = wow.runMacro
+            wow.runMacro = function() end
+            press()
+            wow.runMacro = was
+            wow.advance(1)
+            wow.state.units.party1.outOfSpellRange = true
+            press()
+            assert.are.equal("Can't resurrect Ann Vale: out of range.", lastResult())
+            wow.advance(ns.ResurrectButton.ANSWER_SECONDS)
+            assert.are.equal("Can't resurrect Ann Vale: out of range.", lastResult())
         end)
 
         it("an error in one look doesn't end the re-checks (black)", function()

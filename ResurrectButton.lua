@@ -480,7 +480,7 @@ end
 -- cannot be resurrected", "Target is alive", "Target must be in this
 -- instance": the client's own, docs/forever-facts.md).
 local function AboutThem(kind, text)
-    return kind == "target" or Util.StripChat(text):lower():find("%f[%a]target%f[%A]") ~= nil
+    return kind == "target" or text:lower():find("%f[%a]target%f[%A]") ~= nil
 end
 
 local function ReportRefusal(press, text)
