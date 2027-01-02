@@ -126,6 +126,9 @@ Config.DEFAULTS = {
     -- General: the most lines the addon sends to each chat type (/say,
     -- whispers, emotes, guild, group) in any minute (#35).
     linesPerMinute = 4,
+    -- General: say in chat when a newer version is out (Updates.lua, #641).
+    -- About this install, not how you talk: profiles and exports leave it out.
+    newVersionNotice = true,
     guildLogin = {
         enabled = true,
         -- 15 s so the hello lands after the guildmate has loaded in (#392).
@@ -771,6 +774,7 @@ local function ValidateSettings(db)
     local lines = Config.LIMITS.linesPerMinute
     db.linesPerMinute = Util.ClampNumber(db.linesPerMinute, lines.min, lines.max, Config.DEFAULTS.linesPerMinute)
     db.chatCap = Config.CleanChatCap(db.chatCap)
+    if type(db.newVersionNotice) ~= "boolean" then db.newVersionNotice = Config.DEFAULTS.newVersionNotice end
 
     if type(db.minimap) ~= "table" then db.minimap = {} end
     db.minimap.angle = Util.ClampNumber(db.minimap.angle, 0, 360, 220)
@@ -823,6 +827,9 @@ local function ValidateSettings(db)
 
     -- Each guild's shared settings and who has the addon (#496).
     ns.GuildLead.Validate(db)
+
+    -- A newer version heard of from other players (#641).
+    ns.Updates.Validate(db)
 
     -- Snooze: wall-clock time (time()) it ends, or nil.
     -- Never further off than the longest snooze (a damaged file, or a clock

@@ -94,6 +94,8 @@ When a whole guild runs Friendly Forever, it should feel warm, not noisy:
 
 ## Updating
 
+The addon can't reach the internet, but it can ask around: when at least two players in your guild or group have a newer version, one line in your own chat window tells you to update it on CurseForge, at most once per login or hour. A switch on the General page turns it off.
+
 After an update that adds files, fully restart the game: /reload isn't enough. The changelog says when.
 
 _In active development for WoW Forever. See the changelog for what's in each release._

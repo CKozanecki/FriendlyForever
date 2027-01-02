@@ -94,6 +94,22 @@ function Greeter.IsInMyGroup(name)
     return false
 end
 
+-- How many of the group's slots hold someone (in a raid, you included): 0
+-- out of a group, or nil while the group or any slot can't be read.
+function Greeter.GroupSize()
+    local inGroup = Flag(IsInGroup)
+    if inGroup == false then return 0 end
+    local units = GroupUnits()
+    if inGroup == nil or not units then return nil end
+    local n = 0
+    for _, unit in ipairs(units) do
+        local exists = Flag(UnitExists, unit)
+        if exists == nil then return nil end
+        if exists then n = n + 1 end
+    end
+    return n
+end
+
 function Greeter.IsGuildMember(name)
     return members[name] ~= nil
 end

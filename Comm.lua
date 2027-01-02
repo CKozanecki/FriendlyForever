@@ -9,10 +9,12 @@
 -- flood limits, our protocol version, a known type on a route that type
 -- accepts, sent by the player it is about, and fields that each pass their
 -- type's check. A message can only tell this copy a fact; handlers never
--- cast, send chat or change the player's settings. The one thing kept in
+-- cast, send chat or change the player's settings. What is kept in
 -- the saved settings is the guild's shared memory (#496, GuildLead.lua):
 -- lists only a sender the roster shows leading can change, which can only
--- make the addon quieter, and who in the guild has the addon.
+-- make the addon quieter, and who in the guild has the addon. A HELLO can
+-- also leave one checked version number and when it was heard, with no name
+-- (#641, Updates.lua).
 --
 -- Sending goes through our own limiter, kept well below the game's
 -- per-prefix throttle, and a short, bounded queue: messages are dropped
@@ -498,7 +500,7 @@ local function MyVersion()
 end
 
 -- Tell a player (WHISPER) or a group or guild that this copy is here. A
--- whispered HELLO asks for one back.
+-- whispered HELLO asks for one back. Updates.lua says it to your group (#641).
 function Comm.SayHello(route, target)
     return Comm.Send("HELLO", { MyVersion(), route == "WHISPER" and "1" or "0" }, route, target)
 end
@@ -512,8 +514,11 @@ local function OnHello(sender, fields, route)
         peers[sender] = peer
         peerCount = peerCount + 1
     end
+    -- Logged once a version: each copy says it again every hour and as
+    -- others join (#641), which would fill the debug log.
+    if peer.version ~= fields[1] then ns.Diag.Log("comm", "%s runs Friendly Forever %s", sender, fields[1]) end
     peer.version, peer.seen = fields[1], now
-    ns.Diag.Log("comm", "%s runs Friendly Forever %s", sender, fields[1])
+    ns.Updates.OnHello(sender, fields[1], route) -- whether a newer version is out (#641)
     -- Only whispers are answered, and once per player per REPLY_GAP: a
     -- guild or raid saying hello can't make everyone answer at once.
     if route == "WHISPER" and fields[2] == "1" then

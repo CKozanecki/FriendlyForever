@@ -95,7 +95,7 @@ function handlers.ADDON_LOADED(name)
         "Comm", "RateLimit", "Exchange", "Receipts", "GuildHellos", "Versioned", "GuildLead", "OptionsIndex",
         "Colours", "Walkthrough",
         "BuffList", "GroupCasts", "LevelUps", "SelfBuffs", "Requests", "BuffsTab", "WeaponBuffs",
-        "FoodBuffs", "PassersBy", "GuildPanel", "Resurrect", "ResurrectButton" }) do
+        "FoodBuffs", "PassersBy", "GuildPanel", "Resurrect", "ResurrectButton", "Updates" }) do
         if ns[module] == nil then
             local text = "this update added files. Restart the game (not /reload) to finish updating."
             ns.Print(ns.Colours and ns.Colours.Text("bad", text) or text)
@@ -125,6 +125,7 @@ function handlers.ADDON_LOADED(name)
             ns.LevelUps.OnGroupRosterUpdate()
             ns.Greeter.RequestRoster()
             ns.Walkthrough.OnLogin()
+            ns.Updates.OnLogin(isReload == true)
         end
     end)
     -- Your name loading after login: look for your own settings again (#574).
@@ -138,6 +139,7 @@ function handlers.ADDON_LOADED(name)
     Register("GROUP_ROSTER_UPDATE", function(...)
         ns.Greeter.OnGroupRosterUpdate(...)
         ns.LevelUps.OnGroupRosterUpdate()
+        ns.Updates.OnGroupRosterUpdate()
     end)
     -- A party member's level-up (LevelUps.lua, #273). A plain event, not a
     -- unit event: RegisterUnitEvent may keep only two units, and the handler
@@ -177,6 +179,7 @@ function handlers.ADDON_LOADED(name)
         ns.Profiles.Retry()
         ns.Profiles.SaveActive()
         ns.ChatQueue.SaveCap()
+        ns.Updates.Remember() -- a newer version heard of this session, for the next login (#641)
     end)
     Register("ADDON_ACTION_BLOCKED", function(addon, func) ns.OnActionBlocked("blocked", addon, func) end)
     Register("ADDON_ACTION_FORBIDDEN", function(addon, func) ns.OnActionBlocked("forbidden", addon, func) end)
@@ -256,6 +259,7 @@ local function StatusLines()
     local function add(line) out[#out + 1] = line end
     local function c(key) return n[key] or 0 end
     add("version " .. ns.VERSION .. ", debug " .. OnOff(db.debug))
+    add(ns.Updates.StatusLine())
     add("state: " .. ns.Announcer.ActiveState())
     -- "Why didn't it greet?" is often this, since the option is on by default.
     local afk, afkText = Q.ReadPlayerAFK(), "you're not AFK"
