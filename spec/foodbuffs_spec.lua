@@ -1,4 +1,4 @@
--- Spec: #544, #589
+-- Spec: #544, #589, #654
 -- Food buffs (off by default): in buff mode, after everyone
 -- else and after your weapon buffs, the button offers the one food you chose
 -- while you have no Well Fed, carry it, aren't in combat and aren't resting.

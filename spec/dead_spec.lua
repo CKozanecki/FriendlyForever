@@ -104,9 +104,9 @@ describe("The buff button while you're dead (#654)", function()
         assert.is_false(ns.PassersBy.Waiting())
     end)
 
-    -- Solo with "Offer my own buffs when I'm not in a group" off, nothing of
-    -- yours is looked at, so only the dead check keeps it from being done.
-    it("leaves the campfire's buff mode on while you're dead, and offers the passer-by after (black)", function()
+    -- Solo, only the campfire's trigger, passers-by on and "Offer my own
+    -- buffs when I'm not in a group" off: nothing of yours is looked at.
+    local function campfireSetup()
         ns = wow.boot({ autoBuffMode = true, noBuffMode = true, before = function(state)
             state.class = "DRUID"
             state.knownSpells = { [MOTW_1] = true, [MOTW] = true }
@@ -117,8 +117,14 @@ describe("The buff button while you're dead (#654)", function()
         end
         ns.db.buffBack.soloOwnBuffs = false
         ns.db.buffBack.passersBy = true
+    end
+
+    local function sitByFire() wow.gainBuff({ spellId = 1232234, name = "Cozy Fire" }) end
+
+    it("leaves the campfire's buff mode on while you're dead, and offers the passer-by after (black)", function()
+        campfireSetup()
         stranger("nameplate1", "Bob")
-        wow.gainBuff({ spellId = 1232234, name = "Cozy Fire" })
+        sitByFire()
         assert.is_true(ns.BuffMode.IsAuto(), "the campfire turned it on")
         die()
         wow.advance(30) -- past the re-checks
@@ -127,6 +133,31 @@ describe("The buff button while you're dead (#654)", function()
         wow.advance(1)
         assert.is_true(ns.BuffMode.IsAuto())
         assert.matches("Bob Stone", macro(), 1, true)
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("doesn't turn the campfire's buff mode on while you're dead with nothing to do (black)", function()
+        campfireSetup()
+        die()
+        sitByFire()
+        wow.advance(1)
+        assert.is_false(ns.BuffMode.IsAuto())
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("still turns buff mode off once done when the game won't say whether you're dead (red)", function()
+        campfireSetup()
+        _G.UnitIsDeadOrGhost = function(unit)
+            if unit == "player" then return wow.secret(true) end
+            return false
+        end
+        stranger("nameplate1", "Bob")
+        sitByFire()
+        assert.is_true(ns.BuffMode.IsAuto(), "the campfire turned it on")
+        wow.press(button)
+        assert.are.equal("Bob-Stone", wow.casts[#wow.casts].target)
+        wow.advance(30)
+        assert.is_false(ns.BuffMode.IsAuto())
         assert.are.same({}, wow.errors)
     end)
 
@@ -185,19 +216,39 @@ describe("The buff button while you're dead (#654)", function()
             slash("buffmode on")
             wow.setGroup("party", { "Ann-Vale" })
             wow.fire("GROUP_ROSTER_UPDATE")
+            -- Presses made while dead with someone to offer, so that the
+            -- storm can't pass without reaching the case.
+            local tried = 0
+            local function try(press)
+                return function()
+                    if wow.state.units.player.dead and ns.Offers.Count() > 0 then tried = tried + 1 end
+                    press()
+                end
+            end
+            -- A new player each time, so there's usually a favour owed.
+            local owed = 0
+            local function oweSomeoneNew()
+                owed = owed + 1
+                local token = "nameplate" .. ((owed - 1) % 8 + 1)
+                stranger(token, "Bob" .. string.char(97 + owed % 26))
+                wow.gainBuff({ sourceUnit = token, name = "Arcane Intellect", spellId = INTELLECT })
+            end
             local steps = {
                 function() wow.die() end,
+                function() wow.die() end,
+                function() oweSomeoneNew() end,
                 function() wow.resurrect(random.random() < 0.5) end,
                 function() wow.state.units.player.dead = not wow.state.units.player.dead end,
-                function() owe() end,
+                function() oweSomeoneNew() end,
                 function() wow.advance(random.random(1, 8)) end,
-                function() wow.press(button) end,
-                function() wow.pressKey("MOUSEWHEELUP") end,
+                try(function() wow.press(button) end),
+                try(function() wow.press(button) end),
+                try(function() wow.pressKey("MOUSEWHEELUP") end),
                 function()
                     if wow.state.inCombat then wow.leaveCombat() else wow.enterCombat() end
                 end,
             }
-            for _ = 1, 80 do
+            for _ = 1, 120 do
                 local before = #wow.casts
                 local dead = wow.state.units.player.dead
                 steps[random.random(1, #steps)]()
@@ -205,6 +256,7 @@ describe("The buff button while you're dead (#654)", function()
                     assert.are.equal(before, #wow.casts, "a buff was cast while you were dead")
                 end
             end
+            assert.is_true(tried > 0, "no press while dead with a favour owed")
             assert.are.same({}, wow.errors)
         end)
     end
@@ -215,18 +267,21 @@ describe("The buff button while you're dead (#654)", function()
         ["nothing"] = function() end,
     }
     for name, answer in pairs(UNREADABLE) do
-        it("behaves as before when the game answers " .. name .. " (red)", function()
-            boot()
-            _G.UnitIsDeadOrGhost = function(unit)
-                if unit == "player" then return answer() end
-                return false
-            end
-            owe()
-            ns.BuffButton.Refresh()
-            assert.matches("Bob Stone", macro(), 1, true)
-            wow.press(button)
-            assert.are.equal("Bob-Stone", wow.casts[#wow.casts].target)
-            assert.are.same({}, wow.errors)
-        end)
+        for _, kind in ipairs({ "favour", "request", "group member", "passerby" }) do
+            it("offers the " .. kind .. " as before when the game answers " .. name .. " (red)", function()
+                boot()
+                _G.UnitIsDeadOrGhost = function(unit)
+                    if unit == "player" then return answer() end
+                    return false
+                end
+                slash("buffmode on")
+                KINDS[kind]()
+                ns.BuffButton.Refresh()
+                assert.is_truthy(macro())
+                wow.press(button)
+                assert.are.equal(1, #wow.casts)
+                assert.are.same({}, wow.errors)
+            end)
+        end
     end
 end)

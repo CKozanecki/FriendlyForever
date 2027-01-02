@@ -1,4 +1,4 @@
--- Spec: #198, #44, #329, #408
+-- Spec: #198, #44, #329, #408, #654
 -- Buff mode also buffs you: your own copy of each buff you give is offered
 -- on you, after the group's, under the same rules.
 local wow = require("spec.support.wow")

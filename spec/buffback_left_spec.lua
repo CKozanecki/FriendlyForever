@@ -1,4 +1,4 @@
--- Spec: #270
+-- Spec: #270, #654
 -- Buff back when the player you owe has left: a favour whose player the game
 -- doesn't show, or whom your buff can't reach, doesn't hold the button. The
 -- next favour is offered, or the button hides; they're offered again once
