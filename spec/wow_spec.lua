@@ -1,4 +1,4 @@
--- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606, #611, #614, #619, #620
+-- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606, #611, #614, #619, #620, #621, #640
 -- The simulated client itself, where its test hooks could fool other specs.
 local wow = require("spec.support.wow")
 
@@ -2848,7 +2848,7 @@ describe("The simulated client's resurrection (#599)", function()
         u.dead, u.ghost, u.feigning = false, nil, true
         assert.is_true(UnitIsDeadOrGhost("party1"), "a feigning hunter reads as dead (pessimistic)")
         assert.is_true(UnitIsFeignDeath("party1"))
-        assert.is_false(UnitHasIncomingResurrection("party1"))
+        assert.is_nil(UnitHasIncomingResurrection("party1"), "none is a nil (#640)")
         u.incomingRez = true
         assert.is_true(UnitHasIncomingResurrection("party1"))
         u.secrets = { incomingRez = true, feigning = true }
@@ -2861,18 +2861,23 @@ describe("The simulated client's resurrection (#599)", function()
 
     it("answers your mana, a spell's mana cost and what you're casting, with secrets and failures (white)", function()
         boot(1234)
-        assert.are.equal(1234, UnitPower("player", 0))
-        assert.are.equal(1234, UnitPower("player"))
+        assert.is_true(_G.issecretvalue(UnitPower("player", 0)), "always a secret, in a fight or not (#640)")
+        assert.is_true(_G.issecretvalue(UnitPower("player")))
         assert.are.equal(0, UnitPower("player", 1))
         assert.are.equal(0, UnitPower("party1", 0))
         local cost = C_Spell.GetSpellPowerCost("Resurrection")
         assert.are.equal(0, cost[1].type)
         assert.are.equal(wow.RESURRECT[REZ].cost, cost[1].cost)
         assert.are.same(C_Spell.GetSpellPowerCost(REZ), cost)
-        assert.are.same({}, C_Spell.GetSpellPowerCost(10938), "a spell with no cost listed has none")
+        assert.is_nil(C_Spell.GetSpellPowerCost(10938), "a spell with no cost has no list (#621)")
         assert.is_nil(C_Spell.GetSpellPowerCost("Redemption"), "a name you don't know")
-        wow.state.selfSecrets = { mana = true, cost = true, casting = true }
-        assert.is_true(_G.issecretvalue(UnitPower("player", 0)))
+        assert.are.same({ true, false }, { C_Spell.IsSpellUsable(REZ) }, "1234 is enough")
+        wow.state.mana = wow.RESURRECT[REZ].cost - 1
+        assert.are.same({ false, true }, { C_Spell.IsSpellUsable(REZ) }, "short, and the game says so plainly")
+        wow.state.freeSpells = "nil"
+        assert.are.same({ true, false }, { C_Spell.IsSpellUsable(REZ) }, "free (#614)")
+        wow.state.freeSpells = nil
+        wow.state.selfSecrets = { cost = true, casting = true }
         assert.is_true(_G.issecretvalue(C_Spell.GetSpellPowerCost(REZ)[1].cost))
         wow.state.costError = true
         assert.has_error(function() C_Spell.GetSpellPowerCost(REZ) end)
@@ -2883,8 +2888,10 @@ describe("The simulated client's resurrection (#599)", function()
         assert.has_error(function() UnitCastingInfo("player") end)
     end)
 
-    it("answers The Quick and the Dead's free window in both forms, and spends no mana in it (#614, white)", function()
+    it("answers The Quick and the Dead's free window in each form, and spends no mana in it (#614, white)", function()
         boot(0)
+        wow.state.freeSpells = "nil"
+        assert.is_nil(C_Spell.GetSpellPowerCost(REZ), "nil: no list at all (#621)")
         wow.state.freeSpells = "empty"
         assert.are.same({}, C_Spell.GetSpellPowerCost(REZ), "empty: no entry at all")
         wow.state.freeSpells = "zero"
@@ -2893,7 +2900,7 @@ describe("The simulated client's resurrection (#599)", function()
         assert.are.equal(0, cost[1].type)
         assert.are.equal(0, cost[1].cost)
         wow.killUnit("party1", { ghost = true })
-        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        wow.runMacro("/cast [@party1,dead,nocombat] Resurrection")
         assert.is_nil(wow.casts[1].failed, "no mana needed")
         wow.advance(wow.RESURRECT_CAST_SECONDS + 0.1)
         assert.are.equal(0, wow.state.mana)
@@ -2905,14 +2912,16 @@ describe("The simulated client's resurrection (#599)", function()
         local frame = CreateFrame("Frame")
         frame:RegisterEvent("INCOMING_RESURRECT_CHANGED")
         frame:SetScript("OnEvent", function(_, _, unit) fired[#fired + 1] = unit end)
-        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        wow.runMacro("/cast [@party1,dead,nocombat] Resurrection")
+        assert.are.equal(0, #wow.casts, "[dead]: nothing on the living (#640)")
+        wow.runMacro("/cast [@party1,nocombat] Resurrection")
         assert.are.equal(wow.NOT_DEAD_ERROR, wow.casts[1].failed, "not on the living")
         wow.killUnit("party1", { ghost = true })
         wow.state.mana = wow.RESURRECT[REZ].cost - 1
-        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        wow.runMacro("/cast [@party1,dead,nocombat] Resurrection")
         assert.are.equal(wow.NO_MANA_ERROR, wow.casts[2].failed)
         wow.state.mana = wow.RESURRECT[REZ].cost
-        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        wow.runMacro("/cast [@party1,dead,nocombat] Resurrection")
         local cast = wow.casts[3]
         assert.is_nil(cast.failed)
         assert.is_true(cast.resurrect and cast.targetGhost and cast.targetDead)
@@ -2925,20 +2934,42 @@ describe("The simulated client's resurrection (#599)", function()
         assert.are.equal(1, #wow.landed)
         assert.is_nil(UnitCastingInfo("player"))
         assert.are.equal(0, wow.state.mana, "spent as it lands")
-        assert.is_true(UnitHasIncomingResurrection("party1"), "waiting for them to accept")
+        assert.is_nil(UnitHasIncomingResurrection("party1"), "cast: no longer on its way (#600)")
         wow.declineResurrect("party1")
-        assert.is_false(UnitHasIncomingResurrection("party1"))
         assert.is_true(UnitIsDeadOrGhost("party1"))
         wow.acceptResurrect("party1")
         assert.is_false(UnitIsDeadOrGhost("party1"))
-        assert.are.same({ "party1", "party1", "party1" }, fired)
+        assert.are.same({ "party1", "party1", "party1", "party1" }, fired)
+    end)
+
+    it("keeps a resurrection on its way until they answer with state.rezStaysIncoming, the other reading "
+        .. "(#600, white)", function()
+        boot()
+        wow.state.rezStaysIncoming = true
+        wow.killUnit("party1")
+        wow.runMacro("/cast [@party1,dead,nocombat] Resurrection")
+        wow.advance(wow.RESURRECT_CAST_SECONDS + 0.1)
+        assert.are.equal(1, #wow.landed)
+        assert.is_true(UnitHasIncomingResurrection("party1"), "waiting for them to accept")
+        wow.declineResurrect("party1")
+        assert.is_nil(UnitHasIncomingResurrection("party1"))
+    end)
+
+    it("[dead] holds for the dead and the released, [help] perhaps not for the released (#640, black)", function()
+        boot()
+        wow.killUnit("party1", { ghost = true })
+        wow.state.units.party1.ghostNoHelp = true
+        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        assert.are.equal(0, #wow.casts, "[help] fails for this ghost")
+        wow.runMacro("/cast [@party1,dead,nocombat] Resurrection")
+        assert.are.equal("Ann-Vale", wow.casts[1].target)
     end)
 
     it("refuses any other cast while one is under way, as the game does (black)", function()
         boot()
         wow.state.knownSpells[10938] = true
         wow.killUnit("party1")
-        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        wow.runMacro("/cast [@party1,dead,nocombat] Resurrection")
         wow.runMacro("/cast [@party2,help] Power Word: Fortitude")
         assert.are.equal(wow.IN_PROGRESS_ERROR, wow.casts[2].failed)
         wow.advance(wow.RESURRECT_CAST_SECONDS + 0.1)
@@ -2950,10 +2981,10 @@ describe("The simulated client's resurrection (#599)", function()
         boot()
         wow.killUnit("party1")
         wow.enterCombat()
-        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        wow.runMacro("/cast [@party1,dead,nocombat] Resurrection")
         assert.are.equal(0, #wow.casts)
         wow.leaveCombat()
-        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
+        wow.runMacro("/cast [@party1,dead,nocombat] Resurrection")
         assert.are.equal(1, #wow.casts)
     end)
 end)

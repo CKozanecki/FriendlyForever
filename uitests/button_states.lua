@@ -996,10 +996,10 @@ States.PassersByNameplates = {
 -- itself. No unit global is replaced: Blizzard's party frames read those,
 -- and a global an addon writes stays tainted for the rest of the run, so
 -- their protected updates were blocked in later fights (#601's testing
--- review). Resurrection may not be in its spell data, and its cost API
--- takes only an ID, so while the state is set three C_Spell reads are
--- answered here for that spell alone (its name, range and cost), and every
--- other question goes to the simulator. The resurrect button (#606), just
+-- review). Resurrection may not be in its spell data, so while the state is
+-- set three C_Spell reads are answered here for that spell alone (its name,
+-- its range, and whether you can cast it: #640), and every other question
+-- goes to the simulator. The resurrect button (#606), just
 -- above the buff button, reads "Resurrect <first name>" over "Resurrection
 -- on <whole name>". Buff mode is on, so the buff button and its "Buff mode:"
 -- line show beneath it, as a player sees them together. Undo brings them
@@ -1007,7 +1007,9 @@ States.PassersByNameplates = {
 -- back and ends buff mode.
 States.REZ = { id = 20770, name = "Resurrection", cost = 1000, mana = 5000 }
 States.DEAD = "Wolfgangamad Featherstonhaugh"
+States.REZ_RECHECK_SECONDS = 2.5 -- past ResurrectButton.RECHECK_SECONDS
 local rezSaved
+local rezInRange = true -- whether Resurrection reaches them (#640)
 
 local function AnswerRezReads(saved)
     local R = States.REZ
@@ -1023,13 +1025,9 @@ local function AnswerRezReads(saved)
     end
     Answer(_G.C_Spell, "GetSpellName", function(id) if id == R.id then return R.name end end)
     Answer(_G.C_Spell, "IsSpellInRange", function(spell, unit)
-        if Ours(spell) and unit == "party1" then return true end
+        if Ours(spell) and unit == "party1" then return rezInRange end
     end)
-    Answer(_G.C_Spell, "GetSpellPowerCost", function(spell)
-        if Ours(spell) then
-            return { { type = 0, name = "MANA", cost = R.cost, minCost = R.cost, costPercent = 0 } }
-        end
-    end)
+    Answer(_G.C_Spell, "IsSpellUsable", function(spell) if Ours(spell) then return true end end)
 end
 
 States.Resurrect = {
@@ -1073,6 +1071,25 @@ States.Resurrect = {
     end,
 }
 
+-- The same member out of range (#640): the button dimmed, "(out of range)"
+-- on its far side from the buff button. ComeCloser brings them into range,
+-- with no event, as walking up to them does: the button's own re-check lights
+-- it.
+States.ResurrectDimmed = {
+    Set = function()
+        rezInRange = false
+        States.Resurrect.Set()
+    end,
+    ComeCloser = function()
+        rezInRange = true
+        States.Advance(States.REZ_RECHECK_SECONDS)
+    end,
+    Undo = function()
+        rezInRange = true
+        States.Resurrect.Undo()
+    end,
+}
+
 -- A resurrection the game refuses for a long reason (#636): the state above,
 -- then a press of the resurrect button and the game's error text, so the
 -- line on its far side from the buff button reads "Couldn't resurrect <whole
@@ -1094,7 +1111,8 @@ local SHOWN = { favour = States.Favour, buffmode = States.GroupMissing, bufflist
     buffgroup = States.ListGroupCast, alreadydone = States.AlreadyDone, longreason = States.LongReason,
     asked = States.Requested, weapon = States.WeaponOffer, formback = States.FormBack,
     formrefused = States.FormRefused, formkey = States.FormKey, passersby = States.PassersByNameplates,
-    resurrect = States.Resurrect, resurrectrefused = States.ResurrectRefused }
+    resurrect = States.Resurrect, resurrectdimmed = States.ResurrectDimmed,
+    resurrectrefused = States.ResurrectRefused }
 -- Each is staged and shot as button-<name> (.github/workflows/ui-sim.yml), as
 -- spec/uitests_states_spec.lua checks.
 States.SHOWN = SHOWN
