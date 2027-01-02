@@ -15,6 +15,7 @@ Defaults.lua
 FlavourText.lua
 Config.lua
 Diagnostics.lua
+Reports.lua
 Messages.lua
 Flavour.lua
 Cooldowns.lua

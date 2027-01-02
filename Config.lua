@@ -129,6 +129,9 @@ Config.DEFAULTS = {
     -- General: say in chat when a newer version is out (Updates.lua, #641).
     -- About this install, not how you talk: profiles and exports leave it out.
     newVersionNotice = true,
+    -- General: save a report when something goes wrong (Reports.lua, #642).
+    -- About this install too.
+    problemReports = true,
     guildLogin = {
         enabled = true,
         -- 15 s so the hello lands after the guildmate has loaded in (#392).
@@ -775,6 +778,7 @@ local function ValidateSettings(db)
     db.linesPerMinute = Util.ClampNumber(db.linesPerMinute, lines.min, lines.max, Config.DEFAULTS.linesPerMinute)
     db.chatCap = Config.CleanChatCap(db.chatCap)
     if type(db.newVersionNotice) ~= "boolean" then db.newVersionNotice = Config.DEFAULTS.newVersionNotice end
+    if type(db.problemReports) ~= "boolean" then db.problemReports = Config.DEFAULTS.problemReports end
 
     if type(db.minimap) ~= "table" then db.minimap = {} end
     db.minimap.angle = Util.ClampNumber(db.minimap.angle, 0, 360, 220)
@@ -830,6 +834,9 @@ local function ValidateSettings(db)
 
     -- A newer version heard of from other players (#641).
     ns.Updates.Validate(db)
+
+    -- Saved problem reports (#642).
+    ns.Reports.Validate(db)
 
     -- Snooze: wall-clock time (time()) it ends, or nil.
     -- Never further off than the longest snooze (a damaged file, or a clock

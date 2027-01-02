@@ -95,7 +95,8 @@ function handlers.ADDON_LOADED(name)
         "Comm", "RateLimit", "Exchange", "Receipts", "GuildHellos", "Versioned", "GuildLead", "OptionsIndex",
         "Colours", "Walkthrough",
         "BuffList", "GroupCasts", "LevelUps", "SelfBuffs", "Requests", "BuffsTab", "WeaponBuffs",
-        "FoodBuffs", "PassersBy", "GuildPanel", "Resurrect", "ResurrectButton", "Updates" }) do
+        "FoodBuffs", "PassersBy", "GuildPanel", "Resurrect", "ResurrectButton", "Updates",
+        "Reports" }) do
         if ns[module] == nil then
             local text = "this update added files. Restart the game (not /reload) to finish updating."
             ns.Print(ns.Colours and ns.Colours.Text("bad", text) or text)
@@ -116,6 +117,7 @@ function handlers.ADDON_LOADED(name)
     ns.BuffModeAuto.Create()
     ns.Battleground.Create()
     ns.Water.Create()
+    ns.Reports.Create()
 
     Register("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
         if isLogin or isReload then
@@ -324,6 +326,7 @@ local function StatusLines()
         c("commFlood")))
     add(string.format("Lua errors in this addon: %d%s", c("luaErrors"),
         ns.Diag.lastError and (" (last: " .. ns.Diag.lastError .. ")") or ""))
+    add(ns.Reports.StatusLine())
     add(string.format("APIs: SendChatMessage %s, chat lockdown check %s, aura query %s, secret check %s, emote %s",
         OnOff(Q.CanSend()),
         OnOff(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown),
@@ -641,6 +644,7 @@ local commands = {
         ns.Print("/friendly profile [new | use | delete] <name> - switch between sets of settings")
         ns.Print("/friendly export | import [undo] - your settings as one line of text, to keep or share")
         ns.Print("/friendly report - status and debug log as text to copy into a bug report")
+        ns.Print("/friendly problems [clear] - the reports saved when something went wrong, to copy or clear")
         ns.Print("/friendly buffback - what the buff button holds and why")
         ns.Print("/friendly move - unlock or lock the buff button to drag it")
         ns.Print("/friendly buffmode [on | off | key <key>] - lend a key (the mouse wheel) to the buff button")
@@ -649,6 +653,7 @@ local commands = {
     export = function() ns.ShowExport() end,
     import = ImportCommand,
     report = function() ns.ShowBugReport() end,
+    problems = function(args) ns.Reports.Command(args) end,
     buffback = BuffBackCommand,
     move = MoveCommand,
     buffmode = BuffModeCommand,

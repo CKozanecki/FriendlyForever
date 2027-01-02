@@ -1606,6 +1606,23 @@ end
 -- once, not at every press: { text, at }.
 local lastRefusalSaid
 
+-- Whether the button, looking again now, still offers what press cast (#642),
+-- so the game's refusal for reason (Reports.lua) is one it should have known
+-- about. Never in a fight, when it can't look again. Not about the target's
+-- level or a stronger buff for a group cast: which member the game meant isn't
+-- said. Nor about a stronger buff when theirs can't be read, as a favour is
+-- offered then too (Offers.lua); a level that can't be read offers nothing.
+local function StillOffers(press, reason)
+    if InCombatLockdown() then return false end
+    if reason == "lowLevel" or reason == "stronger" then
+        if press.cast then return false end
+        local unit = press.self and "player" or ns.Offers.UnitFor(press.name)
+        if reason == "stronger" and ns.Offers.Wears(unit, press.buff) == nil then return false end
+    end
+    ArmButton()
+    return armedOffer ~= nil and armedOffer.name == press.name and armedOffer.buff == press.buff
+end
+
 local function ReportRefusal(press, text)
     ForgetPress(press)
     local kind = BuffButton.RefusalKind(text)
@@ -1626,6 +1643,10 @@ local function ReportRefusal(press, text)
     -- waits too, when the refusal is about it on you (a stronger copy
     -- worn). A refusal about you holds nobody: the button stays on them
     -- and shows why.
+    if press.buff then
+        -- Before the refusal is noted, which holds them a moment.
+        ns.Reports.OnRefusal("buff", text, function(reason) return StillOffers(press, reason) end, press.buff.key)
+    end
     local line = "Couldn't buff " .. (press.self and "you" or Util.DisplayName(press.name))
         .. ": " .. Util.StripChat(text)
     if press.formReturn then

@@ -1,4 +1,4 @@
--- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606, #611, #614, #619, #620, #621, #640
+-- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606, #611, #614, #619, #620, #621, #640, #642
 -- The simulated client itself, where its test hooks could fool other specs.
 local wow = require("spec.support.wow")
 
@@ -3031,5 +3031,48 @@ describe("The simulated client's distance to a member and CLICK key bindings (#6
         wow.pressKey("F10")
         assert.are.equal("default", wow.keyActions[#wow.keyActions].action, "an unbound key keeps its own action")
         _G.SimClickTarget = nil
+    end)
+end)
+
+describe("The simulated client's errors, stacks and chat links (#642, white)", function()
+    it("an addon file's error and its stack name the file as the game does", function()
+        local ns = wow.boot()
+        ns.Ignore.List = nil
+        local stack
+        local handler = function(err)
+            stack = debugstack(2)
+            return err
+        end
+        local _, err = xpcall(function() ns.Ignore.List() end, handler)
+        assert.matches("^spec/wow_spec%.lua:%d+: attempt to call", err)
+        assert.matches("^spec/wow_spec%.lua:%d+: in function", stack, nil, "the nearest call first, one a line")
+        ns.Util.StripChat = nil
+        _, err = xpcall(function() ns.BuffButton.RefusalKind("x") end, handler)
+        assert.matches("^Interface/AddOns/FriendlyForever/BuffButton%.lua:%d+: attempt to call", err)
+        assert.matches("^Interface/AddOns/FriendlyForever/BuffButton%.lua:%d+: in function", stack)
+    end)
+
+    it("debugstack's level skips that many calls: 1 is the one asking, 2 its caller", function()
+        wow.boot()
+        local function line(level) return debug.getinfo(level + 1, "l").currentline end
+        local first, second, here
+        local function inner() first, second, here = debugstack(1), debugstack(2), line(1) end
+        local asked = line(1) + 1
+        inner()
+        assert.are.equal(here, tonumber(first:match("^spec/wow_spec%.lua:(%d+): in ")))
+        assert.are.equal(asked, tonumber(second:match("^spec/wow_spec%.lua:(%d+): in ")))
+    end)
+
+    it("a click on an addon's link tells each SetItemRef callback, with its owner first", function()
+        wow.boot()
+        local heard = {}
+        local owner = {}
+        EventRegistry:RegisterCallback("SetItemRef", function(...) heard[#heard + 1] = { ... } end, owner)
+        EventRegistry:RegisterCallback("Another", function() heard[#heard + 1] = "another" end, owner)
+        wow.clickLink("addon:Someone:else")
+        assert.are.equal(1, #heard)
+        assert.are.equal(owner, heard[1][1])
+        assert.are.equal("addon:Someone:else", heard[1][2])
+        assert.are.equal("LeftButton", heard[1][4])
     end)
 end)

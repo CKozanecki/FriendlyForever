@@ -769,6 +769,21 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 -- right before launch (#208), and the [@player] cast added since (#198),
 -- which is unconfirmed: #213. The simulation stays as it is, as a record of
 -- what it models.
+--   Errors and stacks (#642, unconfirmed): an addon file's error starts
+--                         "Interface/AddOns/<addon>/<file>.lua:<line>: ", and
+--                         debugstack(level) lists one call a line, the
+--                         nearest first, each starting the same way: M.load
+--                         names the files so. Searched: warcraft.wiki.gg's
+--                         debugstack page (shows only "file.lua:2: in
+--                         function") and Blizzard's Forever UI code at
+--                         2b3f093, which doesn't say. The addon also reads
+--                         backslashes, [string "@..."] and a path cut at the
+--                         front; any other form leaves the file and line out
+--                         of a report.
+--   Chat links (#642): a click on an addon's own link ("|Haddon:...") only
+--                         triggers EventRegistry's "SetItemRef"; M.clickLink
+--                         is that click. Source: Blizzard's Forever UI code,
+--                         ItemRefHandlersShared.lua (docs/forever-facts.md).
 --   Pressing a disabled button (#562; key bindings confirmed in game, #563):
 --                         wow.press and wow.pressHalf do nothing on a button
 --                         that is disabled (SetEnabled(false) or Disable()):
@@ -3491,6 +3506,22 @@ function M.reset()
     }
     M.cvarWrites = {}
     M.errors = {}
+    -- The calls that led here, as the game lists them: "<file>:<line>: in ..." (#642).
+    _G.debugstack = function(level)
+        return (debug.traceback("", (level or 1) + 1):gsub("^\nstack traceback:\n", ""):gsub("\t", ""))
+    end
+    _G.GetBuildInfo = function() return "1.60.1", "71619", "Dec 15 2026", 16001, "", " " end
+    -- Blizzard's event registry: a click on an addon's chat link is its
+    -- "SetItemRef" (docs/forever-facts.md). M.clickLink is that click.
+    local callbacks = {}
+    _G.EventRegistry = { RegisterCallback = function(_, event, fn, owner)
+        callbacks[#callbacks + 1] = { event = event, fn = fn, owner = owner }
+    end }
+    M.clickLink = function(link)
+        for _, callback in ipairs(callbacks) do
+            if callback.event == "SetItemRef" then callback.fn(callback.owner, link, "", "LeftButton") end
+        end
+    end
     _G.geterrorhandler = function() return function(err) M.errors[#M.errors + 1] = err end end
     _G.C_AddOns = {
         GetAddOnMetadata = function(name, field)
@@ -3679,7 +3710,8 @@ function M.load()
     local ns = {}
     local _, files = M.parseToc()
     for _, file in ipairs(files) do
-        local chunk = assert(loadfile(M.ROOT .. file))
+        -- Named as the game names them, so errors and stacks read as in the game (#642).
+        local chunk = assert(loadstring(M.readFile(file), "@Interface/AddOns/" .. M.ADDON_NAME .. "/" .. file))
         chunk(M.ADDON_NAME, ns)
         -- opts.buffTable (see M.boot): a table to use in place of the
         -- generated BuffTable.lua, e.g. one whose IDs differ from Classic's (#209).

@@ -83,7 +83,7 @@ Options.IGNORE_SHOWN = 12 -- names listed on the General page; the rest are coun
 Options.PROFILES_SHOWN = 6 -- profiles listed there, the same way
 -- The General page's scrolling content: room for its sections with both
 -- lists at their longest (#52).
-Options.GENERAL_HEIGHT = 800
+Options.GENERAL_HEIGHT = 900
 -- The pages' frame names, so the UI simulator's scenarios can find them (#52).
 Options.GENERAL_PAGE = "FriendlyForeverGeneralPage"
 Options.START_PAGE = "FriendlyForeverStartPage"
@@ -1850,6 +1850,16 @@ function Options.CreateGeneralPage()
     w.report:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 0, -8)
     w.reportHelp = Note(area, w.report, "Shows /friendly status and the debug log as text to copy. "
         .. "Turn on /friendly debug and make the problem happen first, so the log shows it.")
+    -- Problem reports (#642)
+    w.saveReports = Checkbox(area, "Save a report when something goes wrong", function(on)
+        ns.db.problemReports = on
+    end)
+    w.saveReports:SetPoint("TOPLEFT", w.reportHelp, "BOTTOMLEFT", -4, -8)
+    w.saveReportsHelp = Note(area, w.saveReports, "For errors and for buffs the addon got wrong. A report holds no "
+        .. "names and no chat, stays on your computer, and goes when you clear it or update the addon.")
+    w.saveReportsHelp:SetPoint("TOPLEFT", w.saveReports, "BOTTOMLEFT", 4, -2)
+    w.problems = Button(area, "Problem reports", 180, function() ns.Reports.Show() end)
+    w.problems:SetPoint("TOPLEFT", w.saveReportsHelp, "BOTTOMLEFT", 0, -8)
 
     page:SetScript("OnShow", function() FillGeneral() end)
     -- For the UI simulator's layout checks and screenshot (uitests/), which
@@ -1882,6 +1892,7 @@ FillGeneral = function()
         .. Shown(ns.Profiles.List(), Options.PROFILES_SHOWN, "/friendly profile"))
     w.undoImport:SetEnabled(ns.Profiles.CanUndoImport())
     w.newVersion:SetChecked(ns.Updates.On())
+    w.saveReports:SetChecked(ns.Reports.On())
     Refit(generalPage.scroll, generalPage.content)
 end
 

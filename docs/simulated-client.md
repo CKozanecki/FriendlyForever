@@ -9,6 +9,8 @@ How `spec/support/wow.lua` models the game for the busted specs, and how to exte
 A small simulation of the WoW client API, enough to load the addon as the game does and drive it with events. It is not the game: every behaviour it adds is a claim about WoW Forever, and claims that can't be checked before the game is in hand go in the ASSUMPTIONS block. Those that were in the launch test pass (Nov 4) worked in game, except the four IDs on #207 and the Salvation, Mass Salvation and Revoke ones (removed by Blizzard, #208) (#197).
 
 - **Loading:** `wow.load()` reads `FriendlyForever.toc` and runs each listed file in order with the `(addonName, ns)` varargs, as the game does. `wow.parseToc()` returns the TOC's metadata and file list.
+  Each file is named as the game names it (`Interface/AddOns/FriendlyForever/Core.lua`), so an error's text and `debugstack()` read as they do there (#642). How Forever writes the path is an assumption: [forever-facts.md](forever-facts.md#errors-and-problem-reports-642).
+- **Links in chat** (#642): `wow.clickLink(link)` is a click on an addon's chat link: it runs what the addon registered with `EventRegistry` for `"SetItemRef"`. A spec removes `EventRegistry` for a client without it.
 - **Booting:** `wow.boot(opts)` resets the client, loads the addon, fires `ADDON_LOADED` and `PLAYER_ENTERING_WORLD`, and advances past the login grace period. Options:
   - `opts.db`: the saved variables to start with;
   - `opts.before(state)`: change the client's state before the addon loads;
