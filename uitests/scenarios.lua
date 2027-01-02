@@ -1005,7 +1005,7 @@ test("with the shift back refused for a long reason, the mode line stays in boun
         GameTooltip:Hide()
         -- The line under the button gives the game's reason too (#636).
         local result = ResultLine(button, "refused shift back")
-        Expect(result == "Couldn't shift back into " .. States.FORM.name .. ": " .. States.LONG_REFUSAL .. ".",
+        Expect(result == "Couldn't shift back into " .. States.FORM.name .. ": " .. States.LONG_REFUSAL,
             ("the result line reads %q"):format(result))
         TextInside(button, button.subtitle, "refused shift back hint")
         OnScreen(button, "buff-back button (refused shift back)")
