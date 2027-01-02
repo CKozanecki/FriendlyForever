@@ -98,7 +98,7 @@ The addon can't reach the internet, so copies tell each other which version they
 
 - **What your copy sends for this:** your version, to your guild and your group, in a hidden addon message that never appears in chat. It holds no chat text, and no name but your own character's.
 - **What you see:** always the same fixed line, never anything another player wrote.
-- **Turn it off:** with **Tell me when a newer version is out** on the General page. Your group is then no longer told your version either.
+- **Turn it off:** with **Tell me when a newer version is out** on the General page. Your group is then no longer told your version either; your guild still is, for the Guild page.
 
 ## When something goes wrong
 
