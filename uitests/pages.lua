@@ -704,6 +704,23 @@ function Pages.ShowFrameAt(content, frame, at)
     end
 end
 
+-- For the screenshot job: the General page, filled with long names and many
+-- entries, scrolled to its end (#650): its last section, with the longest
+-- lists. The scroll is set again a frame later, once the page is laid out.
+function Pages.ShowGeneralEnd()
+    Pages.Fill()
+    local page = Pages.Open("general")
+    local scroll, content = page.scroll, page.content
+    local function place()
+        Settle(content)
+        local ch, vh = content:GetHeight(), scroll:GetHeight()
+        if type(ch) == "number" and type(vh) == "number" then scroll:SetVerticalScroll(math.max(0, ch - vh)) end
+    end
+    place()
+    if C_Timer and C_Timer.After then C_Timer.After(0, place) end
+    return content
+end
+
 -- Scrolls the options panel so the row whose text starts with rowText sits
 -- near the top of its view (#254), as Options.lua's ScrollTo does for the
 -- walkthrough, and returns a function that puts the scroll back where it was.

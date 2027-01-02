@@ -508,7 +508,10 @@ describe("Food buffs", function()
         it("dead, mounted or on a flight path: nothing", function()
             boot()
             wow.state.units.player.dead = true
-            nothingOffered("you're dead")
+            -- The button says only that (#654); your food's own look too.
+            nothingOffered()
+            assert.are.equal("you're dead", subtitle())
+            assert.are.equal("you're dead", select(2, ns.FoodBuffs.Next()))
             wow.state.units.player.dead = false
             -- While you ride, the button offers nothing at all and is hidden
             -- (#589); your food's own look gives the reason.

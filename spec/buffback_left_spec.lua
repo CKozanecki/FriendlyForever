@@ -407,7 +407,7 @@ describe("Buff back when the player you owe has left (#270)", function()
             buffedBy("nameplate1")
             wow.setGroup("party", { "Wolfgangamax-Wolfgangamax" })
             wow.state.units.party1.secrets = { auras = true }
-            wow.state.units.player.dead = true -- no offer to you either
+            wow.gainBuff({ spellId = FORTITUDE, sourceUnit = "player" }) -- no offer to you either
             wow.fire("GROUP_ROSTER_UPDATE")
             recheck()
             assert.is_nil(macro())

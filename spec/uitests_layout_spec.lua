@@ -1,4 +1,4 @@
--- Spec: #35, #52, #90, #112, #148, #158, #47, #173, #208, #160, #177, #343, #362, #482, #561, #567, #627
+-- Spec: #35, #52, #90, #112, #148, #158, #47, #173, #208, #160, #177, #343, #362, #482, #561, #567, #627, #650
 -- The UI simulator's layout check (uitests/scenarios.lua), run here against
 -- stand-in regions whose edges, anchors and text sizes each test sets
 -- itself, so the expected answer comes from those numbers and not from the
@@ -407,6 +407,52 @@ describe("UI simulator layout check (TextInside)", function()
             assert.are.equal("LAYOUT hint: edges can't be read here", line)
             assert.are.same({ line }, printed)
         end)
+    end)
+end)
+
+-- #650: the General page's check measures its checkboxes' labels too.
+describe("UI simulator layout check for a page (FrameTextInside, #650)", function()
+    local checks, printed
+
+    before_each(function() checks, printed = loadChecks() end)
+
+    local function page(checkbox)
+        local p = region({ left = 0, right = 600, top = 300, bottom = 0 })
+        function p.GetRegions() return end
+        function p.GetChildren() return checkbox end
+        return p
+    end
+
+    -- A checkbox whose label, just right of it, is width wide from 28.
+    local function checkbox(label, width)
+        local fs = region({ left = 28, right = 28 + width, top = 280, bottom = 268, points = { "TOPLEFT" } }, {
+            GetObjectType = function() return "FontString" end,
+            IsShown = function() return true end,
+            GetText = function() return label end,
+            GetStringWidth = function() return width end,
+            GetNumLines = function() return 1 end,
+            GetMaxLines = function() return 0 end,
+            CanWordWrap = function() return true end,
+            GetJustifyH = function() return "LEFT" end,
+        })
+        local cb = region({ left = 0, right = 26, top = 284, bottom = 258 })
+        function cb.GetObjectType() return "CheckButton" end
+        function cb.IsShown() return true end
+        function cb.GetRegions() return fs end
+        return cb
+    end
+
+    it("prints a LAYOUT line for a checkbox's label (white)", function()
+        checks.FrameTextInside(page(checkbox("Tell me when a newer version is out", 200)), "General page")
+        assert.are.equal(1, #printed)
+        assert.truthy(printed[1]:find('LAYOUT General page checkbox "Tell me when a newer', 1, true), printed[1])
+    end)
+
+    it("fails a label that runs past the page (white)", function()
+        local err = fails(function()
+            checks.FrameTextInside(page(checkbox("A label far too long for the page", 700)), "General page")
+        end)
+        assert.truthy(err:find("General page checkbox", 1, true), err)
     end)
 end)
 

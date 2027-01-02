@@ -424,7 +424,8 @@ describe("Buff mode buffing you too", function()
             party({ "Ann-Vale" })
             wearEverything(wow.state.units.party1)
             wow.state.units.player.dead = true
-            for _ = 1, 3 do ns.BuffButton.Refresh() end
+            -- The button no longer reaches it while you're dead (#654).
+            for _ = 1, 3 do ns.GroupBuffs.Next() end
             local lines = 0
             for _, line in ipairs(ns.db.diagLog) do
                 if line:find("not buffing you: you're dead", 1, true) then lines = lines + 1 end

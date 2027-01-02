@@ -1597,7 +1597,8 @@ local function CheckAll(checks)
 end
 
 -- Every shown text line on frame, on at most maxLines lines when given,
--- and every shown button's label on it, on one line.
+-- every shown button's label on it, on one line, and every shown checkbox's
+-- label, on one line inside frame (#650).
 local function FrameTextInside(frame, label, maxLines)
     local checks = {}
     for _, region in ipairs({ frame:GetRegions() }) do
@@ -1613,6 +1614,15 @@ local function FrameTextInside(frame, label, maxLines)
         if text and (text:GetText() or "") ~= "" then
             checks[#checks + 1] = function()
                 TextInside(child, text, label .. " button \"" .. Short(text:GetText()) .. "\"", 1)
+            end
+        end
+        if child:IsShown() and child:GetObjectType() == "CheckButton" then
+            for _, region in ipairs({ child:GetRegions() }) do
+                if region:GetObjectType() == "FontString" and region:IsShown() and (region:GetText() or "") ~= "" then
+                    checks[#checks + 1] = function()
+                        TextInside(frame, region, label .. " checkbox \"" .. Short(region:GetText()) .. "\"", 1)
+                    end
+                end
             end
         end
     end
@@ -2959,6 +2969,7 @@ test("reports the actions the client blocked while the scenarios ran", function(
 end)
 
 return { TextInside = TextInside, PushedDownInside = PushedDownInside, TabTextInside = TabTextInside,
+    FrameTextInside = FrameTextInside,
     ScrollFits = ScrollFits, IsScrolled = IsScrolled, OnScreen = OnScreen, Settle = Settle,
     RowsInOrder = RowsInOrder, AcrossInside = AcrossInside,
     RowInView = RowInView, THANK_WITH = THANK_WITH, CANT_REACH = CANT_REACH }

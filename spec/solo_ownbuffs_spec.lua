@@ -504,8 +504,10 @@ describe("Buff mode when solo: your own buffs (#329)", function()
             boot()
             wow.state.units.player.dead = true
             assert.is_nil(armed())
-            assert.are.equal("You: you're dead", subtitle())
-            local _, _, settled = ns.GroupBuffs.Next()
+            -- The button says only that (#654); your own look gives its reason.
+            assert.are.equal("you're dead", subtitle())
+            local _, why, settled = ns.GroupBuffs.Next()
+            assert.are.equal("You: you're dead", why)
             assert.is_false(settled)
             wow.state.units.player.dead = false
             assert.are.equal("Power Word: Fortitude", armed())

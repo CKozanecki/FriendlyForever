@@ -128,6 +128,9 @@ local function WhyNotNow(anyMode)
     if inside == true then return "you're not in the open world", "instance" end
     if inside ~= false or ns.Cities.MapId() == nil then return "the game won't say where you are", "place" end
     if ns.Cities.Capital() ~= nil then return "you're in a capital city", "capital" end
+    -- You can't buff anyone while dead (#654): no button line, as the button
+    -- says so itself. What can't be read changes nothing.
+    if Read(UnitIsDeadOrGhost, "player") == true then return "you're dead" end
 end
 
 -- The reasons (#521): for the debug log, and for the button's line ("button":

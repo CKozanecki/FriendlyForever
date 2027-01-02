@@ -1,4 +1,4 @@
--- Spec: #636, #645
+-- Spec: #636, #645, #651
 -- The lines under the buff button and by the resurrect button are no wider
 -- than their button, on two lines at most, and /friendly status gives them
 -- whole. How the game draws them is checked in the UI simulator
@@ -263,6 +263,93 @@ describe("The result lines (#636)", function()
         assert.are.equal("ANCHOR_TOP", hover())
         assert.are.equal(0, _G.GameTooltip:GetNumPoints())
         assert.are.same({}, wow.errors)
+    end)
+
+    -- The resurrect button's tooltip (#651).
+    local function hoverRez()
+        rez:GetScript("OnEnter")(rez)
+        return _G.GameTooltip.anchorType
+    end
+
+    local function tooltipAt()
+        local point, to, toPoint, x, y = _G.GameTooltip:GetPoint(1)
+        return point, to, toPoint, x, y
+    end
+
+    -- The resurrect button above the buff button, its top `below` under the
+    -- screen's, and a tooltip `height` tall.
+    local function rezAt(below, height)
+        priest()
+        _G.UIParent.top, _G.UIParent.right = 768, 1024
+        rez.top, rez.right = 768 - below, 500
+        _G.GameTooltip.height, _G.GameTooltip.width = height, 200
+    end
+
+    it("with the resurrect button's result line above it, its tooltip opens above the line (white)", function()
+        rezAt(500, 150)
+        assert.are.equal("ANCHOR_NONE", hoverRez())
+        local point, to, toPoint, _, y = tooltipAt()
+        assert.are.same({ "BOTTOM", rez, "TOP" }, { point, to, toPoint })
+        assert.is_true(y >= 2 + lineHeight(), "the tooltip is over the result line: " .. y)
+        assert.are.equal(1, _G.GameTooltip:GetNumPoints())
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("near the screen's top, where it can't go above the line, the resurrect tooltip opens beside the button "
+        .. "(white)", function()
+        rezAt(ns.ResurrectButton.RESULT_ROOM + 150, 150)
+        hoverRez()
+        assert.are.equal("BOTTOM", (tooltipAt()), "just room: above")
+        _G.GameTooltip.height = 151
+        hoverRez()
+        local point, to, toPoint = tooltipAt()
+        assert.are.same({ "TOPLEFT", rez, "TOPRIGHT" }, { point, to, toPoint })
+        assert.are.equal(1, _G.GameTooltip:GetNumPoints())
+        -- At the screen's right edge, on the left.
+        rez.right = 825
+        hoverRez()
+        point, to, toPoint = tooltipAt()
+        assert.are.same({ "TOPRIGHT", rez, "TOPLEFT" }, { point, to, toPoint })
+        rez.right = 824
+        hoverRez()
+        assert.are.equal("TOPLEFT", (tooltipAt()), "just room: on the right")
+    end)
+
+    it("with the resurrect button below the buff button, its line under it, the tooltip opens above as usual "
+        .. "(white)", function()
+        priest()
+        local room = ns.ResurrectButton.GAP + rez:GetHeight() + ns.ResurrectButton.RESULT_ROOM
+        _G.UIParent.top, button.top = 768, 768 - room + 1
+        ns.ResurrectButton.Refresh()
+        assert.are.equal("TOP", (rez:GetPoint(1)))
+        rez.top, _G.GameTooltip.height = 768, 500
+        assert.are.equal("ANCHOR_TOP", hoverRez())
+        assert.are.equal(0, _G.GameTooltip:GetNumPoints())
+    end)
+
+    it("with both buttons' lines above, at the screen's bottom, the resurrect tooltip clears its own line (white)",
+        function()
+        priest()
+        _G.UIParent.bottom, button.bottom = 0, 0
+        ns.BuffButton.Refresh()
+        _G.UIParent.top, rez.top, _G.GameTooltip.height = 768, 200, 150
+        assert.are.equal("ANCHOR_NONE", hoverRez())
+        assert.are.equal("BOTTOM", (tooltipAt()))
+    end)
+
+    it("an edge or size the game won't say leaves the resurrect tooltip above the line (black)", function()
+        local unreadable = { function() return wow.secret(1) end, function() end, function() error("no") end,
+            function() return 0 / 0 end }
+        for _, answer in ipairs(unreadable) do
+            for _, what in ipairs({ { "rez", "GetTop" }, { "UIParent", "GetTop" }, { "GameTooltip", "GetHeight" } }) do
+                rezAt(0, 500)
+                local frame = what[1] == "rez" and rez or _G[what[1]]
+                frame[what[2]] = answer
+                hoverRez()
+                assert.are.equal("BOTTOM", (tooltipAt()), what[1] .. " " .. what[2])
+                assert.are.same({}, wow.errors)
+            end
+        end
     end)
 
     it("an edge the game won't say keeps the line under the button (black)", function()
