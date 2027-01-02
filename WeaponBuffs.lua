@@ -385,13 +385,26 @@ local function Look(hand)
     return layers
 end
 
+-- Look at both hands. While weapon buffs are off nobody looks, so forget what
+-- was seen: what changes meanwhile isn't one change (#620).
+local function LookAtHands()
+    if Setting("weaponBuffs") ~= true then
+        seen = {}
+        return
+    end
+    for _, hand in ipairs(WeaponBuffs.HANDS) do Look(hand) end
+end
+
 -- The game says a weapon's enchants changed: look at once, so each change is
 -- seen by itself (#620). It doesn't say which hand, or what changed.
 function WeaponBuffs.OnEnchantChanged()
-    if Setting("weaponBuffs") ~= true then return end
     changedAt = GetTime()
-    for _, hand in ipairs(WeaponBuffs.HANDS) do Look(hand) end
+    LookAtHands()
 end
+
+-- The game says a hand's weapon changed, perhaps without saying that its
+-- enchants did: look, but learn nothing from it (#620).
+WeaponBuffs.OnWeaponChanged = LookAtHands
 
 -- The weapon in a hand: its item ID; false when the hand holds no weapon;
 -- nil when that can't be told.

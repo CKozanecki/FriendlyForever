@@ -1311,6 +1311,7 @@ describe("The simulated client's chat from players (#40)", function()
             local heard, frame = {}, _G.CreateFrame("Frame")
             frame:RegisterEvent("WEAPON_ENCHANT_CHANGED")
             frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+            frame:RegisterEvent("WEAPON_SLOT_CHANGED")
             frame:SetScript("OnEvent", function(_, event) heard[#heard + 1] = event end)
             local function guid() return _G.C_Item.GetItemGUID(_G.ItemLocation:CreateFromEquipmentSlot(16)) end
             wow.enchant(16, 1643, 60)
@@ -1325,7 +1326,15 @@ describe("The simulated client's chat from players (#40)", function()
             assert.is_nil(wow.enchantOn(16, "stone"), "what was on the old one went with it")
             assert.are_not.equal(first, guid())
             assert.are.same({ "WEAPON_ENCHANT_CHANGED", "WEAPON_ENCHANT_CHANGED", "WEAPON_ENCHANT_CHANGED",
-                "PLAYER_EQUIPMENT_CHANGED", "WEAPON_ENCHANT_CHANGED" }, heard)
+                "PLAYER_EQUIPMENT_CHANGED", "WEAPON_SLOT_CHANGED", "WEAPON_ENCHANT_CHANGED" }, heard)
+            local copy = wow.state.weaponCopy[16]
+            local second = guid()
+            wow.state.swapFiresSlotOnly = true
+            wow.equip(16, nil)
+            wow.equip(16, wow.GEAR.sword, { copy = copy })
+            assert.are.equal(second, guid(), "that very weapon put back on")
+            assert.are.same({ "WEAPON_SLOT_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "WEAPON_SLOT_CHANGED" },
+                { heard[#heard - 2], heard[#heard - 1], heard[#heard] }, "no enchant event")
             wow.state.weaponSecrets.guid = true
             assert.is_true(_G.issecretvalue(guid()))
             wow.equip(16, nil)

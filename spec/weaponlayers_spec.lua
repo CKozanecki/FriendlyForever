@@ -197,6 +197,15 @@ describe("Two weapon buffs per hand (#619)", function()
                     assert.is_false(shares())
                 end)
 
+                it("the game replaced it, and says the weapon changed too, first or last: the same", function()
+                    wow.state.weaponImbues[16] = nil
+                    wow.state.weaponEnchants[16] = { id = STONE, expires = 1e9, charges = 0 }
+                    wow.fire("WEAPON_SLOT_CHANGED")
+                    wow.fire("WEAPON_ENCHANT_CHANGED")
+                    wow.fire("WEAPON_SLOT_CHANGED")
+                    assert.is_false(shares())
+                end)
+
                 it("the game replaced it in two steps, either first, or says so a moment late: the same", function()
                     for _, steps in ipairs({
                         function() wow.unenchant(16, "imbue") wow.advance(0.1) wow.enchant(16, STONE) end,
@@ -326,6 +335,48 @@ describe("Two weapon buffs per hand (#619)", function()
                         wow.state.weaponImbues[16] = nil
                         wow.state.weaponEnchants[16] = { id = 9999, expires = 1e9, charges = 0 }
                         ns.WeaponBuffs.OnEnchantChanged() -- straight, so an error shows
+                    end,
+                    ["you turned weapon buffs off, cancelled it, and put the stone or oil on later"] = function()
+                        ns.db.buffBack.weaponBuffs = false
+                        wow.unenchant(16, "imbue")
+                        wow.advance(60)
+                        wow.enchant(16, STONE)
+                        ns.db.buffBack.weaponBuffs = true
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                    end,
+                    ["the same with a change half seen before they went off"] = function()
+                        wow.unenchant(16, "imbue")
+                        ns.db.buffBack.weaponBuffs = false
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        ns.db.buffBack.weaponBuffs = true
+                        ns.WeaponBuffs.OnWeaponChanged()
+                        wow.enchant(16, STONE)
+                    end,
+                    ["you swapped the weapon, and the game only says the weapon changed"] = function()
+                        wow.state.swapFiresSlotOnly = true
+                        wow.equip(16, wow.GEAR.sword, { stone = STONE })
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                    end,
+                    ["taking the weapon off and back on lost it, and the game only says the weapon changed"] = function()
+                        wow.state.swapFiresSlotOnly = true
+                        ns.BuffMode.Set(false) -- so nothing else looks at the hand meanwhile
+                        local copy = wow.state.weaponCopy[16] or 0
+                        wow.equip(16, nil)
+                        wow.equip(16, wow.GEAR.sword, { copy = copy })
+                        wow.advance(60)
+                        wow.enchant(16, STONE)
+                        ns.BuffMode.Set(true)
+                    end,
+                    ["the game says the weapon changed as you cancelled it, and the other landed later"] = function()
+                        wow.state.weaponImbues[16] = nil
+                        wow.fire("WEAPON_SLOT_CHANGED")
+                        wow.advance(60)
+                        wow.enchant(16, STONE)
+                    end,
+                    ["the game only ever says the weapon changed"] = function()
+                        wow.state.weaponImbues[16] = nil
+                        wow.state.weaponEnchants[16] = { id = STONE, expires = 1e9, charges = 0 }
+                        wow.fire("WEAPON_SLOT_CHANGED")
                     end,
                     ["in a fight, where its charges may be used up"] = function()
                         wow.state.inCombat = true

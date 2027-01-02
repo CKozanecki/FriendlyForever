@@ -698,7 +698,8 @@ M.CREATES = { [17953] = 13701, [6366] = 1254, [17728] = 13603 }
 nameSpell("Create Firestone", { 17953, 6366 })
 nameSpell("Create Spellstone", { 17728 })
 -- One length for all: the game's are 30 minutes for stones, oils and poisons,
--- an hour or more for imbues (docs/forever-facts.md, #620); the addon reads none.
+-- an hour or more for imbues (docs/forever-facts.md, #620); the addon
+-- reads the time left only for #620's safety net, never to renew one.
 M.WEAPON_BUFF_SECONDS = 1800
 -- A shaman's imbues: cast on yourself, each puts its enchant on your main hand.
 M.IMBUES = {} -- [spell ID] = its enchant ID
@@ -946,10 +947,15 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         is the other reading: in a pair Blizzard doesn't
 --                         name, the new one takes the other layer's off. Two
 --                         of one layer: the new replaces the old. M.enchant,
---                         M.unenchant (cancelled) and M.equip (another weapon)
---                         fire WEAPON_ENCHANT_CHANGED, as Forever's buff frame
---                         expects, one event for one change; that one which
---                         runs out fires it isn't known, so it doesn't here.
+--                         and M.unenchant (cancelled) fire
+--                         WEAPON_ENCHANT_CHANGED, as Forever's buff frame
+--                         expects, one event for one change; whether one
+--                         which runs out fires it isn't known, so it doesn't
+--                         here. M.equip (another weapon) fires
+--                         WEAPON_SLOT_CHANGED, which that frame hears too,
+--                         and the enchant event; whether a swap fires both
+--                         isn't known, so state.swapFiresSlotOnly keeps the
+--                         second back.
 --                         C_Item.GetItemGUID(ItemLocation) tells one weapon
 --                         from another of its kind (state.weaponCopy);
 --                         state.weaponSecrets.guid makes it a secret,
@@ -1874,15 +1880,17 @@ function M.unenchant(slot, layer)
 end
 
 -- Put another weapon in a hand (an item ID; the same one is another of its
--- kind), or none, with what's on it: { stone = enchant ID, imbue = enchant ID }.
+-- kind), or none, with what's on it: { stone = enchant ID, imbue = enchant ID },
+-- and copy = n for that very one (its state.weaponCopy), put back on.
 function M.equip(slot, item, on)
     on = on or {}
     M.state.equipped[slot] = item
-    M.state.weaponCopy[slot] = (M.state.weaponCopy[slot] or 0) + 1
+    M.state.weaponCopy[slot] = on.copy or (M.state.weaponCopy[slot] or 0) + 1
     M.state.weaponEnchants[slot] = on.stone and { id = on.stone, expires = M.now + 1800, charges = 0 } or nil
     M.state.weaponImbues[slot] = on.imbue and { id = on.imbue, expires = M.now + 1800, charges = 0 } or nil
     M.fire("PLAYER_EQUIPMENT_CHANGED", slot, item == nil)
-    M.fire("WEAPON_ENCHANT_CHANGED")
+    M.fire("WEAPON_SLOT_CHANGED")
+    if not M.state.swapFiresSlotOnly then M.fire("WEAPON_ENCHANT_CHANGED") end
 end
 
 -- Whether the game would stop an action for your form: a druid's forms and a
