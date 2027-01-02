@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.1
+
+- **The resurrect button now appears:** with the setting on, it never showed, because WoW Forever hides your mana from addons and the button waited to read it. Out of combat, it's now there whenever someone in your party or raid is dead. When nobody can be resurrected yet, it's dimmed, with the reason above it, such as "(out of range)", and it lights up by itself once someone can be. `/friendly buffback` says why for each of them. (#640)
+- **Free resurrection, however the game says it:** with the Legacy perk The Quick and the Dead, the resurrect button no longer depends on how the game reports a free spell's cost. (#621)
+- **More weapon buffs share a hand:** buff mode now offers a stone or oil and an imbue together whatever the pair, such as a mana oil with a shaman's imbue or a poison. Two of the same sort still can't share a hand. If the game ever takes one off as the other goes on, that pair isn't offered together again until you log in or reload. (#620)
+- **The buff button's mode line stays beside it:** a long reason now wraps onto two lines no wider than the button, instead of running over the frames next to it. The button's tooltip and `/friendly status` give it in full. (#622)
+- **Guild page:** the names beside each rank now end with "..." at the page's edge instead of being cut off mid-letter. (#631)
+- **Long text fits:** the buff list is a little wider, so its longest rows show whole (a weapon row keeps its hand), and so do the "Already done by" note and the walkthrough's "Use the new defaults" button. (#632)
+- **Long result lines stay by their buttons:** the line under the buff button, and the one by the resurrect button, are now no wider than the button. They wrap onto two lines, then are cut with "...", and `/friendly status` now prints the last line of each in full (before, only `/friendly buffback` and `/friendly report` did). The resurrect button leaves room for the second line. (#636)
+
 ## 1.9.0
 
 **After updating, restart the game; /reload isn't enough.** This version removes files.
