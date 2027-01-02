@@ -1,4 +1,4 @@
--- Spec: #636
+-- Spec: #636, #645
 -- The lines under the buff button and by the resurrect button are no wider
 -- than their button, on two lines at most, and /friendly status gives them
 -- whole. How the game draws them is checked in the UI simulator
@@ -155,5 +155,206 @@ describe("The result lines (#636)", function()
         button.top = 768 - room + 1
         ns.ResurrectButton.Refresh()
         assert.are.equal("TOP", (rez:GetPoint(1)), "no room for the line: below")
+    end)
+
+    -- The screen's bottom edge (#645). The simulated client lays nothing out,
+    -- so a spec says where the edges are, and reads the line's anchors.
+    local function lineHeight() return ns.BuffButton.RESULT_LINES * wow.LINE_HEIGHT.GameFontHighlightSmall end
+
+    -- The buff button with its bottom `above` the screen's, showing a result.
+    local function atHeight(above)
+        _G.UIParent.bottom, button.bottom = 0, above
+        ns.BuffButton.Refresh()
+        assert.matches("to Bob Stone", button.result:GetText(), 1, true)
+    end
+
+    -- Where two lines of the result end, from the screen's bottom.
+    local function lineBottom()
+        local point, to, toPoint, _, y = button.result:GetPoint(1)
+        if point == "TOP" then
+            assert.are.equal(button, to)
+            assert.are.equal("BOTTOM", toPoint)
+            return button.bottom + y - lineHeight()
+        end
+        -- Above the button: by its top, or by its mode line's.
+        assert.are.equal("BOTTOM", point)
+        assert.is_true(to == button or to == button.mode)
+        assert.are.equal("TOP", toPoint)
+        assert.is_true(y >= 0)
+        return button.bottom + button:GetHeight() + y
+    end
+
+    local function gave()
+        druid()
+        wow.press(button)
+    end
+
+    it("with the buff button against the screen's bottom, its result line is on screen, above the button and "
+        .. "its mode line (white)", function()
+        gave()
+        atHeight(0)
+        assert.is_true(lineBottom() >= 0, "the result line ends below the screen")
+        local point, to, toPoint = button.result:GetPoint(1)
+        assert.are.same({ "BOTTOM", button.mode, "TOP" }, { point, to, toPoint })
+        assert.are.equal(1, button.result:GetNumPoints())
+    end)
+
+    it("with no mode line, the line above sits on the button itself, and moves onto the mode line when buff mode "
+        .. "brings one (white)", function()
+        gave()
+        slash("buffmode off")
+        wow.advance(0.1)
+        _G.UIParent.bottom, button.bottom = 0, 0
+        ns.BuffButton.Refresh()
+        assert.are.equal("", button.mode:GetText())
+        local point, to, toPoint = button.result:GetPoint(1)
+        assert.are.same({ "BOTTOM", button, "TOP" }, { point, to, toPoint })
+        slash("buffmode on")
+        ns.BuffButton.Refresh()
+        assert.are_not.equal("", button.mode:GetText())
+        assert.are.equal(button.mode, select(2, button.result:GetPoint(1)))
+        assert.are.equal(1, button.result:GetNumPoints())
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("the line stays under the button while two lines of it fit there, and goes back under it when the button "
+        .. "is dragged up (white)", function()
+        gave()
+        local room = ns.BuffButton.RESULT_ROOM
+        assert.is_true(room >= 2 + lineHeight())
+        atHeight(room)
+        assert.are.equal("TOP", (button.result:GetPoint(1)), "just room: below")
+        assert.is_true(lineBottom() >= 0)
+        atHeight(room - 1)
+        assert.are.equal("BOTTOM", (button.result:GetPoint(1)), "no room: above")
+        -- A drag's end places it at once.
+        button.bottom = 300
+        button:GetScript("OnDragStop")(button)
+        assert.are.equal("TOP", (button.result:GetPoint(1)))
+        assert.are.equal(1, button.result:GetNumPoints())
+        button.bottom = 0
+        button:GetScript("OnDragStop")(button)
+        assert.are.equal("BOTTOM", (button.result:GetPoint(1)))
+        assert.are.same({}, wow.errors)
+    end)
+
+    -- The tooltip under the pointer after a click must not hide the line.
+    it("with the line above the button, the button's tooltip opens above the line, and as usual once it is under "
+        .. "the button again (white)", function()
+        gave()
+        local function hover()
+            button:GetScript("OnEnter")(button)
+            return _G.GameTooltip.anchorType
+        end
+        atHeight(0)
+        assert.are.equal("ANCHOR_NONE", hover())
+        local point, to, toPoint, _, y = _G.GameTooltip:GetPoint(1)
+        assert.are.same({ "BOTTOM", button, "TOP" }, { point, to, toPoint })
+        local mode = 2 + ns.BuffButton.MODE_LINES * wow.LINE_HEIGHT.GameFontHighlightSmall
+        assert.is_true(y >= mode + 2 + lineHeight(), "the tooltip is over the result line: " .. y)
+        slash("buffmode off")
+        wow.advance(0.1)
+        ns.BuffButton.Refresh()
+        hover()
+        y = select(5, _G.GameTooltip:GetPoint(1))
+        assert.are.equal(ns.BuffButton.RESULT_ROOM, y, "no mode line: just above the result line")
+        _G.UIParent.bottom, button.bottom = 0, 300
+        ns.BuffButton.Refresh()
+        assert.are.equal("ANCHOR_TOP", hover())
+        assert.are.equal(0, _G.GameTooltip:GetNumPoints())
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("an edge the game won't say keeps the line under the button (black)", function()
+        gave()
+        for _, bad in ipairs({ "nil", "secret", "string", "nan" }) do
+            local value
+            if bad == "secret" then value = wow.secret(0) elseif bad == "string" then value = "0"
+            elseif bad == "nan" then value = 0 / 0 end
+            _G.UIParent.bottom, button.bottom = 0, value
+            ns.BuffButton.Refresh()
+            assert.are.equal("TOP", (button.result:GetPoint(1)), bad)
+            _G.UIParent.bottom, button.bottom = value, 0
+            ns.BuffButton.Refresh()
+            assert.are.equal("TOP", (button.result:GetPoint(1)), bad .. " screen")
+        end
+        -- A secret number is a number to type(): it is still not compared.
+        local real = _G.issecretvalue
+        _G.issecretvalue = function(value) return value == -7.5 or (real and real(value)) or false end
+        _G.UIParent.bottom, button.bottom = 0, -7.5
+        ns.BuffButton.Refresh()
+        _G.issecretvalue = real
+        assert.are.equal("TOP", (button.result:GetPoint(1)), "a secret number")
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("in combat nothing of it moves, the buff button and the resurrect button included (black)", function()
+        gave()
+        atHeight(300)
+        local before = { button.result:GetPoint(1) }
+        local buttonAt = { button:GetPoint(1) }
+        wow.enterCombat()
+        button.bottom = 0
+        button:GetScript("OnDragStop")(button)
+        ns.BuffButton.Refresh()
+        assert.are.same(before, { button.result:GetPoint(1) })
+        assert.are.same(buttonAt, { button:GetPoint(1) })
+        assert.are.same({}, wow.errors)
+        wow.leaveCombat()
+        assert.are.equal("BOTTOM", (button.result:GetPoint(1)))
+    end)
+
+    -- The simulated client lets a protected frame's anchors change in combat,
+    -- so the anchors themselves are read.
+    it("in combat the resurrect button isn't moved either, up or down, and is moved once the fight ends "
+        .. "(black)", function()
+        priest()
+        _G.UIParent.top, _G.UIParent.bottom = 768, 0
+        local function drag(bottom)
+            button.top, button.bottom = bottom + 44, bottom
+            button:GetScript("OnDragStop")(button)
+            ns.ResurrectButton.Refresh()
+        end
+        for _, to in ipairs({ 724, 0 }) do
+            drag(300)
+            local before = { rez:GetPoint(1) }
+            wow.enterCombat()
+            drag(to)
+            assert.are.same(before, { rez:GetPoint(1) }, "moved in combat: " .. to)
+            wow.leaveCombat()
+            ns.BuffButton.Refresh()
+            assert.are_not.same(before, { rez:GetPoint(1) }, "not moved after the fight: " .. to)
+        end
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("the buff button stays where it was dragged, and the resurrect button moves up clear of the line above it "
+        .. "(white)", function()
+        priest()
+        _G.UIParent.top, _G.UIParent.bottom = 768, 0
+        button.top, button.bottom = 44, 0
+        local buttonAt = { button:GetPoint(1) }
+        button:GetScript("OnDragStop")(button)
+        assert.are.same(buttonAt, { button:GetPoint(1) })
+        local _, to, _, _, y = rez:GetPoint(1)
+        assert.are.equal(button, to)
+        -- Two lines of the mode line, then two of the result, each 2 up.
+        local mode = 2 + ns.BuffButton.MODE_LINES * wow.LINE_HEIGHT.GameFontHighlightSmall
+        assert.is_true(y >= mode + 2 + lineHeight(), "the resurrect button is over the result line: " .. y)
+        assert.are.equal("BOTTOM", (rez:GetPoint(1)))
+        button.top, button.bottom = 344, 300
+        button:GetScript("OnDragStop")(button)
+        assert.are.equal(ns.ResurrectButton.GAP, select(5, rez:GetPoint(1)))
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("on a screen too short for both, the resurrect button stays above: there is no room under the buff button "
+        .. "either (black)", function()
+        priest()
+        _G.UIParent.top, _G.UIParent.bottom = 100, 0
+        button.top, button.bottom = 44, 0
+        button:GetScript("OnDragStop")(button)
+        assert.are.equal("BOTTOM", (rez:GetPoint(1)))
+        assert.are.same({}, wow.errors)
     end)
 end)

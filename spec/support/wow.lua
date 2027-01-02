@@ -316,8 +316,9 @@ end
 function methods:GetFontObject() return self.font and M.font(self.font) end
 function methods:CreateTexture() return M.newFrame("Texture", nil, self) end
 function methods:AddLine(text) self.lines = self.lines or {}; self.lines[#self.lines + 1] = text end
--- Giving a tooltip an owner starts it afresh, as in the game.
-function methods:SetOwner(owner) self.owner, self.lines = owner, {} end
+-- Giving a tooltip an owner starts it afresh, its anchors included, as in the
+-- game.
+function methods:SetOwner(owner, anchor) self.owner, self.anchorType, self.points, self.lines = owner, anchor, nil, {} end
 
 ------------------------------------------------------------------------
 -- Layout
@@ -1082,7 +1083,8 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         state.guildZoneSecret makes it a secret.
 --   Region edges: GetTop and GetBottom answer region.top and region.bottom,
 --                         set by a spec, or nil (not laid out yet, the
---                         pessimistic case). A scroll frame keeps
+--                         pessimistic case). A clamped frame's edges aren't
+--                         moved: a spec sets where they are (#645). A scroll frame keeps
 --                         SetVerticalScroll's offset, and its range is
 --                         frame.scrollRange (0 when unset). SetHeight keeps the height given.
 --   Override bindings (SetOverrideBindingClick, ClearOverrideBindings) are

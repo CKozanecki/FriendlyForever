@@ -62,6 +62,8 @@ BuffButton.MODE_LINES = 2
 -- wider than its button, on this many lines, then cut with "..." (#636).
 -- /friendly status gives it whole.
 BuffButton.RESULT_LINES = 2
+-- The room those lines take: 2 from the button, then two lines.
+BuffButton.RESULT_ROOM = 28
 
 -- Attribute names of Blizzard's SecureActionButtonTemplate
 -- (https://warcraft.wiki.gg/wiki/SecureActionButtonTemplate). "*" matches any
@@ -641,6 +643,39 @@ local function ShowRecentResult()
     return false
 end
 
+-- A frame's edge or size, if the client gives it as a readable number.
+function BuffButton.Measured(frame, method)
+    local ok, value = pcall(frame[method], frame)
+    if not ok or Util.IsSecret(value) or type(value) ~= "number" or value ~= value then return nil end
+    return value
+end
+
+-- The result line goes under the button, or, where the screen's bottom edge
+-- leaves no room for it there (#645), above the button and its "Buff mode:"
+-- line; whether it is above. Only the line moves, never the button, and out
+-- of combat only. An edge that can't be read keeps it under. With no mode
+-- line it hangs from the button itself: whether the game places a line off
+-- an empty one is unconfirmed.
+local resultOn -- nil while under the button, else what it sits on above it
+function BuffButton.PlaceResult()
+    if not button or InCombatLockdown() then return resultOn ~= nil end
+    local bottom = BuffButton.Measured(button, "GetBottom")
+    local screenBottom = BuffButton.Measured(UIParent, "GetBottom")
+    local on
+    if bottom and screenBottom and bottom - BuffButton.RESULT_ROOM < screenBottom then
+        on = (button.mode:GetText() or "") ~= "" and button.mode or button
+    end
+    if on == resultOn then return on ~= nil end
+    resultOn = on
+    button.result:ClearAllPoints()
+    if on then
+        button.result:SetPoint("BOTTOM", on, "TOP", 0, 2)
+    else
+        button.result:SetPoint("TOP", button, "BOTTOM", 0, -2)
+    end
+    return on ~= nil
+end
+
 -- hidden: no button at all, buff mode or not (riding, #589).
 local function Empty(reason, keepShown, hidden)
     ns.BuffList.Hide()
@@ -899,7 +934,7 @@ end
 
 -- Write the newest favour you can return onto the button, or empty it.
 -- Out of combat only: the game locks secure buttons in a fight.
-local function ArmButton()
+local function FillButton()
     if not button or InCombatLockdown() then return end
     CheckReturn()
     ShowMode()
@@ -990,6 +1025,12 @@ local function ArmButton()
             (offer.group and "missing your " or "buffed you - give ") .. offer.spell)
     end
     button:SetShown(true)
+end
+
+-- Filled, then the result line placed: the button's height is known by then.
+local function ArmButton()
+    FillButton()
+    BuffButton.PlaceResult()
 end
 
 local function ScheduleRecheck()
@@ -1719,8 +1760,19 @@ end
 -- Creating
 ------------------------------------------------------------------------
 
+-- Above the button, or, with the result line up there (#645), above the
+-- room that line and the "Buff mode:" line take, so a click's result isn't
+-- behind the tooltip under the pointer. By the button, not the lines: where
+-- the game puts an empty one is unconfirmed.
+local function OwnTooltip(self)
+    if not resultOn then return GameTooltip:SetOwner(self, "ANCHOR_TOP") end
+    local modeRoom = (button.mode:GetText() or "") ~= "" and ns.ResurrectButton.GAP or 0
+    GameTooltip:SetOwner(self, "ANCHOR_NONE")
+    GameTooltip:SetPoint("BOTTOM", self, "TOP", 0, modeRoom + BuffButton.RESULT_ROOM)
+end
+
 local function ShowTooltip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    OwnTooltip(self)
     GameTooltip:AddLine(ns.TITLE .. ": buff button")
     -- The button's second line, in full (it wraps on the button too, #270).
     local subtitle = button.subtitle:GetText()
@@ -1869,8 +1921,10 @@ function BuffButton.Create()
         self:StopMovingOrSizing()
         -- Our saved position is the one to use, not the game's layout cache.
         self:SetUserPlaced(false)
-        -- The resurrect button hangs from this one: above it, or below it
-        -- where the screen's top leaves no room (#606).
+        -- The result line goes above the button at the screen's bottom
+        -- (#645), and the resurrect button hangs from this one: above it,
+        -- or below it where the screen's top leaves no room (#606).
+        BuffButton.PlaceResult()
         ns.ResurrectButton.Refresh()
     end)
     button:SetScript("OnEnter", ShowTooltip)

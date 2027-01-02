@@ -1308,6 +1308,59 @@ test("with a resurrection refused for a long reason, the line by the resurrect b
     end)
 end)
 
+-- The buff button's result line at the screen's bottom edge (#645): on
+-- screen, above the button and its mode line, clear of the resurrect button
+-- above it; and back under the button once it is at the top.
+test("with the buff button at the screen's bottom, its result line is on screen above it", function()
+    InState("result at the bottom", FriendlyForeverUIStates.ResultAtBottom, function(buffButton, States)
+        local rez = States.ResurrectButton()
+        Expect(rez ~= nil and rez:IsShown(), "the resurrect button isn't up")
+        local text = ResultLine(buffButton, "result at the bottom")
+        Expect(text:find("^Couldn't buff ") ~= nil and text:find(States.LONG_REFUSAL, 1, true) ~= nil,
+            ("the result line reads %q"):format(text))
+        OnScreen(buffButton, "buff button at the bottom")
+        OnScreen(rez, "resurrect button, buff button at the bottom")
+        local lineBottom, lineTop = Edges(buffButton.result, "GetBottom", "GetTop")
+        local buttonTop, modeTop = Measure(buffButton, "GetTop"), Measure(buffButton.mode, "GetTop")
+        local rezBottom = Measure(rez, "GetBottom")
+        if lineBottom and buttonTop and modeTop and rezBottom then
+            report(("LAYOUT result above at the bottom: line %.0f..%.0f, button top %.0f, mode top %.0f, "
+                .. "resurrect bottom %.0f"):format(lineBottom, lineTop, buttonTop, modeTop, rezBottom))
+            Expect(lineBottom >= math.max(buttonTop, modeTop) - 1, "the result line runs into the mode line")
+            Expect(rezBottom >= lineTop - 1, "the resurrect button overlaps the result line")
+        else
+            report("LAYOUT result above at the bottom: edges can't be read here")
+        end
+
+        -- The pointer on the button, as after a click: its tooltip opens
+        -- above the result line, never over it.
+        buffButton:GetScript("OnEnter")(buffButton)
+        local tipBottom, textTop = Measure(GameTooltip, "GetBottom"), Measure(buffButton.result, "GetTop")
+        if tipBottom and textTop then
+            report(("LAYOUT tooltip over the result line: its bottom %.0f, the line's top %.0f"):format(
+                tipBottom, textTop))
+            Expect(tipBottom >= textTop - 1, "the tooltip covers the result line")
+        else
+            report("LAYOUT tooltip over the result line: edges can't be read here")
+        end
+        buffButton:GetScript("OnLeave")(buffButton)
+
+        States.DragButton("TOP", UIParent, "TOP", 0, 0)
+        ResultLine(buffButton, "result at the top")
+        Expect(rez:GetPoint(1) == "TOP", "the resurrect button didn't go below the buff button")
+        local top, bottom = Measure(buffButton.result, "GetTop"), Measure(buffButton, "GetBottom")
+        local rezTop = Measure(rez, "GetTop")
+        if top and bottom and rezTop then
+            report(("LAYOUT result below at the top: button bottom %.0f, line top %.0f, resurrect top %.0f"):format(
+                bottom, top, rezTop))
+            Expect(top <= bottom + 1, "the result line isn't under the button")
+            Expect(rezTop <= Measure(buffButton.result, "GetBottom") + 1,
+                "the resurrect button overlaps the result line")
+        end
+        OnScreen(buffButton.result, "result line at the top")
+    end)
+end)
+
 -- A group cast is one row in the list (#227): who it reaches, how many are
 -- missing, and the spell; the members it covers have no rows of their own.
 test("the list shows a group cast as one row, and its text stays inside", function()
