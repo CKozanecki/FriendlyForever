@@ -697,7 +697,9 @@ M.WEAPON_ITEMS = {
 M.CREATES = { [17953] = 13701, [6366] = 1254, [17728] = 13603 }
 nameSpell("Create Firestone", { 17953, 6366 })
 nameSpell("Create Spellstone", { 17728 })
--- Every one lasts 30 minutes (Forever's data), imbues included.
+-- One length for all: the game's are 30 minutes for stones, oils and poisons,
+-- an hour or more for imbues (docs/forever-facts.md, #620); the addon
+-- reads the time left only for #620's safety net, never to renew one.
 M.WEAPON_BUFF_SECONDS = 1800
 -- A shaman's imbues: cast on yourself, each puts its enchant on your main hand.
 M.IMBUES = {} -- [spell ID] = its enchant ID
@@ -709,13 +711,13 @@ for name, ranks in pairs({ ["Rockbiter Weapon"] = { { 16316, 1664 }, { 10399, 50
     end
 end
 -- Two weapon buffs on one hand (#619): [enchant ID] = { family, imbue }, from
--- the lists above. An imbue shares a hand with a stone or oil only where
--- Blizzard says so (M.SHARES, docs/forever-facts.md); kept apart from the
--- addon's table, so the specs check it rather than echo it.
+-- the lists above. An imbue shares a hand with a stone or oil (#620); with
+-- state.unnamedReplace, only in the pairs Blizzard names (M.NAMED_PAIRS,
+-- docs/forever-facts.md), and in any other the new one takes the old off.
 M.ENCHANT_FAMILY = {}
 for _, buff in pairs(M.WEAPON_ITEMS) do M.ENCHANT_FAMILY[buff.enchant] = { family = buff.family, imbue = buff.imbue } end
 for _, enchant in pairs(M.IMBUES) do M.ENCHANT_FAMILY[enchant] = { family = "shaman", imbue = true } end
-M.SHARES = {
+M.NAMED_PAIRS = {
     shaman = { sharpening = true, weightstone = true, wizardOil = true },
     poison = { sharpening = true, weightstone = true },
     warlock = { wizardOil = true },
@@ -905,9 +907,9 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         MountJournalDocumentation.lua; state.mountJournal
 --                         Error makes it fail, state.selfSecrets.mountJournal
 --                         its answer a secret). M.MOUNTS uses Classic Era's
---                         Brown Horse (458); Stormy Galestrider's own ID is
---                         unknown. That a mount is a buff of its spell on
---                         Forever is UNCONFIRMED (#590 says how to check):
+--                         Brown Horse (458). That a mount is a buff of its
+--                         summon spell is Forever's own data (#590,
+--                         docs/forever-facts.md), not seen in game:
 --                         state.mountUncounted makes IsMounted() say false on
 --                         a mount, the other way the owner's report could go.
 --                         M.flightPath(on) is a flight path as the owner saw
@@ -923,9 +925,8 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         path nothing is cast. None of this fires
 --                         PLAYER_MOUNT_DISPLAY_CHANGED or PLAYER_CONTROL_LOST
 --                         or _GAINED: documented on Forever, but whether they
---                         fire then is unconfirmed (the pessimistic side; a
---                         spec fires them itself, #589; #594 says how to
---                         check).
+--                         fire then isn't known (the pessimistic side; a spec
+--                         fires them itself, early ones too, #589, #594).
 --   Weapon buffs (#45; the IDs are Forever's own data, the rest UNCONFIRMED
 --                         in game, #409 says how to check each):
 --                         GetWeaponEnchantInfo gives has, ms left, charges
@@ -933,23 +934,33 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         (the owner's dump: false at 1, 5 and 9 when bare),
 --                         one per hand, an imbue before a stone or oil
 --                         (Forever's UI source, #619).
---                         Two layers per hand (#619; Blizzard's class deep
---                         dives say which share a hand, the rest
---                         UNCONFIRMED in game, #620 says how to check):
+--                         Two layers per hand (#619, #620):
 --                         C_Item.GetWeaponEnchantInfo(Enum.WeaponSlot) gives
 --                         a list with one entry per enchant on that hand
 --                         ({ hasEnchant, enchantType 2 for a stone or oil,
 --                         3 for an imbue, timeLeft, charges, enchantID,
 --                         enchantIconID }), the imbue first, an empty list
---                         when bare. A shaman's imbue shares a hand with a
---                         sharpening stone, weightstone or wizard oil, a
---                         poison with a sharpening stone or weightstone, a
---                         Firestone or Spellstone with wizard oil
---                         (M.SHARES); any other pair doesn't, and the new one
---                         replaces the other layer's (the pessimistic
---                         reading). Two of one layer: the new replaces the
---                         old. A Firestone or Spellstone goes on as a stone
---                         does ("/use item:N" then "/use 16"); "/cast Create
+--                         when bare. An imbue shares a hand with a stone or
+--                         oil (the owner's decision on #620; Blizzard names
+--                         only some pairs, M.NAMED_PAIRS, and no first-hand
+--                         test of the rest was found). state.unnamedReplace
+--                         is the other reading: in a pair Blizzard doesn't
+--                         name, the new one takes the other layer's off. Two
+--                         of one layer: the new replaces the old. M.enchant,
+--                         and M.unenchant (cancelled) fire
+--                         WEAPON_ENCHANT_CHANGED, as Forever's buff frame
+--                         expects, one event for one change; whether one
+--                         which runs out fires it isn't known, so it doesn't
+--                         here. M.equip (another weapon) fires
+--                         WEAPON_SLOT_CHANGED, which that frame hears too,
+--                         and the enchant event; whether a swap fires both
+--                         isn't known, so state.swapFiresSlotOnly keeps the
+--                         second back.
+--                         C_Item.GetItemGUID(ItemLocation) tells one weapon
+--                         from another of its kind (state.weaponCopy);
+--                         state.weaponSecrets.guid makes it a secret,
+--                         .guidError fails it. A Firestone or Spellstone goes
+--                         on as a stone does ("/use item:N" then "/use 16"); "/cast Create
 --                         Firestone" (or Spellstone) puts one in your bags,
 --                         unless state.unusable names it (no Soul Shard, say).
 --                         "/use item:N" then "/use 16" (or 17) puts item N
@@ -1328,8 +1339,8 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         (a fact, the owner, 2026-12-20, #611): group casts
 --                         need no reagent and use none. C_Spell.IsSpellUsable
 --                         and IsUsableSpell answer false, false for a group
---                         version with no reagent (as Classic's IsUsableSpell
---                         does; unconfirmed on Forever: #613), and true with
+--                         version with no reagent (as the wiki and Classic's
+--                         addons have it, #613), and true with
 --                         the perk; state.usableIgnoresReagents makes them
 --                         say true with no reagent, the cast then failing
 --                         with "Missing reagent" (the other reading, #613).
@@ -1868,8 +1879,9 @@ function M.enchantOn(slot, layer) return enchantOn(slot, layer) end
 
 -- Put an enchant on a slot (a spec's shortcut, or a weapon buff landing),
 -- in its layer (#619): an imbue's own, else the stone or oil's. The other
--- layer's goes if the two don't share a hand (M.SHARES; the pessimistic
--- reading, see ASSUMPTIONS).
+-- layer's goes if the two don't share a hand: one is an enchant the client
+-- here doesn't know, or state.unnamedReplace is set and Blizzard doesn't
+-- name the pair (M.NAMED_PAIRS; see ASSUMPTIONS).
 function M.enchant(slot, id, seconds, charges)
     local mine = M.ENCHANT_FAMILY[id] or {}
     local layer, other = mine.imbue and "imbue" or "stone", mine.imbue and "stone" or "imbue"
@@ -1878,13 +1890,34 @@ function M.enchant(slot, id, seconds, charges)
         local theirs = M.ENCHANT_FAMILY[there.id] or {}
         local imbued, stoned = mine, theirs
         if theirs.imbue then imbued, stoned = theirs, mine end
-        local shares = M.SHARES[imbued.family]
-        if not (shares and stoned.family and shares[stoned.family]) then
+        local named = (M.NAMED_PAIRS[imbued.family] or {})[stoned.family or ""]
+        if not (imbued.family and stoned.family) or (M.state.unnamedReplace and not named) then
             (other == "imbue" and M.state.weaponImbues or M.state.weaponEnchants)[slot] = nil
         end
     end
     local held = layer == "imbue" and M.state.weaponImbues or M.state.weaponEnchants
     held[slot] = { id = id, expires = M.now + (seconds or 1800), charges = charges or 0 }
+    M.fire("WEAPON_ENCHANT_CHANGED")
+end
+
+-- You cancel a hand's layer, or it ends by itself: gone, and the game says so.
+function M.unenchant(slot, layer)
+    (layer == "imbue" and M.state.weaponImbues or M.state.weaponEnchants)[slot] = nil
+    M.fire("WEAPON_ENCHANT_CHANGED")
+end
+
+-- Put another weapon in a hand (an item ID; the same one is another of its
+-- kind), or none, with what's on it: { stone = enchant ID, imbue = enchant ID },
+-- and copy = n for that very one (its state.weaponCopy), put back on.
+function M.equip(slot, item, on)
+    on = on or {}
+    M.state.equipped[slot] = item
+    M.state.weaponCopy[slot] = on.copy or (M.state.weaponCopy[slot] or 0) + 1
+    M.state.weaponEnchants[slot] = on.stone and { id = on.stone, expires = M.now + 1800, charges = 0 } or nil
+    M.state.weaponImbues[slot] = on.imbue and { id = on.imbue, expires = M.now + 1800, charges = 0 } or nil
+    M.fire("PLAYER_EQUIPMENT_CHANGED", slot, item == nil)
+    M.fire("WEAPON_SLOT_CHANGED")
+    if not M.state.swapFiresSlotOnly then M.fire("WEAPON_ENCHANT_CHANGED") end
 end
 
 -- Whether the game would stop an action for your form: a druid's forms and a
@@ -2235,6 +2268,14 @@ function M.installWeaponApi()
         end
         if M.state.weaponSecrets.enchantList then return M.secret(list) end
         return list
+    end
+    -- One item told apart from another of its kind (#620), by where it's worn.
+    _G.ItemLocation = { CreateFromEquipmentSlot = function(_, slot) return { equipmentSlotIndex = slot } end }
+    _G.C_Item.GetItemGUID = function(location)
+        local slot = type(location) == "table" and location.equipmentSlotIndex
+        assert(type(slot) == "number", "GetItemGUID needs an item location")
+        if M.state.weaponSecrets.guidError or not M.state.equipped[slot] then error("no item there") end
+        return read("guid", "Item-1-0-" .. M.state.equipped[slot] .. "-" .. (M.state.weaponCopy[slot] or 0))
     end
     -- has, ms left, charges, enchant ID for the main hand, off hand and
     -- ranged slot: one per hand, the imbue first (Forever's shim, #619).
@@ -2754,7 +2795,7 @@ function M.reset()
         -- ([slot] = item ID), the stone or oil on it ([slot] = { expires,
         -- charges, id }), its imbue (the same, #619), items the game won't
         -- let you use yet, and secrets.
-        equipped = { [16] = M.GEAR.sword }, weaponEnchants = {}, weaponImbues = {}, unusableItems = {},
+        equipped = { [16] = M.GEAR.sword }, weaponEnchants = {}, weaponImbues = {}, weaponCopy = {}, unusableItems = {},
         weaponSecrets = {},
         -- overrides: [key] = { owner, button, mouseButton, priority } (SetOverrideBindingClick).
         -- bindings: [key] = the key's own binding action. mods: modifier keys held now.

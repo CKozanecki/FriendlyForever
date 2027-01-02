@@ -6240,7 +6240,8 @@ describe("Claude sessions' agents, knowledge and skills", function()
         -- new agent or skill is checked too.
         local function ruleFiles()
             local paths = { "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", ".github/pull_request_template.md",
-                "docs/ui-simulator.md", "docs/agent-facts.md", "docs/visual-style.md" }
+                "docs/ui-simulator.md", "docs/agent-facts.md", "docs/visual-style.md", "docs/forever-facts.md",
+                "docs/simulated-client.md" }
             local listed = assert(io.popen("cd '" .. wow.ROOT .. "' && git ls-files .claude .github/ISSUE_TEMPLATE"))
             for path in listed:lines() do paths[#paths + 1] = path end
             listed:close()
@@ -6307,6 +6308,8 @@ describe("Claude sessions' agents, knowledge and skills", function()
                 [".claude/agents/lua-architect.md"] = "(../../CONTRIBUTING.md#unconfirmed-game-facts)",
                 [".claude/agents/lua-tester.md"] = "(../../CONTRIBUTING.md#unconfirmed-game-facts)",
                 ["docs/launch-day-runbook.md"] = "(../CONTRIBUTING.md#unconfirmed-game-facts)",
+                ["docs/forever-facts.md"] = "(../CONTRIBUTING.md#unconfirmed-game-facts)",
+                ["docs/simulated-client.md"] = "(../CONTRIBUTING.md#unconfirmed-game-facts)",
                 [".github/pull_request_template.md"] = "CONTRIBUTING.md's Unconfirmed game facts",
             }
             for path, link in pairs(links) do

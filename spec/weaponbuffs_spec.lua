@@ -1,4 +1,4 @@
--- Spec: #45, #483, #544, #589, #619
+-- Spec: #45, #483, #544, #589, #619, #620
 -- Weapon buffs (off by default): in buff mode, after your
 -- group and your self-buffs, the button offers the kind you chose for a hand
 -- with no temporary enchant: the best you carry and can use. One press puts
@@ -889,13 +889,6 @@ describe("Weapon buffs", function()
         -- Enchants a hand may get by hand meanwhile (#619): stones, oils,
         -- poisons, imbues, a Firestone, and one the addon doesn't know.
         local ENCHANTS = { 19, 1643, 2628, 2629, 625, 2630, 1664, 1825, 8061, 9999 }
-        -- Whether two weapon buffs (the sim's families) may share a hand: the
-        -- client's own table (#619), never the addon's.
-        local function shares(a, b)
-            local imbue, stone = a, b
-            if wow.SHARES[b] then imbue, stone = b, a end
-            return wow.SHARES[imbue] ~= nil and wow.SHARES[imbue][stone] == true
-        end
         local GEAR = { false, wow.GEAR.sword, wow.GEAR.mace, wow.GEAR.dagger, wow.GEAR.useSword,
             wow.GEAR.shield, wow.GEAR.heldItem }
 
@@ -927,7 +920,8 @@ describe("Weapon buffs", function()
             local other = wow.enchantOn(slot, layer == "imbue" and "stone" or "imbue")
             local theirs = other and wow.ENCHANT_FAMILY[other.id]
             if other then shared = shared + 1 end
-            assert.is_true(other == nil or (theirs ~= nil and shares(family, theirs.family)),
+            -- By the client's own list (#620): an enchant it doesn't know shares a hand with nothing.
+            assert.is_true(other == nil or (theirs ~= nil and theirs.imbue ~= (layer == "imbue" or nil)),
                 where .. ": it would replace the hand's other enchant")
             local worn = wow.state.equipped[slot]
             local info = worn and wow.GEAR_INFO[worn]

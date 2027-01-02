@@ -39,7 +39,7 @@ read_globals = {
     "IsSwimming", "IsSubmerged", "GetMirrorTimerInfo", "GetInstanceInfo",
     "C_Spell", "C_SpellBook", "Enum", "GetCVarBool", "GetSpellInfo", "GetSpellTexture", "GetSpellSubtext", "IsSpellKnown",
     "IsPlayerSpell",
-    "UnitIsDeadOrGhost", "UnitIsPVP", "GetRaidRosterInfo", "GetItemCount", "C_Item",
+    "UnitIsDeadOrGhost", "UnitIsPVP", "GetRaidRosterInfo", "GetItemCount", "C_Item", "ItemLocation",
     "SetOverrideBindingClick", "ClearOverrideBindings", "GetBindingText", "GetBindingAction", "GetBindingKey",
     "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown",
     "UnitInRange", "UnitIsConnected", "UnitIsVisible", "IsSpellInRange",

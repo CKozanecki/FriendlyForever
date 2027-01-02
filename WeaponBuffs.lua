@@ -25,13 +25,14 @@
 -- imbues too).
 --
 -- Two layers on one hand (#619; docs/forever-facts.md, "Two weapon buffs on
--- one hand"): Forever lets an imbue share a hand with a stone or oil only
--- where Blizzard says so: a shaman's imbue with a sharpening stone,
--- weightstone or wizard oil; a poison with a sharpening stone or
--- weightstone; Firestone or Spellstone with wizard oil (STACKS). Any other
--- pair is taken not to stack, and the second is never offered over the
--- first: one press would replace it. Which kind is on a hand is read from
--- its enchant ID; one that isn't one of ours stacks with nothing.
+-- one hand"): an imbue and a stone or oil share a hand; two of the same
+-- layer don't, and a layer that holds one is never offered another (the
+-- owner, #620). Blizzard names only some of the pairs, so if the game takes
+-- the hand's other weapon buff off as one goes on, that pair isn't offered
+-- together again until you log in or reload: it costs you one, not one a
+-- press (Look and Judge, below, which don't take one that ran out, or that
+-- you cancelled, for that). Which kind is on a hand is read from its enchant ID; one
+-- that isn't one of ours shares its hand with nothing.
 --
 -- What it reads, and what "can't tell" does (the owner's decisions on #45):
 --   your weapons' enchants: C_Item.GetWeaponEnchantInfo(hand), each hand's
@@ -75,6 +76,11 @@ ns.WeaponBuffs = WeaponBuffs
 -- After a weapon buff lands, how long its hand counts as done even if the
 -- game doesn't show it yet.
 WeaponBuffs.JUST_GIVEN_SECONDS = 10
+-- A weapon buff that left a hand and one that went on this close together are
+-- one change, and so is the event that says so (#620).
+WeaponBuffs.TOGETHER_SECONDS = 0.2
+-- One with less than this left when it went may have run out (#620).
+local RAN_OUT_SECONDS = 1
 -- Right-click skips your weapon buffs for this long.
 WeaponBuffs.SKIP_SECONDS = 300
 -- A hand the game refused waits this long, so the next press tries the other.
@@ -142,27 +148,14 @@ WeaponBuffs.KINDS = {
         ranks = { 16356, 16355, 10456, 8038, 8033 }, enchants = { 1668, 1667, 524, 12, 2 } },
     windfury = { label = "Windfury Weapon", class = "SHAMAN", mainHand = true, imbue = true,
         ranks = { 16362, 10486, 8235, 8232 }, enchants = { 1669, 525, 284, 283 } },
-    -- Which hand a Firestone or Spellstone may go on is unconfirmed (#620
-    -- says how to check): the main hand only, the pessimistic choice.
+    -- A Firestone or Spellstone: the main hand only. A warlock has no second
+    -- weapon to put one on (#620, docs/forever-facts.md).
     firestone = { label = "Firestone", class = "WARLOCK", mainHand = true, imbue = true, items = {
         { 13701, 17949 }, { 13700, 17947 }, { 13699, 17945 }, { 1254, 758 } }, enchants = { 1825, 1824, 1823, 1803 },
         create = { name = "Create Firestone", ranks = { 17953, 17952, 17951, 6366 } } },
     spellstone = { label = "Spellstone", class = "WARLOCK", mainHand = true, imbue = true, items = {
         { 13603, 1237159 }, { 13602, 1237156 }, { 5522, 1237152 } }, enchants = { 8061, 8060, 8059 },
         create = { name = "Create Spellstone", ranks = { 17728, 17727, 2362 } } },
-}
--- Each kind of the imbue layer, with the stones and oils Forever lets share
--- its hand: only the pairs Blizzard names (docs/forever-facts.md, "Two weapon
--- buffs on one hand", #619). Mana oil names none, so it shares a hand with
--- nothing: anything unconfirmed doesn't stack (the owner, #619).
-local SHAMAN_STACKS = { sharpening = true, weightstone = true, wizardOil = true }
-local POISON_STACKS = { sharpening = true, weightstone = true }
-local WARLOCK_STACKS = { wizardOil = true }
-WeaponBuffs.STACKS = {
-    rockbiter = SHAMAN_STACKS, flametongue = SHAMAN_STACKS, frostbrand = SHAMAN_STACKS, windfury = SHAMAN_STACKS,
-    instantPoison = POISON_STACKS, deadlyPoison = POISON_STACKS, cripplingPoison = POISON_STACKS,
-    mindNumbingPoison = POISON_STACKS, woundPoison = POISON_STACKS,
-    firestone = WARLOCK_STACKS, spellstone = WARLOCK_STACKS,
 }
 -- [enchant ID] = the kind that leaves it; [create key] = the kind a Create
 -- spell makes (an offer's weaponKind for it, so its refusals count apart).
@@ -175,14 +168,6 @@ for key, kind in pairs(WeaponBuffs.KINDS) do
         kind.create.handListed = true -- "/cast <name>" only for a rank the client names so (#350)
         CREATE_OF[kind.create.key] = kind
     end
-end
-
--- Whether an imbue and a stone or oil (kinds) may share a hand.
-function WeaponBuffs.Stacks(a, b)
-    local imbue, stone = a, b
-    if b.imbue then imbue, stone = b, a end
-    local with = WeaponBuffs.STACKS[imbue.key]
-    return with ~= nil and with[stone.key] == true
 end
 
 -- The listed items, [item ID] = the spell it casts: the only items a macro is built for.
@@ -198,6 +183,12 @@ local WEAPON_CLASS = 2
 -- unknown) landed there: until the game shows it, that layer counts as
 -- holding it (#619)
 local justGiven = {}
+-- Pairs the game turned out not to let share a hand (#620; see Look):
+-- [imbue's key .. "/" .. stone or oil's key] = true
+local apart = {}
+local seen = {}      -- [slot] = { layers, ends, weapon }: each hand at its last look; nil when it couldn't be read
+local moved = {}     -- [slot] = { lost, came }, each { kind, at = GetTime() }: what last left the hand, and went on
+local changedAt      -- GetTime() the game last said a weapon's enchants changed
 -- [slot .. layer] = { weapon = item ID, kind = kind key, count, at = GetTime() }: the game's refusals
 local refused = {}
 local skippedAt      -- GetTime() you right-clicked a weapon buff
@@ -224,6 +215,12 @@ local function Landed(slot, imbue)
     local given = justGiven[RefusalKey(slot, imbue)]
     if given and Recently(given.at, WeaponBuffs.JUST_GIVEN_SECONDS) then return given.kind end
     return nil
+end
+
+-- An imbue and a stone or oil (kinds, in either order), as apart's key.
+local function PairKey(a, b)
+    if b.imbue then a, b = b, a end
+    return a.key .. "/" .. b.key
 end
 
 -- All of fn's answers, as { n = count, ... }, or nil when it can't be asked
@@ -305,11 +302,13 @@ end
 -- top): { stone = layer, imbue = layer }, where each is false when bare, or
 -- the kind on it (KINDS), or true when it holds an enchant that isn't one of
 -- ours or can't be named; nil when the game's answer can't tell them apart.
+-- And when each runs out, { stone = GetTime(), imbue = GetTime() }, without
+-- one the game doesn't say.
 local function Layers(hand)
     local got = Answers(C_Item and C_Item.GetWeaponEnchantInfo, hand.weaponSlot)
     local list = got and got[1]
     if Util.IsSecret(list) or type(list) ~= "table" then return nil end
-    local layers = { stone = false, imbue = false }
+    local layers, ends = { stone = false, imbue = false }, {}
     for _, entry in pairs(list) do
         if Util.IsSecret(entry) or type(entry) ~= "table" then return nil end
         local has, kind = entry.hasEnchant, entry.enchantType
@@ -324,11 +323,88 @@ local function Layers(hand)
                 -- One of ours in the other layer: the game's answer isn't the one read here.
                 if found ~= true and (found.imbue == true) ~= (layer == "imbue") then return nil end
                 layers[layer] = found
+                local left = entry.timeLeft -- milliseconds
+                if not Util.IsSecret(left) and type(left) == "number" then ends[layer] = GetTime() + left / 1000 end
             end
         end
     end
+    return layers, ends
+end
+
+-- Which weapon is in a hand, told apart from another of the same kind, or
+-- nil when the game won't say.
+local function WeaponGUID(hand)
+    local at = Answers(ItemLocation and ItemLocation.CreateFromEquipmentSlot, ItemLocation, hand.slot)
+    local guid = at and Util.ReadGameValues(C_Item and C_Item.GetItemGUID, at[1])
+    return type(guid) == "string" and guid or nil
+end
+
+local function Together(a, b)
+    return a ~= nil and b ~= nil and math.abs(a - b) <= WeaponBuffs.TOGETHER_SECONDS
+end
+
+-- Whether the game just took one weapon buff off a hand as another went on:
+-- that pair doesn't share a hand, so it isn't offered together again until
+-- you log in or reload (the owner, #620). Only when both happened as the game
+-- said the enchants changed, and the first one's layer is bare now. One you
+-- cancel has its own change, at its own moment; one you replace with another
+-- doesn't leave its layer bare.
+local function Judge(slot)
+    local lost, came = moved[slot].lost, moved[slot].came
+    if not (lost and came and Together(lost.at, came.at) and Together(came.at, changedAt)) then return end
+    if seen[slot].layers[lost.kind.imbue and "imbue" or "stone"] ~= false then return end
+    apart[PairKey(lost.kind, came.kind)] = true
+end
+
+-- Layers(hand), keeping what left the hand and what went on since the last
+-- look (#620). Anything that could have another reason isn't kept: a hand or
+-- a weapon that can't be read, then or now; another weapon in the hand; a
+-- buff that ran out (or may have: the game doesn't say when it ends); and a
+-- fight, where a poison's charges get used up.
+local function Look(hand)
+    local slot = hand.slot
+    local layers, ends = Layers(hand)
+    local weapon = layers and WeaponGUID(hand)
+    local before = seen[slot]
+    seen[slot] = weapon and { layers = layers, ends = ends, weapon = weapon } or nil
+    if not (weapon and before and before.weapon == weapon) or InCombatLockdown() then
+        moved[slot] = nil
+        return layers
+    end
+    moved[slot] = moved[slot] or {}
+    local now = GetTime()
+    for layer, is in pairs(layers) do
+        local was, ending = before.layers[layer], before.ends[layer]
+        if is == false and type(was) == "table" and ending and ending - now > RAN_OUT_SECONDS then
+            moved[slot].lost = { kind = was, at = now }
+        elseif was == false and type(is) == "table" then
+            moved[slot].came = { kind = is, at = now }
+        end
+    end
+    Judge(slot)
     return layers
 end
+
+-- Look at both hands. While weapon buffs are off nobody looks, so forget what
+-- was seen: what changes meanwhile isn't one change (#620).
+local function LookAtHands()
+    if Setting("weaponBuffs") ~= true then
+        seen = {}
+        return
+    end
+    for _, hand in ipairs(WeaponBuffs.HANDS) do Look(hand) end
+end
+
+-- The game says a weapon's enchants changed: look at once, so each change is
+-- seen by itself (#620). It doesn't say which hand, or what changed.
+function WeaponBuffs.OnEnchantChanged()
+    changedAt = GetTime()
+    LookAtHands()
+end
+
+-- The game says a hand's weapon changed, perhaps without saying that its
+-- enchants did: look, but learn nothing from it (#620).
+WeaponBuffs.OnWeaponChanged = LookAtHands
 
 -- The weapon in a hand: its item ID; false when the hand holds no weapon;
 -- nil when that can't be told.
@@ -529,8 +605,9 @@ function WeaponBuffs.Next(out)
     local read, offered = {}, {} -- [slot] = Layers(hand); [slot] = the kind offered for it in this look
     for _, chosen in ipairs(hands) do
         local hand, kind = chosen.hand, chosen.kind
-        if read[hand.slot] == nil then read[hand.slot] = Layers(hand) or false end
+        if read[hand.slot] == nil then read[hand.slot] = Look(hand) or false end
         local layers = read[hand.slot]
+        local key = RefusalKey(hand.slot, kind.imbue)
         local mine, other
         if layers then
             mine, other = layers[kind.imbue and "imbue" or "stone"], layers[kind.imbue and "stone" or "imbue"]
@@ -541,12 +618,11 @@ function WeaponBuffs.Next(out)
             other = other or Landed(hand.slot, not kind.imbue) or offered[hand.slot] or false
         end
         local offer, why, waits, weapon
-        local key = RefusalKey(hand.slot, kind.imbue)
         if mine then refused[key] = nil end
         -- A layer already covered is never topped up (Q4).
         if not layers then
             why, waits = "can't read your " .. hand.words .. "'s enchants", true
-        elseif not mine and other and (other == true or not WeaponBuffs.Stacks(kind, other)) then
+        elseif not mine and other and (other == true or apart[PairKey(kind, other)]) then
             why, waits = "your " .. (other == true and "weapon buff" or other.label) .. " on your " .. hand.words
                 .. " doesn't share it with " .. kind.label, false
         elseif not mine then
