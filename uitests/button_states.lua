@@ -1073,12 +1073,28 @@ States.Resurrect = {
     end,
 }
 
+-- A resurrection the game refuses for a long reason (#636): the state above,
+-- then a press of the resurrect button and the game's error text, so the
+-- line on its far side from the buff button reads "Couldn't resurrect <whole
+-- name>: <reason>".
+States.ResurrectRefused = {
+    Set = function()
+        States.Resurrect.Set()
+        local button = States.ResurrectButton()
+        local pre = button and button:GetScript("PreClick")
+        if not pre then error("the resurrect button has no PreClick", 2) end
+        pre(button, "LeftButton", false)
+        States.Fire("UI_ERROR_MESSAGE", 0, States.LONG_REFUSAL)
+    end,
+    Undo = States.Resurrect.Undo,
+}
+
 -- For the screenshot job: set a state up and leave it.
 local SHOWN = { favour = States.Favour, buffmode = States.GroupMissing, bufflist = States.ListFilled,
     buffgroup = States.ListGroupCast, alreadydone = States.AlreadyDone, longreason = States.LongReason,
     asked = States.Requested, weapon = States.WeaponOffer, formback = States.FormBack,
     formrefused = States.FormRefused, formkey = States.FormKey, passersby = States.PassersByNameplates,
-    resurrect = States.Resurrect }
+    resurrect = States.Resurrect, resurrectrefused = States.ResurrectRefused }
 -- Each is staged and shot as button-<name> (.github/workflows/ui-sim.yml), as
 -- spec/uitests_states_spec.lua checks.
 States.SHOWN = SHOWN
