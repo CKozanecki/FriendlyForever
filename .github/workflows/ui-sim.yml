@@ -949,7 +949,7 @@ jobs:
         run: |
           states="$RUNNER_TEMP/shot-lua"
           mkdir -p "$states"
-          for state in favour buffmode bufflist buffgroup alreadydone longreason asked weapon formback formrefused formkey passersby resurrect; do
+          for state in favour buffmode bufflist buffgroup alreadydone longreason asked weapon formback formrefused formkey passersby resurrect resurrectrefused; do
             { cat uitests/button_states.lua; printf '\nFriendlyForeverUIStates.Show("%s")\n' "$state"; } \
               > "$states/$state.lua"
           done
@@ -1037,8 +1037,8 @@ jobs:
       - name: Take screenshots (no network, addon read-only)
         # A backstop: the shots below stop themselves inside this. Every shot
         # that hits its own 180 s limit takes about 200 s with its checks and
-        # clean-up, so a pass of 61 shots can take about 203 minutes in the
-        # worst case, and both passes together about 407. No shot starts
+        # clean-up, so a pass of 62 shots can take about 207 minutes in the
+        # worst case, and both passes together about 413. No shot starts
         # after SHOT_CUTOFF (4200 s, 70 minutes) of the step, in either pass,
         # so the last one ends by about 4400 s with the probe: inside this
         # step's 75 minutes (4500 s). (Each usually takes about 8 s, so a
@@ -1180,6 +1180,8 @@ jobs:
             shoot button-passersby --exec-lua @/shot-lua/passersby.lua
             # A dead party member to resurrect (#599, #606): the resurrect button above the buff button, "Resurrect <first name>" over the spell and the whole name.
             shoot button-resurrect --exec-lua @/shot-lua/resurrect.lua
+            # The same refused for a long reason (#636): the line by the resurrect button, no wider than it.
+            shoot button-resurrectrefused --exec-lua @/shot-lua/resurrectrefused.lua
             # The General and Favour Ledger pages, filled with long names and
             # many entries, and the copy window as /friendly export opens it (#52).
             shoot options-general --exec-lua @/shot-lua/page-general.lua

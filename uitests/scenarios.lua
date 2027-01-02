@@ -929,6 +929,31 @@ local function ModeLine(button, what)
     return text
 end
 
+-- The line a press leaves under a button, or over the resurrect button
+-- (#636): no wider than its button, on at most two lines, clear of the button
+-- and on screen. Reports a LAYOUT line.
+local function ResultLine(button, what)
+    local text = button.result:GetText() or ""
+    report("LAYOUT " .. what .. " result line: " .. text)
+    local left, right = Edges(button.result, "GetLeft", "GetRight")
+    local bl, br = Edges(button, "GetLeft", "GetRight")
+    local bottom, top = Edges(button.result, "GetBottom", "GetTop")
+    local buttonBottom, buttonTop = Edges(button, "GetBottom", "GetTop")
+    if not (left and bl and bottom and buttonBottom) then
+        report("LAYOUT " .. what .. " result line bounds: edges can't be read here")
+        return text
+    end
+    local line = ("LAYOUT %s result line bounds: %.0f..%.0f x %.0f..%.0f, button %.0f..%.0f x %.0f..%.0f"):format(
+        what, left, right, bottom, top, bl, br, buttonBottom, buttonTop)
+    report(line)
+    check(left >= bl - 1 and right <= br + 1, line .. ": wider than the button")
+    check(top <= buttonBottom + 1 or bottom >= buttonTop - 1, line .. ": runs over the button")
+    -- Two lines of the small font, each 10 px here and no more than 13 in game.
+    check(top - bottom <= 27, line .. ": more than two lines")
+    OnScreen(button.result, what .. " result line")
+    return text
+end
+
 local function TooltipText()
     local lines = {}
     for i = 1, (GameTooltip.NumLines and GameTooltip:NumLines() or 0) do
@@ -978,6 +1003,10 @@ test("with the shift back refused for a long reason, the mode line stays in boun
         Expect(said:find("click to shift back (" .. States.LONG_REFUSAL .. ")", 1, true) ~= nil,
             "the tooltip doesn't give the reason whole: " .. said)
         GameTooltip:Hide()
+        -- The line under the button gives the game's reason too (#636).
+        local result = ResultLine(button, "refused shift back")
+        Expect(result == "Couldn't shift back into " .. States.FORM.name .. ": " .. States.LONG_REFUSAL,
+            ("the result line reads %q"):format(result))
         TextInside(button, button.subtitle, "refused shift back hint")
         OnScreen(button, "buff-back button (refused shift back)")
     end)
@@ -1176,6 +1205,41 @@ test("the resurrect button offers a resurrection above the buff button, its word
             report("LAYOUT resurrect above the buff button: edges can't be read here")
         end
         report("LAYOUT resurrect: " .. button.title:GetText() .. " / " .. line)
+    end)
+end)
+
+-- A refused resurrection's line (#636), above the resurrect button and, with
+-- the buff button at the screen's top, below it: both within the button.
+test("with a resurrection refused for a long reason, the line by the resurrect button stays in bounds", function()
+    InState("refused resurrection", FriendlyForeverUIStates.ResurrectRefused, function(buffButton, States)
+        local button = States.ResurrectButton()
+        Expect(button ~= nil and button:IsShown(), "the resurrect button isn't up")
+        local want = "Couldn't resurrect " .. States.DEAD .. ": " .. States.LONG_REFUSAL
+        local text = ResultLine(button, "refused resurrection above")
+        Expect(text == want, ("the result line reads %q, not %q"):format(text, want))
+
+        -- The buff button against the screen's top, as a player can drag it.
+        local saved = { buffButton:GetPoint(1) }
+        local function Put(point, relativeTo, relativePoint, x, y)
+            buffButton:ClearAllPoints()
+            buffButton:SetPoint(point, relativeTo, relativePoint, x, y)
+            buffButton:GetScript("OnDragStop")(buffButton)
+        end
+        local ok, failed = pcall(function()
+            Put("TOP", UIParent, "TOP", 0, 0)
+            Expect(button:GetPoint(1) == "TOP", "the resurrect button didn't go below the buff button")
+            ResultLine(button, "refused resurrection below")
+            -- Room under the buff button for two lines of its own result.
+            local buffBottom, rezTop = Measure(buffButton, "GetBottom"), Measure(button, "GetTop")
+            if buffBottom and rezTop then
+                report(("LAYOUT room under the buff button: %.0f"):format(buffBottom - rezTop))
+                Expect(buffBottom - rezTop >= 27, "no room for two lines under the buff button")
+            else
+                report("LAYOUT room under the buff button: edges can't be read here")
+            end
+        end)
+        Put(unpack(saved))
+        if not ok then error(failed, 0) end
     end)
 end)
 

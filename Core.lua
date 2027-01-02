@@ -327,6 +327,10 @@ end
 
 local function PrintStatus()
     for _, line in ipairs(StatusLines()) do ns.Print(line) end
+    -- The lines under the buttons, whole (#636): they may be cut with "...".
+    -- Not in StatusLines: the bug report adds the buttons' own lines.
+    ns.Print(ns.Diag.Safe(ns.BuffButton.LastResultLine()))
+    ns.Print(ns.Diag.Safe(ns.ResurrectButton.LastResultLine()))
 end
 
 ns.REPORT_LOG_LINES = 60

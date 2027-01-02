@@ -84,7 +84,7 @@ To find the game folder, open the Battle.net app, choose WoW Forever, then the g
 ## Troubleshooting
 
 - `/friendly report` (or **Copy for a bug report** on the General page) shows the status and the debug log as text to copy into a bug report.
-- `/friendly status` shows whether the addon is active, the login grace period, guild roster size, chat lockdown, what it has seen and sent, send errors, calls the game blocked, and Lua errors.
+- `/friendly status` shows whether the addon is active, the login grace period, guild roster size, chat lockdown, what it has seen and sent, send errors, calls the game blocked, Lua errors, and the last result under each button.
 - `/friendly selftest` whispers you through the real send path, to prove sending works.
 - `/friendly nameplates` turns on friendly player names, which the game needs to name casters.
 - `/friendly names` shows exactly how the game reports your name, your target's and the guild roster's, and the name the addon uses.
