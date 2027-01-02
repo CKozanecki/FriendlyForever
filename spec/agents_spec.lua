@@ -126,6 +126,16 @@ describe("the agents' instruction files", function()
         assert.is_falsy(agents:find("cheap `haiku` subagents", 1, true), "written once, not repeated in AGENTS.md")
     end)
 
+    it("CLAUDE.md lets a developer research its code with subagents that only gather information (white)", function()
+        local _, count = claude:gsub("%*%*Research the code too%*%*", "")
+        assert.are.equal(1, count)
+        assert.is_truthy(claude:find("a developer may also use research subagents to learn the best way to write,"
+            .. " optimize or improve its code. They only gather information: they never edit files, commit, push or"
+            .. " post, and never work on the change alongside the developer, who decides and writes the code. They"
+            .. " don't replace either review.", 1, true))
+        assert.is_falsy(agents:find("Research the code too", 1, true), "written once, not repeated in AGENTS.md")
+    end)
+
     it("CLAUDE.md says research subagents never attach a repository, once, under Models and effort (white)", function()
         local _, count = claude:gsub("Research subagents may read public repositories", "")
         assert.are.equal(1, count)
