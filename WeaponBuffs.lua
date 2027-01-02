@@ -353,7 +353,10 @@ local function Judge(slot)
     local lost, came = moved[slot].lost, moved[slot].came
     if not (lost and came and Together(lost.at, came.at) and Together(came.at, changedAt)) then return end
     if seen[slot].layers[lost.kind.imbue and "imbue" or "stone"] ~= false then return end
-    apart[PairKey(lost.kind, came.kind)] = true
+    local pair = PairKey(lost.kind, came.kind)
+    if apart[pair] then return end
+    apart[pair] = true
+    ns.Reports.OnWeaponPair(slot, lost.kind, came.kind) -- it was offered as one that stays (#642)
 end
 
 -- Layers(hand), keeping what left the hand and what went on since the last

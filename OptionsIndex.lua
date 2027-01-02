@@ -199,6 +199,9 @@ OptionsIndex.SETTINGS = {
         controls = { "general.newVersion" } },
     { name = "Copy for a bug report", page = GENERAL, keywords = "bug report debug log help",
         controls = { "general.report" } },
+    { name = "Save a report when something goes wrong", page = GENERAL,
+        keywords = "problem reports error lua bug github clear",
+        controls = { "general.saveReports", "general.problems" } },
 
     { name = "Offer weapon buffs in buff mode, after my self-buffs", page = WEAPON,
         keywords = "weapon buffs oil stone sharpening weightstone poison imbue rockbiter windfury",

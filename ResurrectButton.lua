@@ -487,6 +487,8 @@ local function ReportRefusal(press, text)
     ForgetPress(press)
     local kind = ns.BuffButton.RefusalKind(text)
     if kind == "cooldown" then return ResurrectButton.Refresh() end
+    -- Before the note below, which changes whom it would offer (#642).
+    ns.Reports.OnRefusal("resurrect", text, function() return ns.Resurrect.Offers(press.name) end)
     -- Only a refusal about them puts them last (out of range, out of
     -- sight); one about you (mana, moving) nobody.
     if AboutThem(kind, text) then ns.Resurrect.NoteRefused(press.name) end

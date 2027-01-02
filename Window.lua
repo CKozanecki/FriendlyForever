@@ -64,8 +64,8 @@ local function Create()
     frame.close = close
 end
 
--- opts = { title, hint, text, acceptText, onAccept = function(text) }.
--- Without onAccept the text is selected, ready for Ctrl+C.
+-- opts = { title, hint, text, acceptText, onAccept = function(text), copy }.
+-- Without onAccept, or with copy, the text is selected, ready for Ctrl+C.
 function Window.Show(opts)
     if not frame then Create() end
     frame.title:SetText(opts.title or ns.TITLE)
@@ -76,7 +76,7 @@ function Window.Show(opts)
     frame.accept:SetText(opts.acceptText or "OK")
     frame:Show()
     frame.box:SetFocus()
-    if opts.onAccept then
+    if opts.onAccept and not opts.copy then
         frame.box:SetCursorPosition(0)
     else
         frame.box:HighlightText()

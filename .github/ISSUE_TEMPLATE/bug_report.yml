@@ -28,6 +28,12 @@ body:
     validations:
       required: true
   - type: textarea
+    id: report
+    attributes:
+      label: Problem report
+      description: If the addon said a report is ready, type /friendly problems, copy the text and paste it here. It holds no names.
+      render: text
+  - type: textarea
     id: status
     attributes:
       label: /friendly status output

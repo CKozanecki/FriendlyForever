@@ -371,6 +371,16 @@ function Resurrect.Next(out)
         { member = blocked, label = blocked.cant.label }
 end
 
+-- Whether the addon's own checks say your resurrection may go to them now.
+function Resurrect.Offers(name)
+    local offered = {}
+    Resurrect.Next(offered)
+    for _, member in ipairs(offered) do
+        if member.name == name then return true end
+    end
+    return false
+end
+
 -- For /friendly buffback (#640): a line for each dead member, whether your
 -- resurrection may go to them now or why not, and what the game said about
 -- their range; then one for your mana. Nothing when there is nobody, or you

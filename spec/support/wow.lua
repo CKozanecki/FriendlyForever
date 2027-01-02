@@ -3489,6 +3489,22 @@ function M.reset()
     }
     M.cvarWrites = {}
     M.errors = {}
+    -- The calls that led here, as the game lists them: "<file>:<line>: in ..." (#642).
+    _G.debugstack = function(level)
+        return (debug.traceback("", (level or 1) + 1):gsub("^\nstack traceback:\n", ""):gsub("\t", ""))
+    end
+    _G.GetBuildInfo = function() return "1.60.1", "71619", "Dec 15 2026", 16001, "", " " end
+    -- Blizzard's event registry: a click on an addon's chat link is its
+    -- "SetItemRef" (docs/forever-facts.md). M.clickLink is that click.
+    local callbacks = {}
+    _G.EventRegistry = { RegisterCallback = function(_, event, fn, owner)
+        callbacks[#callbacks + 1] = { event = event, fn = fn, owner = owner }
+    end }
+    M.clickLink = function(link)
+        for _, callback in ipairs(callbacks) do
+            if callback.event == "SetItemRef" then callback.fn(callback.owner, link, "", "LeftButton") end
+        end
+    end
     _G.geterrorhandler = function() return function(err) M.errors[#M.errors + 1] = err end end
     _G.C_AddOns = {
         GetAddOnMetadata = function(name, field)
@@ -3677,7 +3693,8 @@ function M.load()
     local ns = {}
     local _, files = M.parseToc()
     for _, file in ipairs(files) do
-        local chunk = assert(loadfile(M.ROOT .. file))
+        -- Named as the game names them, so errors and stacks read as in the game (#642).
+        local chunk = assert(loadstring(M.readFile(file), "@Interface/AddOns/" .. M.ADDON_NAME .. "/" .. file))
         chunk(M.ADDON_NAME, ns)
         -- opts.buffTable (see M.boot): a table to use in place of the
         -- generated BuffTable.lua, e.g. one whose IDs differ from Classic's (#209).

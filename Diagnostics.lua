@@ -140,6 +140,8 @@ function Diag.OnError(err)
     Diag.Log("error", "%s", err)
     local handler = geterrorhandler and geterrorhandler()
     if handler then handler(err) end
+    -- Last, so nothing in it can keep the error from being shown (#642).
+    if ns.Reports then ns.Reports.OnError(err) end
 end
 
 -- Wrap a callback (timers, scripts) so its errors are captured the same way.
