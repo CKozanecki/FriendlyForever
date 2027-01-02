@@ -21,7 +21,9 @@ local function said()
     local n = 0
     for _, text in ipairs(wow.printed) do
         if text:find("newer", 1, true) then
-            assert.is_truthy(text:find(LINE, 1, true), "not the fixed line: " .. text)
+            -- The addon's own title, the line, and not a character more.
+            local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            assert.are.equal("Friendly Forever: " .. LINE, plain)
             n = n + 1
         end
     end
@@ -138,10 +140,10 @@ describe("A newer version is out (#641)", function()
             hello("Bo-Lake", NEWER)
             wow.advance(ns.Updates.LOGIN_WAIT)
             assert.are.equal(1, said())
-            ns.Updates.OnLogin(true)
+            wow.fire("PLAYER_ENTERING_WORLD", false, true)
             wow.advance(ns.Updates.LOGIN_WAIT)
             assert.are.equal(1, said(), "a /reload")
-            ns.Updates.OnLogin(false)
+            wow.fire("PLAYER_ENTERING_WORLD", true, false)
             wow.advance(ns.Updates.LOGIN_WAIT)
             assert.are.equal(2, said(), "a login")
         end)
@@ -196,6 +198,34 @@ describe("A newer version is out (#641)", function()
             local ns = nextLogin(function(db) db.testLater = 15 * DAY end)
             assert.are.equal(0, said(), "15 days on")
             assert.is_nil(ns.db.newerVersion)
+        end)
+
+        it("a guildmate's saved version is forgotten two weeks after they were last seen too", function()
+            for days, lines in pairs({ [1] = 1, [13] = 1, [15] = 0 }) do
+                boot({ group = false })
+                wow.fire("GUILD_ROSTER_UPDATE")
+                checkIn("Ann-Vale", NEWER)
+                checkIn("Bo-Lake", NEWER)
+                local db = logout()
+                db.newerVersion = nil -- only the guild's memory is left
+                local ns = boot({ db = db, group = false, before = function(state)
+                    state.clock = state.clock + days * DAY
+                end })
+                wow.fire("GUILD_ROSTER_UPDATE")
+                assert.is_truthy(ns.GuildLead.Mates()["Ann-Vale"], "still in the guild's memory")
+                wow.advance(ns.Updates.LOGIN_WAIT)
+                assert.are.equal(lines, said(), days .. " days on")
+                noErrors(ns)
+            end
+        end)
+
+        it("counts as heard when the second player was last heard, so one alone can't keep it alive", function()
+            boot()
+            hello("Ann-Vale", NEWER)
+            local annsTime = _G.time()
+            wow.state.clock = wow.state.clock + 13 * DAY
+            hello("Bo-Lake", NEWER)
+            assert.are.equal(annsTime, logout().newerVersion.heard)
         end)
 
         it("one player's version is never kept", function()
@@ -346,7 +376,7 @@ describe("A newer version is out (#641)", function()
         end)
 
         it("random storms of messages, groups, reloads and damage never error or say it too often", function()
-            local total = 0
+            local total, reloads = 0, 0
             for seed = 1, 30 do
                 random.seed(seed)
                 local rng = random.random
@@ -356,27 +386,37 @@ describe("A newer version is out (#641)", function()
                     { version = NEWER, heard = 0 / 0 }, { version = NEWER, heard = math.huge, said = "x" },
                     { version = NEWER, heard = 9e15, said = -1 }, { version = NEWER, heard = _G.time(), said = 9e11 } }
                 local versions = { NEWER, NEWEST, TOC, OLDER, "?", "9.9", ver(MAJOR + 9, 0, 0), "" }
+                -- Damage can lose when the line was last said, and a /reload then
+                -- rightly says it again: none until it has been said since.
+                local lostSaid = false
                 for _ = 1, 80 do
-                    local step = rng(7)
+                    local step = rng(8)
                     if step <= 2 then hello(pick(PARTY), pick(versions), pick({ "PARTY", "RAID", "WHISPER", "GUILD" }))
                     elseif step == 3 then checkIn(pick(PARTY), pick(versions))
-                    elseif step == 4 then ns.db.newerVersion = pick(junk)
+                    elseif step == 4 then ns.db.newerVersion, lostSaid = pick(junk), true
                     elseif step == 5 then
                         wow.setGroup(pick({ "party", "raid" }), rng(2) == 1 and PARTY or { PARTY[1] })
                         wow.state.unitsRestricted = rng(4) == 1
                         wow.state.inGroupUnreadable = rng(4) == 1
                         wow.fire("GROUP_ROSTER_UPDATE")
                     elseif step == 6 then ns.db.newVersionNotice = pick({ true, true, "x", 3 })
-                    else wow.fire("PLAYER_LOGOUT") end
+                    elseif step == 7 then wow.fire("PLAYER_LOGOUT")
+                    elseif not lostSaid then
+                        reloads = reloads + 1
+                        wow.fire("PLAYER_LOGOUT")
+                        wow.fire("PLAYER_ENTERING_WORLD", false, true)
+                    end
                     local before, from = said(), wow.now
                     wow.advance(rng(1500))
                     assert.is_true(said() - before <= 1 + math.floor((wow.now - from) / HOUR), "seed " .. seed)
+                    if said() > before then lostSaid = false end
                 end
                 assert.is_true(said() <= 1 + math.ceil((wow.now - 1000) / HOUR), "seed " .. seed)
                 total = total + said()
                 noErrors(ns)
             end
             assert.is_true(total > 30, "the storms reach the line: " .. total)
+            assert.is_true(reloads > 30, "and /reloads: " .. reloads)
         end)
     end)
 
