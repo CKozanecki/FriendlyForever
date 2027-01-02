@@ -304,6 +304,30 @@ describe("The result lines (#636)", function()
         assert.are.equal("BOTTOM", (button.result:GetPoint(1)))
     end)
 
+    -- The simulated client lets a protected frame's anchors change in combat,
+    -- so the anchors themselves are read.
+    it("in combat the resurrect button isn't moved either, up or down, and is moved once the fight ends "
+        .. "(black)", function()
+        priest()
+        _G.UIParent.top, _G.UIParent.bottom = 768, 0
+        local function drag(bottom)
+            button.top, button.bottom = bottom + 44, bottom
+            button:GetScript("OnDragStop")(button)
+            ns.ResurrectButton.Refresh()
+        end
+        for _, to in ipairs({ 724, 0 }) do
+            drag(300)
+            local before = { rez:GetPoint(1) }
+            wow.enterCombat()
+            drag(to)
+            assert.are.same(before, { rez:GetPoint(1) }, "moved in combat: " .. to)
+            wow.leaveCombat()
+            ns.BuffButton.Refresh()
+            assert.are_not.same(before, { rez:GetPoint(1) }, "not moved after the fight: " .. to)
+        end
+        assert.are.same({}, wow.errors)
+    end)
+
     it("the buff button stays where it was dragged, and the resurrect button moves up clear of the line above it "
         .. "(white)", function()
         priest()
