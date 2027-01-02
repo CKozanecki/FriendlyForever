@@ -114,6 +114,10 @@ describe("Guild leader controls: the Guild page (#496)", function()
                 if cb:IsShown() then shown[#shown + 1] = index end
             end
             assert.are.same({ 1, 2, 3, 4 }, shown)
+            -- A rank the guild lacks takes no room: its row hides with its box (#631).
+            for index, cb in ipairs(f.ranks) do
+                assert.are.equal(cb:IsShown(), cb.row:IsShown(), "rank " .. index .. "'s row")
+            end
             assert.are.equal("Officer", Text(f.ranks[1].label))
             assert.are.equal("Rank 3", Text(f.ranks[2].label))
             assert.truthy(Text(f.ranks[1].members):find("Otto-Reed", 1, true))

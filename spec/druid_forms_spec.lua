@@ -1,4 +1,4 @@
--- Spec: #452, #459, #461, #544, #612
+-- Spec: #452, #459, #461, #544, #612, #622
 -- In a druid's form, buff mode's key doesn't cast your buffs (#452, the
 -- owner's decision of 17 Nov): the button still shows the buff and a click
 -- casts it (the game takes you out of the form), but scrolling never knocks
@@ -101,6 +101,8 @@ describe("Druid buffs in a form (#452)", function()
         it("the button says the key waits, and why", function()
             boot({ form = CAT })
             assert.matches("click to buff (you're in a form)", button.mode:GetText(), 1, true)
+            wow.run(button, "OnEnter") -- the tooltip repeats it (#622)
+            assert.matches("click to buff (you're in a form)", table.concat(_G.GameTooltip.lines, "\n"), 1, true)
             local lines = table.concat(ns.BuffButton.StatusLines(), "\n")
             assert.matches("buff mode's key waits: you're in a form", lines, 1, true)
             -- And that the key does its own job meanwhile (#612).

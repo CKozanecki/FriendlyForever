@@ -1,4 +1,4 @@
--- Spec: #495, #612
+-- Spec: #495, #612, #622
 -- Fast-cast in form, back into the form (#495, the owner's decisions of 18
 -- Nov). With "Fast-cast buffs in form" on, in buff mode, a buff press that
 -- takes you out of a druid's Cat, Bear (or Dire Bear) or Travel Form, or a
@@ -526,6 +526,10 @@ describe("Back into your form after fast-cast buffing (#495)", function()
             assert.is_nil(keyMacro(), "the key waits")
             assert.are.equal("/cast !Travel Form", clickMacro(), "a click still can")
             assert.matches("click to shift back (Can only use outside)", button.mode:GetText(), 1, true)
+            -- The tooltip has it too, for when the line above the button is cut (#622).
+            wow.run(button, "OnEnter")
+            assert.matches("click to shift back (Can only use outside)",
+                table.concat(_G.GameTooltip.lines, "\n"), 1, true)
             -- Never again by itself, and the chat line is said once.
             local chat = #wow.printed
             assert.is_true(chat > printed)

@@ -965,13 +965,19 @@ test("with the shift back into Dire Bear Form offered, the button, its mode line
     end)
 end)
 
-test("with the shift back refused for a long reason, the mode line gives it whole and stays on screen", function()
+test("with the shift back refused for a long reason, the mode line stays in bounds, the tooltip whole", function()
     InState("refused shift back", FriendlyForeverUIStates.FormRefused, function(button, States)
         Expect(button:IsShown(), "the button isn't up")
         Expect(States.Macro() == "/cast !" .. States.FORM.name, "a click doesn't try the shift back again")
         local text = ModeLine(button, "refused shift back")
         Expect(text:find("click to shift back (" .. States.LONG_REFUSAL .. ")", 1, true) ~= nil,
             ("the mode line reads %q, not the click to shift back with the game's reason"):format(text))
+        button:GetScript("OnEnter")(button)
+        local said = TooltipText()
+        report("LAYOUT refused shift back tooltip: " .. said)
+        Expect(said:find("click to shift back (" .. States.LONG_REFUSAL .. ")", 1, true) ~= nil,
+            "the tooltip doesn't give the reason whole: " .. said)
+        GameTooltip:Hide()
         TextInside(button, button.subtitle, "refused shift back hint")
         OnScreen(button, "buff-back button (refused shift back)")
     end)
