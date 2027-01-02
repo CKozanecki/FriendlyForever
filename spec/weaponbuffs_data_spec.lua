@@ -1,4 +1,4 @@
--- Spec: #45, #619
+-- Spec: #45, #619, #620
 -- Every ID the weapon buffs use is Forever's own: WeaponBuffs.lua's items,
 -- the spells they cast, the enchants they leave and a shaman's imbue ranks
 -- are checked against scripts/data/forever-weapon-buffs.lua, which

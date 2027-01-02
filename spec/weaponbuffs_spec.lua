@@ -1,4 +1,4 @@
--- Spec: #45, #483, #544, #589, #619
+-- Spec: #45, #483, #544, #589, #619, #620
 -- Weapon buffs (off by default): in buff mode, after your
 -- group and your self-buffs, the button offers the kind you chose for a hand
 -- with no temporary enchant: the best you carry and can use. One press puts

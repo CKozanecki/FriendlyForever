@@ -443,6 +443,60 @@ describe("Two weapon buffs per hand (#619)", function()
             assert.are.equal("/use item:8928\n/use 16", macro(), "nor mana oil with another poison")
         end)
 
+        describe("the off hand, a poison on both (#620)", function()
+            local OFF_OIL = "/use item:20748\n/use 17"
+            local function on(id) return { id = id, expires = 1e9, charges = 0 } end
+            before_each(function()
+                boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "manaOil", offImbue = "deadlyPoison",
+                    offStone = "manaOil", items = { [W.brilliantManaOil] = 9, [W.deadlyPoison5] = 9 },
+                    before = function(s)
+                        s.equipped[17] = wow.GEAR.dagger
+                        s.weaponImbues[16], s.weaponEnchants[16] = on(2630), on(2629)
+                        s.weaponImbues[17] = on(2630)
+                    end })
+                assert.are.equal(OFF_OIL, macro())
+            end)
+            -- Later, with the poison back on and the oil gone: is the oil offered beside it?
+            local function shares()
+                settle()
+                wow.state.weaponImbues[17], wow.state.weaponEnchants[17] = on(2630), nil
+                assert.are.same({}, wow.errors)
+                return macro() == OFF_OIL
+            end
+
+            it("swapped for another of its kind with the oil alone: still offered together", function()
+                wow.equip(17, wow.GEAR.dagger, { stone = 2629 })
+                assert.is_true(shares())
+            end)
+
+            it("the oil took the poison off: not offered together again", function()
+                wow.state.weaponImbues[17] = nil
+                wow.enchant(17, 2629)
+                assert.is_false(shares())
+            end)
+        end)
+
+        it("once learned, keeps the pair apart before the game shows the first, and in one look's list (#620)", function()
+            bootPair("ROGUE", "manaOil", function(s)
+                s.unnamedReplace = true
+                s.items = { [W.brilliantManaOil] = 9, [W.deadlyPoison5] = 9 }
+                s.weaponImbues[16] = { id = 2630, expires = 1e9, charges = 0 }
+            end)
+            press()
+            assert.is_nil(wow.enchantOn(16, "imbue"), "the oil took the poison off")
+            settle()
+            wow.unenchant(16, "stone")
+            local out = {}
+            ns.WeaponBuffs.Next(out)
+            assert.are.equal(1, #out, "a bare hand: the poison alone")
+            assert.are.equal("Deadly Poison", out[1].spell)
+            _G.C_Item.GetWeaponEnchantInfo = function() return {} end -- slow to show what lands
+            press()
+            assert.are.equal(2630, wow.enchantOn(16, "imbue").id)
+            assert.is_nil(macro(), "the oil would take it off")
+            assert.are.same({}, wow.errors)
+        end)
+
         it("never offers a stone or oil over an imbue the addon doesn't know, nor an imbue over such a stone", function()
             bootPair("SHAMAN", "sharpening", function(s)
                 s.weaponImbues[16] = { id = 9999, expires = 1e9, charges = 0 }
