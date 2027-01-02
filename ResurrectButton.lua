@@ -82,7 +82,10 @@ end
 -- button's result line, so the two never overlap (the clamp to the screen
 -- would push it onto the buff button: #606's architecture review). Out of
 -- combat only, as every caller is. An edge that can't be read keeps it above.
-ResurrectButton.BELOW_GAP = 20 -- the buff button's result line is about one small line tall
+ResurrectButton.BELOW_GAP = 28 -- the buff button's result line takes up to two lines (#636)
+-- Its own result line above it: 2 up, then two lines. No room for that on
+-- the screen counts as no room above (#636).
+ResurrectButton.RESULT_ROOM = 28
 local placedBelow -- nil until placed: true below, false above
 local function Measured(frame, method)
     local ok, value = pcall(frame[method], frame)
@@ -94,7 +97,8 @@ local function Place()
     if not buffButton then return end
     local top, screenTop = Measured(buffButton, "GetTop"), Measured(UIParent, "GetTop")
     local height = Measured(button, "GetHeight") or ns.BuffButton.MIN_HEIGHT
-    local below = top ~= nil and screenTop ~= nil and top + ResurrectButton.GAP + height > screenTop
+    local below = top ~= nil and screenTop ~= nil
+        and top + ResurrectButton.GAP + height + ResurrectButton.RESULT_ROOM > screenTop
     if below == placedBelow then return end
     placedBelow = below
     button:ClearAllPoints()
@@ -561,6 +565,9 @@ function ResurrectButton.Create(buffButton)
     button.subtitle:SetWordWrap(true)
     -- A result goes on the side away from the buff button (Place).
     button.result = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    button.result:SetWidth(ns.BuffButton.WIDTH)
+    button.result:SetWordWrap(true)
+    button.result:SetMaxLines(ns.BuffButton.RESULT_LINES)
     Place()
     button:Hide()
 
@@ -575,6 +582,9 @@ end
 function ResurrectButton.Frame() return button end
 function ResurrectButton.Armed() return armed end
 
+-- As BuffButton.LastResultLine (#636).
+function ResurrectButton.LastResultLine() return "resurrect last result: " .. lastResultText end
+
 function ResurrectButton.StatusLines()
     local out = {}
     out[#out + 1] = "resurrect button: " .. (ns.Resurrect.On() and "on" or "off")
@@ -584,6 +594,6 @@ function ResurrectButton.StatusLines()
     else
         out[#out + 1] = "resurrect: " .. tostring(notArmedReason or "nobody to resurrect")
     end
-    out[#out + 1] = "resurrect last result: " .. lastResultText
+    out[#out + 1] = ResurrectButton.LastResultLine()
     return out
 end
