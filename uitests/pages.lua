@@ -353,8 +353,10 @@ Pages.BUFFS_PLACES = {
 }
 -- "top" is the tab unscrolled (#472): the buff order and the first rows. "buff-mode" is it
 -- scrolled to buff mode's rows, which moved here from the Buff Back tab (#491). The passers-by
--- switch and its shot moved to the Favours tab (#491, #493).
-Pages.BUFFS_SHOTS = { "top", "buff-mode", "strangers", "party", "raid", "pvp", "party-list", "raid-names",
+-- switch and its shot moved to the Favours tab (#491, #493). Party at rest has no shot of its
+-- own (#644): it is the place the tab opens at, just below buff mode's rows, so scrolling to it
+-- and to those rows reaches the tab's end alike, and the two shots were the same.
+Pages.BUFFS_SHOTS = { "top", "buff-mode", "strangers", "raid", "pvp", "party-list", "raid-names",
     "party-choice" }
 
 -- Every button under frame (to depth) whose text is label, in order.

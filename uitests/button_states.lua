@@ -1031,11 +1031,12 @@ local function AnswerRezReads(saved)
 end
 
 States.Resurrect = {
-    Set = function()
+    -- members: the party, the first of them dead (States.DEAD alone by default).
+    Set = function(members)
         States.PassLoginGrace()
         States.Learn()
         Admin("LearnSpell", States.REZ.id)
-        States.PartyOf({ States.DEAD })
+        States.PartyOf(members or { States.DEAD })
         if not rezSaved then
             local buffBack = FriendlyForeverDB.buffBack
             rezSaved = { reads = {}, value = buffBack.resurrect,
@@ -1106,13 +1107,48 @@ States.ResurrectRefused = {
     Undo = States.Resurrect.Undo,
 }
 
+-- The buff button against the screen's bottom edge with a result (#645):
+-- the resurrect state with a second member, so the buff button has an offer,
+-- a press of it the game refuses for the long reason, and the button
+-- dragged to the bottom. Its result line then sits above it and its "Buff
+-- mode:" line, and the resurrect button above that.
+local draggedFrom -- where the buff button was, to put it back
+
+-- Puts the buff button at point, as a drag that ends there would.
+function States.DragButton(...)
+    local button = States.Button()
+    button:ClearAllPoints()
+    button:SetPoint(...)
+    button:GetScript("OnDragStop")(button)
+end
+
+States.ResultAtBottom = {
+    Set = function()
+        States.Resurrect.Set({ States.DEAD, States.GROUPMATE })
+        local button = States.Button()
+        local pre = button and button:GetScript("PreClick")
+        if not pre then error("the buff button has no PreClick", 2) end
+        pre(button, "LeftButton", false)
+        States.Fire("UI_ERROR_MESSAGE", 0, States.LONG_REFUSAL)
+        draggedFrom = draggedFrom or { button:GetPoint(1) }
+        States.DragButton("BOTTOM", UIParent, "BOTTOM", 0, 0)
+    end,
+    Undo = function()
+        if draggedFrom then
+            States.DragButton(unpack(draggedFrom))
+            draggedFrom = nil
+        end
+        States.Resurrect.Undo()
+    end,
+}
+
 -- For the screenshot job: set a state up and leave it.
 local SHOWN = { favour = States.Favour, buffmode = States.GroupMissing, bufflist = States.ListFilled,
     buffgroup = States.ListGroupCast, alreadydone = States.AlreadyDone, longreason = States.LongReason,
     asked = States.Requested, weapon = States.WeaponOffer, formback = States.FormBack,
     formrefused = States.FormRefused, formkey = States.FormKey, passersby = States.PassersByNameplates,
     resurrect = States.Resurrect, resurrectdimmed = States.ResurrectDimmed,
-    resurrectrefused = States.ResurrectRefused }
+    resurrectrefused = States.ResurrectRefused, resultbottom = States.ResultAtBottom }
 -- Each is staged and shot as button-<name> (.github/workflows/ui-sim.yml), as
 -- spec/uitests_states_spec.lua checks.
 States.SHOWN = SHOWN
