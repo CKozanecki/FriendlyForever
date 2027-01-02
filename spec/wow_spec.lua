@@ -1,4 +1,4 @@
--- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606, #611, #614, #619, #620, #621, #640, #642
+-- Spec: #427, #434, #76, #84, #136, #42, #47, #169, #198, #219, #41, #256, #270, #274, #255, #260, #265, #296, #44, #322, #285, #40, #39, #45, #452, #449, #459, #466, #471, #485, #482, #486, #491, #496, #497, #504, #510, #531, #544, #555, #562, #589, #599, #606, #611, #614, #619, #620, #621, #640, #642, #653
 -- The simulated client itself, where its test hooks could fool other specs.
 local wow = require("spec.support.wow")
 
@@ -3074,5 +3074,86 @@ describe("The simulated client's errors, stacks and chat links (#642, white)", f
         assert.are.equal(owner, heard[1][1])
         assert.are.equal("addon:Someone:else", heard[1][2])
         assert.are.equal("LeftButton", heard[1][4])
+    end)
+end)
+
+describe("The simulated client's protected frames in combat (#653)", function()
+    before_each(function() wow.boot() end)
+
+    local function secure(parent)
+        return _G.CreateFrame("Button", nil, parent or _G.UIParent, "SecureActionButtonTemplate")
+    end
+    local function plain(parent) return _G.CreateFrame("Frame", nil, parent or _G.UIParent) end
+    local MOVES = {
+        SetPoint = function(f) f:SetPoint("CENTER", _G.UIParent, "CENTER", 1, 1) end,
+        ClearAllPoints = function(f) f:ClearAllPoints() end,
+    }
+
+    local function refused(frame, what)
+        for name, move in pairs(MOVES) do
+            local ok, err = pcall(move, frame)
+            assert.is_false(ok, name .. " moved " .. what)
+            assert.truthy(err:find(name .. " on a protected frame", 1, true), err)
+        end
+    end
+
+    local function allowed(frame, what)
+        for name, move in pairs(MOVES) do
+            local ok, err = pcall(move, frame)
+            assert.is_true(ok, name .. " on " .. what .. ": " .. tostring(err))
+        end
+    end
+
+    it("refuses to move a secure button in combat, and moves it out of combat (white)", function()
+        local button = secure()
+        allowed(button, "a secure button out of combat")
+        wow.enterCombat()
+        refused(button, "a secure button")
+        wow.leaveCombat()
+        allowed(button, "a secure button after the fight")
+    end)
+
+    it("lets a fight's first event move it, before the lockdown (white)", function()
+        local button = secure()
+        local listener = plain()
+        listener:RegisterEvent("PLAYER_REGEN_DISABLED")
+        local moved
+        listener:SetScript("OnEvent", function() moved = pcall(MOVES.SetPoint, button) end)
+        wow.enterCombat()
+        assert.is_true(moved)
+    end)
+
+    it("restricts a frame a secure button hangs from or is anchored to, at any depth (black)", function()
+        local parent, anchor, outer = plain(), plain(), plain()
+        local button = secure(parent)
+        button:SetPoint("TOP", anchor, "BOTTOM")
+        anchor:SetPoint("TOP", outer, "BOTTOM")
+        local free = plain()
+        wow.enterCombat()
+        refused(parent, "a secure button's parent")
+        refused(anchor, "a secure button's anchor")
+        refused(outer, "the anchor of a secure button's anchor")
+        allowed(free, "a frame with nothing secure")
+        assert.are.same({ true, false }, { anchor:IsProtected() })
+        assert.are.same({ true, true }, { button:IsProtected() })
+        assert.are.same({ false, false }, { free:IsProtected() })
+    end)
+
+    it("refuses to move a secure button's own text lines and children, and shows them still (black)", function()
+        local button = secure()
+        local line = button:CreateFontString()
+        local child = plain(button)
+        wow.enterCombat()
+        refused(line, "its text line")
+        refused(child, "its child")
+        assert.has_no.errors(function() line:SetText("still") end)
+        assert.has_no.errors(function() child:Hide() end)
+    end)
+
+    it("restricts showing an implicitly protected frame too (black)", function()
+        local parent = plain()
+        secure(parent)
+        wow.enterCombat()
+        assert.has_error(function() parent:Hide() end, "Hide on a protected frame in combat")
     end)
 end)

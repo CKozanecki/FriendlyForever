@@ -78,10 +78,39 @@ function methods:UnregisterEvent(event) self.events[event] = nil end
 function methods:IsEventRegistered(event) return self.events[event] ~= nil end
 function methods:SetScript(name, fn) self.scripts[name] = fn end
 function methods:GetScript(name) return self.scripts[name] end
--- Secure (protected) frames can't be shown, hidden or changed in combat.
-local function guardProtected(frame, what)
-    if frame.protected and M.state.inCombat then error(what .. " on a protected frame in combat") end
+-- Whether the game restricts a frame in combat (#653): made from a secure
+-- template, or implicitly, because a protected frame is its child or is
+-- anchored to it, at any depth (Region:IsProtected; see ASSUMPTIONS).
+-- Children and regions of a protected frame are not protected by that alone
+-- (though moving them is refused, below).
+function M.isProtected(frame, seen)
+    if type(frame) ~= "table" then return false end
+    if frame.protected then return true end
+    seen = seen or {}
+    if seen[frame] then return false end
+    seen[frame] = true
+    for _, f in ipairs(M.frames) do
+        local holds = f.parent == frame
+        for _, anchor in ipairs(f.points or {}) do holds = holds or anchor[2] == frame end
+        if holds and M.isProtected(f, seen) then return true end
+    end
+    return false
 end
+-- Protected frames can't be shown, hidden, moved or changed in combat.
+local function guardProtected(frame, what)
+    if M.state.inCombat and M.isProtected(frame) then error(what .. " on a protected frame in combat") end
+end
+-- Moving one is refused for a protected frame's own children, text lines and
+-- textures too: whether the game does is unconfirmed, so the harder side.
+local function guardAnchors(region, what)
+    if not M.state.inCombat then return end
+    local own, f = M.isProtected(region), region.parent
+    while not own and type(f) == "table" do
+        own, f = f.protected == true, f.parent
+    end
+    if own then error(what .. " on a protected frame, or part of one, in combat") end
+end
+function methods:IsProtected() return M.isProtected(self), self.protected == true end
 function methods:Show() guardProtected(self, "Show"); self.shown = true end
 -- Hiding a shown frame runs its OnHide, and that of every visible frame below
 -- it (#274; see ASSUMPTIONS). Showing runs no OnShow here: the panels fill
@@ -263,6 +292,7 @@ function methods:SetTexCoord(...) self.texCoord = { ... } end
 -- moves it), until ClearAllPoints. SetPoint(point, x, y) and a missing
 -- relative frame or point mean the parent and the same point.
 function methods:SetPoint(point, relativeTo, relativePoint, x, y)
+    guardAnchors(self, "SetPoint")
     if type(relativeTo) == "number" then relativeTo, relativePoint, x, y = nil, nil, relativeTo, relativePoint end
     local anchor = { point, relativeTo or self.parent, relativePoint or point, x or 0, y or 0 }
     self.points = self.points or {}
@@ -274,7 +304,7 @@ function methods:SetPoint(point, relativeTo, relativePoint, x, y)
     end
     self.points[#self.points + 1] = anchor
 end
-function methods:ClearAllPoints() self.points = nil end
+function methods:ClearAllPoints() guardAnchors(self, "ClearAllPoints"); self.points = nil end
 function methods:GetNumPoints() return self.points and #self.points or 0 end
 -- point, relativeTo, relativePoint, x, y of the index-th anchor (default 1).
 -- An index past the last anchor raises an error, the pessimistic choice:
@@ -1306,6 +1336,14 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --   A protected frame's size (SetSize, SetWidth, SetHeight) is locked in
 --                         combat, like showing it (the game's rule for
 --                         secure frames).
+--   Moving a protected frame (#653): SetPoint and ClearAllPoints are refused
+--                         in combat too. A frame is protected when made from
+--                         a secure template, or implicitly while a protected
+--                         frame is its child or anchored to it, at any depth
+--                         (warcraft.wiki.gg, Secure_Execution_and_Tainting and
+--                         API_Region_IsProtected). Moving a child, text
+--                         line or texture of a secure frame is refused too: no
+--                         source says either way, so the harder side.
 --   Addon messages (#32): C_ChatInfo.RegisterAddonMessagePrefix and
 --                         SendAddonMessage answer with the 10.2.7+ result codes
 --                         (Enum.*Result). The game's throttle is a burst of 10

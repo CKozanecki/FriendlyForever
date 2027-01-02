@@ -1,4 +1,4 @@
--- Spec: #44, #329, #402, #408, #45, #379, #419, #483, #491, #589, #595, #617
+-- Spec: #44, #329, #402, #408, #45, #379, #419, #483, #491, #589, #595, #617, #654
 -- Self-buffs: in buff mode, once the favours you owe and your group are
 -- done, the button offers your own missing self-buffs (Inner Fire, armors,
 -- Aspects, auras, Battle Shout...), one per press, on you, through the same
@@ -791,9 +791,12 @@ describe("Self-buffs in buff mode", function()
             wow.state.units.player.dead = true
             refresh()
             assert.is_nil(macro())
-            assert.is_truthy(subtitle():find("You: you're dead", 1, true))
+            -- The button says only that (#654); your self-buffs' look gives its
+            -- reason, and logs it.
+            assert.are.equal("you're dead", subtitle())
+            assert.are.equal("you're dead", select(2, ns.SelfBuffs.Next()))
             refresh()
-            refresh()
+            ns.SelfBuffs.Next()
             assert.are.equal(1, logged("self-buff not offered: you're dead"))
         end)
 

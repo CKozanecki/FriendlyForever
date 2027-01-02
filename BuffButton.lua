@@ -963,6 +963,14 @@ local function FillButton()
     if ns.Cities.ButtonHidden() then
         return Empty("you're in a capital city: favours show once you leave", false)
     end
+    -- Dead or a ghost (#654): the game would refuse any press, so nothing is
+    -- offered (favours, requests, your group's and your own, passers-by), and
+    -- buff mode's key goes back. Favours are still owed and come back once
+    -- you're alive. Only a plain yes counts: what can't be read changes nothing.
+    if Util.ReadGameValues(UnitIsDeadOrGhost, "player") == true then
+        alreadyDone = nil -- its fade mustn't dim the reason
+        return Empty("you're dead", showingResult)
+    end
     local offer, reason = NextOffer()
     -- NextOffer has just read the group: a buff left alone as in step shows first.
     if ShowAlreadyDone() then return end
@@ -1877,6 +1885,10 @@ local function CreateEventFrame()
         -- Into or out of a rested place, where weapon buffs (#449) and your
         -- food (#544) aren't offered.
         PLAYER_UPDATE_RESTING = RefreshSoon,
+        -- Your own death and return (#654), as the resurrect button hears them.
+        PLAYER_DEAD = RefreshSoon,
+        PLAYER_ALIVE = RefreshSoon,
+        PLAYER_UNGHOST = RefreshSoon,
         -- On or off a mount, onto a flight path or off it, where the button
         -- hides (#589). These are documented on Forever, but that they fire
         -- then is unconfirmed (#594): the re-check every few seconds is what's

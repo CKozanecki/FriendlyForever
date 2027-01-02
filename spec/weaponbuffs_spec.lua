@@ -1,4 +1,4 @@
--- Spec: #45, #483, #544, #589, #619, #620
+-- Spec: #45, #483, #544, #589, #619, #620, #654
 -- Weapon buffs (off by default): in buff mode, after your
 -- group and your self-buffs, the button offers the kind you chose for a hand
 -- with no temporary enchant: the best you carry and can use. One press puts
@@ -558,7 +558,12 @@ describe("Weapon buffs", function()
 
         it("offers nothing in combat, dead, mounted or on a flight path", function()
             boot({ before = function(s) s.units.player.dead = true end })
-            reasonShown("you're dead")
+            -- The button says only that (#654); the weapon buffs' own look
+            -- gives the reason too.
+            refresh()
+            assert.is_nil(macro())
+            assert.are.equal("you're dead", subtitle())
+            assert.are.equal("you're dead", select(2, ns.WeaponBuffs.Next()))
             for _, case in ipairs({
                 { function(s) s.mounted = true end, "you're mounted" },
                 { function(s) s.onTaxi = true end, "you're on a flight path" },

@@ -1,4 +1,4 @@
--- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561, #577, #574, #581, #599, #606, #611, #627, #633, #644
+-- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561, #577, #574, #581, #599, #606, #611, #627, #633, #644, #650
 -- The UI simulator's fill (uitests/pages.lua), loaded against the simulated
 -- client. The addon checks saved settings when it uses them and repairs what
 -- it can't trust, so a fill it would throw away leaves the simulator's
@@ -1180,5 +1180,27 @@ describe("the UI simulator's Favours and new-install General shots (#561)", func
             .. '            > "$states/page-general-new.lua"', 1, true))
         assert.is_truthy(workflow:find("\n%s*shoot options%-buff %-%-exec%-lua @/shot%-lua/tab%-favours%-both%.lua\n"))
         assert.is_truthy(workflow:find("\n%s*shoot general %-%-exec%-lua @/shot%-lua/page%-general%-new%.lua\n"))
+    end)
+
+    -- #650: the General page's end, filled, in a shot of its own.
+    it("shows the filled General page scrolled to its end, and the shot job takes it (white)", function()
+        Pages.ShowGeneralEnd()
+        local page = _G[Pages.GENERAL]
+        assert.is_true(page:IsShown())
+        local profiles = 0
+        for _ in pairs(_G.FriendlyForeverDB.profiles) do profiles = profiles + 1 end
+        assert.is_true(profiles >= Pages.PROFILES, "the page isn't filled")
+        local scroll, content = page.scroll, page.content
+        scroll.height, content.height = 400, 1000
+        wow.advance(0)
+        assert.are.equal(600, scroll:GetVerticalScroll())
+        content.height = 300
+        Pages.ShowGeneralEnd()
+        wow.advance(0)
+        assert.are.equal(0, scroll:GetVerticalScroll(), "a page shorter than its view doesn't scroll")
+        local workflow = wow.readFile(".github/workflows/ui-sim.yml")
+        assert.is_truthy(workflow:find("printf '\\nFriendlyForeverUIPages.ShowGeneralEnd()\\n'; } \\\n"
+            .. '            > "$states/page-general-end.lua"', 1, true))
+        assert.is_truthy(workflow:find("\n%s*shoot options%-general%-end %-%-exec%-lua @/shot%-lua/page%-general%-end%.lua\n"))
     end)
 end)

@@ -996,6 +996,9 @@ jobs:
             > "$states/tab-favours-both.lua"
           { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowGeneralNew()\n'; } \
             > "$states/page-general-new.lua"
+          # The General page filled and scrolled to its end (#650).
+          { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowGeneralEnd()\n'; } \
+            > "$states/page-general-end.lua"
           # The passers-by note under its switch, friendly nameplates off (#521).
           { cat uitests/pages.lua; printf '\nFriendlyForeverUIPages.ShowPassersByNameplates()\n'; } \
             > "$states/tab-favours-nameplates.lua"
@@ -1037,8 +1040,8 @@ jobs:
       - name: Take screenshots (no network, addon read-only)
         # A backstop: the shots below stop themselves inside this. Every shot
         # that hits its own 180 s limit takes about 200 s with its checks and
-        # clean-up, so a pass of 63 shots can take about 210 minutes in the
-        # worst case, and both passes together about 413. No shot starts
+        # clean-up, so a pass of 64 shots can take about 213 minutes in the
+        # worst case, and both passes together about 427. No shot starts
         # after SHOT_CUTOFF (4200 s, 70 minutes) of the step, in either pass,
         # so the last one ends by about 4400 s with the probe: inside this
         # step's 75 minutes (4500 s). (Each usually takes about 8 s, so a
@@ -1189,6 +1192,8 @@ jobs:
             # The General and Favour Ledger pages, filled with long names and
             # many entries, and the copy window as /friendly export opens it (#52).
             shoot options-general --exec-lua @/shot-lua/page-general.lua
+            # The same scrolled to its end (#650): the last section, with the longest lists.
+            shoot options-general-end --exec-lua @/shot-lua/page-general-end.lua
             shoot options-ledger --exec-lua @/shot-lua/page-ledger.lua
             # The Weapon buffs page (#45), switched on with a kind for each hand.
             shoot options-weapon --exec-lua @/shot-lua/page-weapon.lua

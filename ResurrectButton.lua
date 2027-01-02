@@ -560,8 +560,36 @@ end
 -- Creating
 ------------------------------------------------------------------------
 
+-- Where the tooltip opens (#651, as the buff button's, #645): while the
+-- result line is above the button, above the line, so a click's result isn't
+-- behind the tooltip under the pointer. With the button below the buff
+-- button the line is under it, and the tooltip opens above as usual.
+local function OwnTooltip(self)
+    if placedBelow then return GameTooltip:SetOwner(self, "ANCHOR_TOP") end
+    GameTooltip:SetOwner(self, "ANCHOR_NONE")
+    GameTooltip:SetPoint("BOTTOM", self, "TOP", 0, ResurrectButton.RESULT_ROOM)
+end
+
+-- Near the screen's top there may be no room above the line for the tooltip,
+-- and the game would push it back down over the line. It then opens beside
+-- the button (the line is no wider than it): on the right, or on the left
+-- where the right has no room. Its size is read once it is filled; anything
+-- the game won't say leaves it above.
+local function KeepLineClear(self)
+    if placedBelow then return end
+    local Measured = ns.BuffButton.Measured
+    local top, screenTop = Measured(self, "GetTop"), Measured(UIParent, "GetTop")
+    local height = Measured(GameTooltip, "GetHeight")
+    if not (top and screenTop and height) or top + ResurrectButton.RESULT_ROOM + height <= screenTop then return end
+    local right, screenRight = Measured(self, "GetRight"), Measured(UIParent, "GetRight")
+    local width = Measured(GameTooltip, "GetWidth")
+    local left = right and screenRight and width and right + width > screenRight
+    GameTooltip:ClearAllPoints()
+    GameTooltip:SetPoint(left and "TOPRIGHT" or "TOPLEFT", self, left and "TOPLEFT" or "TOPRIGHT", 0, 0)
+end
+
 local function ShowTooltip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    OwnTooltip(self)
     GameTooltip:AddLine(ns.TITLE .. ": resurrect button")
     local r, g, b = ns.Colours.RGB("title")
     local subtitle = button.subtitle:GetText()
@@ -580,6 +608,7 @@ local function ShowTooltip(self)
     GameTooltip:AddLine(string.format("Click, or its key in Key Bindings > Friendly Forever, to cast. Right-click to "
         .. "dismiss it for %d seconds.", ResurrectButton.DISMISS_SECONDS), r, g, b, true)
     GameTooltip:Show()
+    KeepLineClear(self)
 end
 
 local function CreateEventFrame()

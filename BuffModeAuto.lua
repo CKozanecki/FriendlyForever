@@ -197,9 +197,12 @@ end
 -- path (Util.Riding, the button's own check), your own buffs, weapon buffs
 -- and food aren't done: they wait for you to dismount or land, where
 -- SelfBuffs, WeaponBuffs and FoodBuffs call riding settled. For turning on,
--- riding stays settled: it's never something to do.
+-- riding stays settled: it's never something to do. Nor is buff mode done
+-- while you're dead (#654): the button offers nobody until you're back.
 local function Settled(inside, withSelf, withPassersBy, ridingOpen)
     if ns.Offers.Count() > 0 then return false end
+    -- PassersBy.Waiting says no while you're dead, which isn't "done" (#654).
+    if ridingOpen and ns.Util.ReadGameValues(UnitIsDeadOrGhost, "player") == true then return false end
     if withPassersBy and ns.Util.ReadGameValues(IsResting) == false and ns.PassersBy.Waiting() then
         return false
     end
