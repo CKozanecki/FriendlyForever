@@ -1,4 +1,4 @@
-<!-- The CurseForge description for 1.9, for the owner to paste. It isn't shipped: docs/ is in .pkgmeta's ignore list.
+<!-- The CurseForge description for 1.10, for the owner to paste. It isn't shipped: docs/ is in .pkgmeta's ignore list.
      Paste it with CurseForge's editor set to Markdown. Every list needs a blank line before it, or CurseForge loses the formatting (#522).
      It describes what the addon does. It never carries patch notes, "New in" lists or version history: the changelog has those.
      Update it only when a feature is added or changes (CONTRIBUTING.md's Releasing section). -->
@@ -92,15 +92,23 @@ When a whole guild runs Friendly Forever, it should feel warm, not noisy:
 - **Stays out of the way:** respects AFK, the game's chat lockdown and combat. Settings are checked on load and repaired if damaged.
 - **Safe with untrusted input:** never runs text as code, and other players can't control it. A buff request or a passer-by can only put someone on your button; a guild leader can only narrow or quiet what your copy does. You still press every cast.
 
-## Updating
+## New versions
 
-The addon can't reach the internet, but it can ask around: when at least two players in your guild or group have a newer version, one line in your own chat window tells you to update it on CurseForge, at most once per login or hour. A switch on the General page turns it off.
+The addon can't reach the internet, so copies tell each other which version they run. When at least two players in your guild or group have a newer one, a line in your own chat window tells you to update on CurseForge, at most once per login or hour.
+
+- **What your copy sends for this:** your version, to your guild and your group, in a hidden addon message that never appears in chat. It holds no chat text, and no name but your own character's.
+- **What you see:** always the same fixed line, never anything another player wrote.
+- **Turn it off:** with **Tell me when a newer version is out** on the General page. Your group is then no longer told your version either.
 
 ## When something goes wrong
 
-If the addon hits an error, or offers something that turns out wrong, it saves a short report and says so once in your own chat window. Click the line, or type `/friendly problems`, and copy the report into a bug report on GitHub. It holds no names and no chat text, and nothing is sent to anyone. A switch on the General page turns it off.
+If the addon hits an error, or offers something that turns out wrong, it saves a short report and says so in your own chat window. Click the line, or type `/friendly problems`, and copy the report into a bug report on GitHub.
 
-## After an update
+- **What a report holds:** what went wrong, the addon's and the game's version, your class and level, and which switches were on. Never a character, guild or realm name, and never chat text.
+- **Nothing is sent to anyone:** a report stays on your computer until you copy it yourself, and goes when you clear it or update the addon.
+- **Turn it off:** with **Save a report when something goes wrong** on the General page.
+
+## Updating
 
 After an update that adds files, fully restart the game: /reload isn't enough. The changelog says when.
 

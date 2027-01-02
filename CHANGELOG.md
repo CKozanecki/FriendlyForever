@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.10.0
+
+**After updating, restart the game; /reload isn't enough.** This version adds files (Updates.lua, Reports.lua).
+
+- **Know when there's a new version:** from now on, the addon says so in your own chat window: "A newer Friendly Forever is out. You can update it on CurseForge." It learns of it from copies in your guild and group, once at least two players have a newer one, and says it at most once per login or hour. For this, your copy now tells your group its version, in a hidden addon message. "Tell me when a newer version is out" on the General page turns both off. (#641)
+- **Problem reports:** when the addon raises an error, or offers something that turns out wrong (a weapon buff that takes the other one off, or a buff or resurrection the game refuses for a reason the addon should have known), it now saves a short report and says so in your own chat window. Click the line or type `/friendly problems` to copy the report into a bug report on GitHub. It holds no character, guild or realm names and no chat text, and nothing is sent to anyone. Reports go when you clear them or update the addon. "Save a report when something goes wrong" on the General page turns it off. (#642)
+- **No offers while you're dead:** as a ghost or a corpse, the buff button no longer offers to buff anyone (favours, requests, your group or passers-by), says "you're dead" in buff mode and hands back buff mode's key. Favours are kept and come back once you're alive. (#654)
+- **The buff button at the bottom of the screen:** its result line is no longer drawn off screen. Where there is no room under the button, the line shows above it, and the resurrect button moves up to make room. (#645)
+- **Dragging the buff button as a fight starts:** the button now drops where it is, so letting go in combat no longer trips the game's "action blocked" warning. (#656)
+- **The resurrect button's tooltip:** it no longer covers the button's result line ("Couldn't resurrect ..."). It opens above the line, or beside the button near the top of the screen. (#651)
+
 ## 1.9.1
 
 - **The resurrect button now appears:** with the setting on, it never showed, because WoW Forever hides your mana from addons and the button waited to read it. Out of combat, it's now there whenever someone in your party or raid is dead. When nobody can be resurrected yet, it's dimmed, with the reason above it, such as "(out of range)", and it lights up by itself once someone can be. `/friendly buffback` says why for each of them. (#640)
