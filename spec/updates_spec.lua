@@ -382,6 +382,15 @@ describe("A newer version is out (#641)", function()
                 local rng = random.random
                 local pick = function(list) return list[rng(#list)] end
                 local ns = boot()
+                -- Every line, against the one before it.
+                local lastSaid, realPrint = nil, ns.Print
+                ns.Print = function(text, ...)
+                    if text == LINE then
+                        assert(not lastSaid or wow.now - lastSaid >= HOUR, "said again too soon, seed " .. seed)
+                        lastSaid = wow.now
+                    end
+                    return realPrint(text, ...)
+                end
                 local junk = { false, 7, "x", {}, { version = "x" }, { version = NEWER }, { version = 5, heard = 1 },
                     { version = NEWER, heard = 0 / 0 }, { version = NEWER, heard = math.huge, said = "x" },
                     { version = NEWER, heard = 9e15, said = -1 }, { version = NEWER, heard = _G.time(), said = 9e11 } }
@@ -402,7 +411,7 @@ describe("A newer version is out (#641)", function()
                     elseif step == 6 then ns.db.newVersionNotice = pick({ true, true, "x", 3 })
                     elseif step == 7 then wow.fire("PLAYER_LOGOUT")
                     elseif not lostSaid then
-                        reloads = reloads + 1
+                        if lastSaid and wow.now - lastSaid < HOUR then reloads = reloads + 1 end
                         wow.fire("PLAYER_LOGOUT")
                         wow.fire("PLAYER_ENTERING_WORLD", false, true)
                     end
@@ -416,7 +425,7 @@ describe("A newer version is out (#641)", function()
                 noErrors(ns)
             end
             assert.is_true(total > 30, "the storms reach the line: " .. total)
-            assert.is_true(reloads > 30, "and /reloads: " .. reloads)
+            assert.is_true(reloads > 10, "and /reloads within an hour of it: " .. reloads)
         end)
     end)
 
