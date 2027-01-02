@@ -6272,7 +6272,7 @@ describe("Claude sessions' agents, knowledge and skills", function()
 
         it("CONTRIBUTING.md holds the whole rule, once (white)", function()
             local text = wow.readFile("CONTRIBUTING.md"):gsub("\r\n", "\n")
-            local section = flatten(text:match("\n### Unconfirmed game facts\n(.-)\n##") or "")
+            local written = flatten(text:match("\n### Unconfirmed game facts\n(.-)\n##") or "")
             for _, rule in ipairs({
                 "**No ticket for each unconfirmed game fact, and no in-game pass for a release** (the owner,"
                     .. " 2027-01-02, #637).",
@@ -6294,7 +6294,7 @@ describe("Claude sessions' agents, knowledge and skills", function()
                 "**Releases** never wait for, or ask for, an in-game test pass.",
                 "**Still issues:** a bug, and a fact that a patch changes (the Patch notes watcher files those).",
             }) do
-                assert.is_truthy(section:find(rule, 1, true), rule)
+                assert.is_truthy(written:find(rule, 1, true), rule)
             end
             local _, count = flatten(text):gsub("No ticket for each unconfirmed game fact", "")
             assert.are.equal(1, count)
