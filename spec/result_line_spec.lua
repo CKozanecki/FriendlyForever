@@ -251,6 +251,13 @@ describe("The result lines (#636)", function()
             ns.BuffButton.Refresh()
             assert.are.equal("TOP", (button.result:GetPoint(1)), bad .. " screen")
         end
+        -- A secret number is a number to type(): it is still not compared.
+        local real = _G.issecretvalue
+        _G.issecretvalue = function(value) return value == -7.5 or (real and real(value)) or false end
+        _G.UIParent.bottom, button.bottom = 0, -7.5
+        ns.BuffButton.Refresh()
+        _G.issecretvalue = real
+        assert.are.equal("TOP", (button.result:GetPoint(1)), "a secret number")
         assert.are.same({}, wow.errors)
     end)
 
@@ -287,6 +294,16 @@ describe("The result lines (#636)", function()
         button.top, button.bottom = 344, 300
         button:GetScript("OnDragStop")(button)
         assert.are.equal(ns.ResurrectButton.GAP, select(5, rez:GetPoint(1)))
+        assert.are.same({}, wow.errors)
+    end)
+
+    it("on a screen too short for both, the resurrect button stays above: there is no room under the buff button "
+        .. "either (black)", function()
+        priest()
+        _G.UIParent.top, _G.UIParent.bottom = 100, 0
+        button.top, button.bottom = 44, 0
+        button:GetScript("OnDragStop")(button)
+        assert.are.equal("BOTTOM", (rez:GetPoint(1)))
         assert.are.same({}, wow.errors)
     end)
 end)

@@ -101,11 +101,13 @@ local function Place()
     local buffButton = ns.BuffButton.Frame()
     if not buffButton then return end
     local Measured = ns.BuffButton.Measured
-    local gap = ResurrectButton.GAP + (ns.BuffButton.PlaceResult() and ns.BuffButton.RESULT_ROOM or 0)
+    local lineAbove = ns.BuffButton.PlaceResult()
+    local gap = ResurrectButton.GAP + (lineAbove and ns.BuffButton.RESULT_ROOM or 0)
     local top, screenTop = Measured(buffButton, "GetTop"), Measured(UIParent, "GetTop")
     local height = Measured(button, "GetHeight") or ns.BuffButton.MIN_HEIGHT
-    local below = top ~= nil and screenTop ~= nil
-        and top + gap + height + ResurrectButton.RESULT_ROOM > screenTop
+    -- Never below with the line above: there is no room under the buff button.
+    local below = not lineAbove and top ~= nil and screenTop ~= nil
+        and top + ResurrectButton.GAP + height + ResurrectButton.RESULT_ROOM > screenTop
     if below == placedBelow and gap == placedGap then return end
     placedBelow, placedGap = below, gap
     button:ClearAllPoints()
