@@ -1283,6 +1283,41 @@ describe("The resurrect button (#606)", function()
             end
         end)
 
+        it("only whether there's a raid slot can't be read, in a party: its own slots are read (black)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            local was = _G.UnitExists
+            _G.UnitExists = function(unit)
+                if unit == "raid1" then return wow.secret(false) end
+                return was(unit)
+            end
+            refresh()
+            lit("party1")
+        end)
+
+        it("no way to ask what you're casting: lit (black)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            _G.UnitCastingInfo = nil
+            refresh()
+            lit("party1")
+        end)
+
+        it("no range, out of view, and only whether they've released can't be read: lit (black)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.state.units.party1.spellRangeUnknown = true
+            wow.killUnit("party1")
+            _G.UnitIsVisible = function() return false end
+            refresh()
+            dimmed("out of range", "plainly not released")
+            _G.UnitIsGhost = function() return wow.secret(false) end
+            refresh()
+            lit("party1")
+        end)
+
         it("no answer on range is not out of range: lit, after those plainly in range (white)", function()
             boot()
             group("party", { "Ann-Vale", "Bob-Reed" })
@@ -1405,22 +1440,31 @@ describe("The resurrect button (#606)", function()
         it("one label: the first that holds for anyone, and whoever it's about; anyone who can have it lights it "
             .. "(white)", function()
             boot()
-            group("party", { "Ann-Vale", "Bob-Reed", "Cid-Rock", "Dot-Fern" })
+            group("raid", { "Ann-Vale", "Bob-Reed", "Cid-Rock", "Dot-Fern", "Eve-Lake", "Fay-Moor" })
             local u = wow.state.units
-            u.party1.offline, u.party2.incomingRez, u.party3.pvp, u.party4.outOfSpellRange = true, true, true, true
-            for i = 1, 4 do wow.killUnit("party" .. i) end
+            -- Yours reaches Ann first; the rest die after it.
+            wow.killUnit("raid1")
             wow.advance(0)
-            for _, step in ipairs({ { "out of range", "Dot", "party4" }, { "flagged for PvP", "Cid", "party3" },
-                { "already being resurrected", "Bob", "party2" }, { "offline", "Ann", "party1" } }) do
+            assert.are.equal("Ann-Vale", press().target)
+            wow.advance(wow.RESURRECT_CAST_SECONDS + ns.ResurrectButton.RESULT_SHOWN_SECONDS + 1)
+            u.raid2.nameLoading, u.raid3.offline, u.raid4.pvp = true, true, true
+            u.raid5.incomingRez, u.raid6.outOfSpellRange = true, true
+            for i = 2, 6 do wow.killUnit("raid" .. i) end
+            wow.advance(0)
+            -- #640's order, each the last in the group still held by it.
+            for _, step in ipairs({ { "out of range", 6, "Resurrect Fay" },
+                { "already being resurrected", 5, "Resurrect Eve" },
+                { "waiting for them to accept", 1, "Resurrect Ann" }, { "flagged for PvP", 4, "Resurrect Dot" },
+                { "offline", 3, "Resurrect Cid" }, { "name not loaded yet", 2 } }) do
                 dimmed(step[1])
-                assert.are.equal("Resurrect " .. step[2], button.title:GetText())
-                u[step[3]].dead = false
+                if step[3] then assert.are.equal(step[3], button.title:GetText()) end
+                u["raid" .. step[2]].dead = false
                 refresh()
             end
             assert.is_false(button:IsShown(), "nobody dead")
-            u.party1.dead, u.party4.dead, u.party3.dead, u.party3.pvp = true, true, true, nil
+            u.raid3.dead, u.raid6.dead, u.raid4.dead, u.raid4.pvp = true, true, true, nil
             refresh()
-            lit("party3")
+            lit("raid4")
         end)
 
         it("not enough mana or casting: named only when someone could be resurrected otherwise (white)", function()

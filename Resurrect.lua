@@ -77,12 +77,12 @@ Resurrect.LEARNED_AT = { PRIEST = 10, PALADIN = 12, SHAMAN = 12, DRUID = 12 }
 -- Why a dead member can't have your resurrection now: label, above the
 -- dimmed button in brackets (the owner's wording, #640), and why, for
 -- /friendly buffback. The one the button shows is the first here that holds
--- for anyone.
+-- for anyone, in the order #640 lists them.
 local REASONS = {
     { key = "range", label = "out of range", why = "out of range" },
-    { key = "pvp", label = "flagged for PvP", why = "flagged for PvP" },
-    { key = "given", label = "waiting for them to accept", why = "yours reached them" },
     { key = "incoming", label = "already being resurrected", why = "a resurrection is on its way" },
+    { key = "given", label = "waiting for them to accept", why = "yours reached them" },
+    { key = "pvp", label = "flagged for PvP", why = "flagged for PvP" },
     { key = "offline", label = "offline", why = "not online" },
     { key = "name", label = "name not loaded yet", why = "a name can't be read" },
 }
