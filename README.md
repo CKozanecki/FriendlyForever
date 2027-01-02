@@ -241,7 +241,7 @@ Raid-only checks and localization are not planned (the owner): [#307](https://gi
 - **After a cast:** once yours has landed, they aren't offered it again for 60 seconds while they choose to accept, and the button moves to the next. A refusal about them (out of range, say), or a click the game casts nothing for, holds them for 10 seconds, so the next click tries the next.
 - **Moving it:** it hangs from the buff button's top, so moving the buff button moves it; if you put the buff button against the top of the screen, where there's no room above, it goes just below the buff button instead. While the buff button is unlocked for moving, it shows where it goes (only to a class with a resurrection spell). `/friendly buffback` also says what it holds.
 
-Nothing published says whether the game reaches a released player through their slot, or whether it measures range to their ghost or their corpse ([#600](https://github.com/CKozanecki/FriendlyForever/issues/600)). The button works either way: a click that does nothing holds them for 10 seconds, so the next click tries someone else. During The Quick and the Dead, it offers the free resurrection however the game says it costs nothing ([#621](https://github.com/CKozanecki/FriendlyForever/issues/621)).
+Whether a released player is reached through their slot, and how the game measures range to them, is still to be confirmed in game ([#600](https://github.com/CKozanecki/FriendlyForever/issues/600)), as is what the game gives as the cost during The Quick and the Dead ([#621](https://github.com/CKozanecki/FriendlyForever/issues/621)).
 
 ## Favour ledger
 

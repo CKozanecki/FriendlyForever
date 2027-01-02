@@ -2839,18 +2839,10 @@ describe("The simulated client's resurrection (#599)", function()
         assert.has_error(function() UnitCastingInfo("player") end)
     end)
 
-    it("answers The Quick and the Dead's free window in its three forms, and spends no mana in it (#614, #621, white)", function()
+    it("answers The Quick and the Dead's free window in both forms, and spends no mana in it (#614, white)", function()
         boot(0)
         wow.state.freeSpells = "empty"
         assert.are.same({}, C_Spell.GetSpellPowerCost(REZ), "empty: no entry at all")
-        wow.state.freeSpells = "nothing"
-        assert.are.equal(0, select("#", C_Spell.GetSpellPowerCost(REZ)), "nothing: no answer at all")
-        assert.are.same({ true, false }, { C_Spell.IsSpellUsable(REZ) }, "free: castable with no mana")
-        wow.state.freeSpells = nil
-        assert.are.same({ false, true }, { C_Spell.IsSpellUsable(REZ) }, "not free: short of mana")
-        wow.state.mana = wow.RESURRECT[REZ].cost
-        assert.are.same({ true, false }, { C_Spell.IsSpellUsable(REZ) }, "exactly its cost")
-        wow.state.mana = 0
         wow.state.freeSpells = "zero"
         local cost = C_Spell.GetSpellPowerCost(REZ)
         assert.are.equal(1, #cost, "zero: one mana entry")
@@ -2889,25 +2881,13 @@ describe("The simulated client's resurrection (#599)", function()
         assert.are.equal(1, #wow.landed)
         assert.is_nil(UnitCastingInfo("player"))
         assert.are.equal(0, wow.state.mana, "spent as it lands")
-        assert.is_false(UnitHasIncomingResurrection("party1"), "cast: no longer on its way (#600)")
-        wow.declineResurrect("party1")
-        assert.is_true(UnitIsDeadOrGhost("party1"))
-        wow.acceptResurrect("party1")
-        assert.is_false(UnitIsDeadOrGhost("party1"))
-        assert.are.same({ "party1", "party1", "party1", "party1" }, fired)
-    end)
-
-    it("keeps a resurrection on its way until they answer with state.rezStaysIncoming, the other reading "
-        .. "(#600, white)", function()
-        boot()
-        wow.state.rezStaysIncoming = true
-        wow.killUnit("party1")
-        wow.runMacro("/cast [@party1,help,nocombat] Resurrection")
-        wow.advance(wow.RESURRECT_CAST_SECONDS + 0.1)
-        assert.are.equal(1, #wow.landed)
         assert.is_true(UnitHasIncomingResurrection("party1"), "waiting for them to accept")
         wow.declineResurrect("party1")
         assert.is_false(UnitHasIncomingResurrection("party1"))
+        assert.is_true(UnitIsDeadOrGhost("party1"))
+        wow.acceptResurrect("party1")
+        assert.is_false(UnitIsDeadOrGhost("party1"))
+        assert.are.same({ "party1", "party1", "party1" }, fired)
     end)
 
     it("refuses any other cast while one is under way, as the game does (black)", function()

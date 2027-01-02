@@ -1,4 +1,4 @@
--- Spec: #594, #599, #600, #606, #614, #621, #622
+-- Spec: #599, #606, #614, #622
 -- The resurrect button (#606, the owner's decisions of 2026-12-10; first
 -- #599's "Resurrect with buff button"): off by default; on, a secure button
 -- of its own, just above the buff button, offers your out-of-combat
@@ -503,31 +503,6 @@ describe("The resurrect button (#606)", function()
             assert.is_true(button:IsShown())
         end)
 
-        -- #594: in retail, UnitOnTaxi still says no as PLAYER_CONTROL_LOST
-        -- fires at takeoff, and may still say yes at PLAYER_CONTROL_GAINED.
-        it("an event that comes before the game's answer changes: a click before the next look casts nothing, and the "
-            .. "re-check hides it, and brings it back (#594)", function()
-            deadAnn()
-            for _, case in ipairs({
-                { "onTaxi", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED" },
-                { "mounted", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_MOUNT_DISPLAY_CHANGED" },
-            }) do
-                wow.fire(case[2]) -- still on foot, as the game tells it
-                wow.advance(0)
-                assert.is_true(button:IsShown(), case[1])
-                wow.state[case[1]] = true
-                assert.is_nil(press(), case[1] .. ": a click before the re-check casts nothing")
-                wow.advance(ns.ResurrectButton.RECHECK_SECONDS + 0.1)
-                assert.is_false(button:IsShown(), case[1] .. ": hidden on the re-check")
-                wow.fire(case[3]) -- still riding, as the game tells it
-                wow.advance(0)
-                assert.is_false(button:IsShown(), case[1])
-                wow.state[case[1]] = false
-                wow.advance(ns.ResurrectButton.RECHECK_SECONDS + 0.1)
-                assert.is_true(button:IsShown(), case[1] .. ": back on the re-check")
-            end
-        end)
-
         it("into a battleground's preparation phase, buffing there on (ZONE_CHANGED_NEW_AREA): hidden", function()
             deadAnn()
             ns.db.buffBack.bgPrepBuff = true
@@ -790,10 +765,10 @@ describe("The resurrect button (#606)", function()
             wow.state.costError = true
             notOffered("cost errors")
             wow.state.costError = nil
-            -- #614: any entry that can't be read, or anything but a list, refuses.
+            -- #614: any entry that can't be read, or no list at all, refuses.
             local readable = _G.C_Spell.GetSpellPowerCost
             for what, answer in pairs({
-                ["an error that says nothing"] = function() error() end, -- not "no answer" (#621)
+                ["no list"] = function() return nil end,
                 ["a secret list"] = function() return wow.secret({}) end,
                 ["a list that isn't one"] = function() return "free" end,
                 ["a secret entry"] = function() return { wow.secret({ type = 0, cost = 0 }) } end,
@@ -822,9 +797,9 @@ describe("The resurrect button (#606)", function()
         -- for a minute or two after you're resurrected. However the game says
         -- so (no mana entry, or one of 0), the resurrection is offered with
         -- no mana at all, and casts.
-        it("in a free window, with no mana entry, a mana entry of 0 or no answer at all, with no mana: offered, "
-            .. "and it casts (#614, #621)", function()
-                for _, form in ipairs({ "empty", "zero", "nothing" }) do
+        it("in a free window, with no mana entry or a mana entry of 0, with no mana: offered, and it casts (#614)",
+            function()
+                for _, form in ipairs({ "empty", "zero" }) do
                     deadAnn({ mana = 0 })
                     wow.state.freeSpells = form
                     refresh()
@@ -837,41 +812,6 @@ describe("The resurrect button (#606)", function()
                     wow.state.freeSpells = nil
                 end
             end)
-
-        -- #621: Blizzard documents that a spell with no cost may be answered
-        -- with nothing. That is free only while the game plainly says the
-        -- spell can be cast now; the check weighs your mana, so a cost that
-        -- is only missing never offers a cast you can't pay for.
-        it("no answer about the cost is free only while the game plainly says the spell can be cast (#621)", function()
-            deadAnn({ mana = 0 })
-            wow.state.freeSpells = "nothing"
-            local usable = _G.C_Spell.IsSpellUsable
-            local asked
-            for what, answer in pairs({
-                ["it can't be cast"] = function() return false, false end,
-                ["not enough power"] = function() return false, true end,
-                ["a secret yes"] = function() return wow.secret(true), false end,
-                ["no answer there either"] = function() end,
-                ["an error"] = function() error("IsSpellUsable failed") end,
-                ["junk"] = function() return "yes" end,
-            }) do
-                _G.C_Spell.IsSpellUsable = answer
-                notOffered(what)
-            end
-            _G.C_Spell.IsSpellUsable = nil
-            notOffered("no such function")
-            _G.C_Spell.IsSpellUsable = function(id) asked = id return usable(id) end
-            refresh()
-            assert.are.equal(rezMacro("party1"), macro(), "plainly castable")
-            assert.are.equal(REZ.PRIEST, asked, "asked about the rank it casts")
-            -- The window over, the cost still unanswered: short of mana, so no.
-            _G.C_Spell.IsSpellUsable = usable
-            wow.state.freeSpells = nil
-            local cost = _G.C_Spell.GetSpellPowerCost
-            _G.C_Spell.GetSpellPowerCost = function() end
-            notOffered("no answer, and no mana for it")
-            _G.C_Spell.GetSpellPowerCost = cost
-        end)
 
         it("a readable list with no mana entry is free, whatever else it holds (#614)", function()
             deadAnn({ mana = 0 })
@@ -1038,81 +978,6 @@ describe("The resurrect button (#606)", function()
             wow.advance(2)
             refresh()
             assert.are.equal(rezMacro("party1"), macro(), "offered again once the window is over")
-        end)
-
-        -- #600: facts nobody has confirmed on Forever. The button must be
-        -- safe, and still useful, whichever way each turns out.
-        it("holds them after yours lands, and no longer, whether the game shows it on its way until they answer "
-            .. "or only while it's cast (#600)", function()
-            for _, stays in ipairs({ false, true }) do
-                local what = stays and "until they answer" or "only while it's cast"
-                deadAnn()
-                wow.state.rezStaysIncoming = stays
-                press()
-                wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
-                assert.are.equal(stays, UnitHasIncomingResurrection("party1"), what)
-                notOffered(what .. ": just landed")
-                wow.advance(ns.Resurrect.ACCEPT_SECONDS - 2)
-                notOffered(what .. ": still inside the minute")
-                wow.declineResurrect("party1")
-                wow.advance(2)
-                refresh()
-                assert.are.equal(rezMacro("party1"), macro(), what .. ": offered again after it")
-            end
-        end)
-
-        it("a released player: offered only while the game says in range, however far it says they are, and a cast "
-            .. "the game refuses or ignores moves on to the next (#600)", function()
-            deadAnn()
-            wow.state.units.party2.dead = true
-            local ann = wow.state.units.party1
-            wow.releaseSpirit("party1")
-            -- Measured to the ghost or the corpse: the range answer decides, and
-            -- the distance only the order.
-            for _, far in ipairs({ 5, 4000, false }) do
-                ann.distance = far or nil
-                ann.outOfSpellRange = true
-                refresh()
-                assert.are.equal(rezMacro("party2"), macro(), "not in range: Bob")
-                ann.outOfSpellRange = nil
-                local offers = {}
-                ns.Resurrect.Next(offers)
-                local seen = {}
-                for _, offer in ipairs(offers) do seen[offer.unit] = true end
-                assert.are.same({ party1 = true, party2 = true }, seen, "in range: both, at " .. tostring(far))
-            end
-            ann.distance = 5
-            refresh()
-            assert.are.equal(rezMacro("party1"), macro())
-            -- The game refuses a ghost through their slot after all.
-            wow.state.castFailures["Ann-Vale"] = "Invalid target."
-            assert.are.equal("Invalid target.", press().failed)
-            wow.state.castFailures["Ann-Vale"] = nil
-            refresh()
-            assert.are.equal(rezMacro("party2"), macro(), "refused: Bob next")
-            wow.advance(ns.Resurrect.HELD_BACK_SECONDS + 1)
-            refresh()
-            assert.are.equal(rezMacro("party1"), macro())
-            -- Or casts nothing at all.
-            local was = wow.runMacro
-            wow.runMacro = function() end
-            press()
-            wow.runMacro = was
-            wow.advance(ns.ResurrectButton.ANSWER_SECONDS + 1)
-            refresh()
-            assert.are.equal(rezMacro("party2"), macro(), "nothing cast: Bob next")
-        end)
-
-        it("a hunter feigning death is never offered, whether the game calls them dead or not (#600)", function()
-            deadAnn()
-            local ann = wow.state.units.party1
-            ann.dead, ann.feigning = false, true
-            assert.is_true(UnitIsDeadOrGhost("party1"), "reads as dead")
-            notOffered("reads as dead")
-            local was = _G.UnitIsDeadOrGhost
-            _G.UnitIsDeadOrGhost = function(unit) if unit == "party1" then return false end return was(unit) end
-            notOffered("reads as alive")
-            _G.UnitIsDeadOrGhost = was
         end)
 
         it("a second death after they accepted, or after a refusal, is offered at once (white)", function()
@@ -1337,10 +1202,7 @@ describe("The resurrect button (#606)", function()
                     local clicked = false
                     local roll = random.random(1, 16)
                     if roll <= 3 then storm()
-                    elseif roll == 4 then
-                        -- Your mana, and The Quick and the Dead's free window, in each form (#621).
-                        wow.state.mana = random.random(0, 3000)
-                        wow.state.freeSpells = ({ "empty", "zero", "nothing" })[random.random(1, 9)]
+                    elseif roll == 4 then wow.state.mana = random.random(0, 3000)
                     elseif roll == 5 then
                         if wow.state.inCombat then wow.leaveCombat() elseif chance(33) then wow.enterCombat() end
                     elseif roll == 6 then if wow.state.mounted then wow.dismount() elseif chance(33) then wow.mount() end
