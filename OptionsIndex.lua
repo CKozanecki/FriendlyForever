@@ -194,6 +194,9 @@ OptionsIndex.SETTINGS = {
         controls = { "general.profileBox", "general.profileNew", "general.profileUse", "general.profileDelete" } },
     { name = "Share your settings", page = GENERAL, keywords = "export import undo share copy",
         controls = { "general.export", "general.import", "general.undoImport" } },
+    { name = "Tell me when a newer version is out", page = GENERAL,
+        keywords = "update updates upgrade version new curseforge notice outdated",
+        controls = { "general.newVersion" } },
     { name = "Copy for a bug report", page = GENERAL, keywords = "bug report debug log help",
         controls = { "general.report" } },
 

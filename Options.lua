@@ -83,7 +83,7 @@ Options.IGNORE_SHOWN = 12 -- names listed on the General page; the rest are coun
 Options.PROFILES_SHOWN = 6 -- profiles listed there, the same way
 -- The General page's scrolling content: room for its sections with both
 -- lists at their longest (#52).
-Options.GENERAL_HEIGHT = 720
+Options.GENERAL_HEIGHT = 800
 -- The pages' frame names, so the UI simulator's scenarios can find them (#52).
 Options.GENERAL_PAGE = "FriendlyForeverGeneralPage"
 Options.START_PAGE = "FriendlyForeverStartPage"
@@ -1834,8 +1834,18 @@ function Options.CreateGeneralPage()
     w.shareHelp = Note(area, w.export, "One line of text with your messages and options. Importing never turns "
         .. "the addon on or off and only adds to your ignore list.")
 
+    -- A newer version (#641)
+    local updates = Section(area, w.shareHelp, "New versions")
+    w.newVersion = Checkbox(area, "Tell me when a newer version is out", function(on)
+        ns.db.newVersionNotice = on
+    end)
+    w.newVersion:SetPoint("TOPLEFT", updates, "BOTTOMLEFT", -4, -4)
+    w.newVersionHelp = Note(area, w.newVersion, "One line in your own chat window, at most once per login or hour, "
+        .. "once at least two players in your guild or group have a newer version.")
+    w.newVersionHelp:SetPoint("TOPLEFT", w.newVersion, "BOTTOMLEFT", 4, -2)
+
     -- Bug report
-    local help = Section(area, w.shareHelp, "Something not working?")
+    local help = Section(area, w.newVersionHelp, "Something not working?")
     w.report = Button(area, "Copy for a bug report", 180, function() ns.ShowBugReport() end)
     w.report:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 0, -8)
     w.reportHelp = Note(area, w.report, "Shows /friendly status and the debug log as text to copy. "
@@ -1871,6 +1881,7 @@ FillGeneral = function()
     w.profileState:SetText("Using " .. ns.Profiles.Active() .. ". All profiles: "
         .. Shown(ns.Profiles.List(), Options.PROFILES_SHOWN, "/friendly profile"))
     w.undoImport:SetEnabled(ns.Profiles.CanUndoImport())
+    w.newVersion:SetChecked(ns.Updates.On())
     Refit(generalPage.scroll, generalPage.content)
 end
 
