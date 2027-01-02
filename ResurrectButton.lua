@@ -16,9 +16,10 @@
 --   allows it.
 --   Right-click dismisses it; it comes back after DISMISS_SECONDS while
 --   anyone is still there to resurrect.
---   It hangs from the buff button's top (above its "Buff mode:" line), or,
---   where the screen's top leaves no room there, from its bottom (below its
---   result line), so moving the buff button moves it (Place).
+--   It hangs from the buff button's top (above its "Buff mode:" line, and
+--   above its result line where that is up there too, #645), or, where the
+--   screen's top leaves no room there, from its bottom (below its result
+--   line), so moving the buff button moves it (Place).
 --
 -- The game only lets an addon cast through a secure button the player
 -- presses, and secure buttons can't be changed in a fight: everything here
@@ -38,7 +39,8 @@ ResurrectButton.DISMISS_SECONDS = 10
 -- comes back, as you move and rest.
 ResurrectButton.RECHECK_SECONDS = 2
 -- Its bottom sits this far above the buff button's top, clear of the
--- "Buff mode:" line there, which takes up to two lines (#622).
+-- "Buff mode:" line there, which takes up to two lines (#622); and
+-- BuffButton.RESULT_ROOM further while its result line is above that (#645).
 ResurrectButton.GAP = 28
 -- After a press, a cast going out this soon is its answer; once out, the
 -- cast's 10 seconds and the server's answer; the game's error text this
@@ -94,27 +96,25 @@ ResurrectButton.BELOW_GAP = 28 -- the buff button's result line takes up to two 
 -- the screen counts as no room above (#636).
 ResurrectButton.RESULT_ROOM = 28
 local placedBelow -- nil until placed: true below, false above
-local function Measured(frame, method)
-    local ok, value = pcall(frame[method], frame)
-    if not ok or Util.IsSecret(value) or type(value) ~= "number" or value ~= value then return nil end
-    return value
-end
+local placedGap   -- above the buff button's top, while placed above
 local function Place()
     local buffButton = ns.BuffButton.Frame()
     if not buffButton then return end
+    local Measured = ns.BuffButton.Measured
+    local gap = ResurrectButton.GAP + (ns.BuffButton.PlaceResult() and ns.BuffButton.RESULT_ROOM or 0)
     local top, screenTop = Measured(buffButton, "GetTop"), Measured(UIParent, "GetTop")
     local height = Measured(button, "GetHeight") or ns.BuffButton.MIN_HEIGHT
     local below = top ~= nil and screenTop ~= nil
-        and top + ResurrectButton.GAP + height + ResurrectButton.RESULT_ROOM > screenTop
-    if below == placedBelow then return end
-    placedBelow = below
+        and top + gap + height + ResurrectButton.RESULT_ROOM > screenTop
+    if below == placedBelow and gap == placedGap then return end
+    placedBelow, placedGap = below, gap
     button:ClearAllPoints()
     button.result:ClearAllPoints()
     if below then
         button:SetPoint("TOP", buffButton, "BOTTOM", 0, -ResurrectButton.BELOW_GAP)
         button.result:SetPoint("TOP", button, "BOTTOM", 0, -2)
     else
-        button:SetPoint("BOTTOM", buffButton, "TOP", 0, ResurrectButton.GAP)
+        button:SetPoint("BOTTOM", buffButton, "TOP", 0, gap)
         button.result:SetPoint("BOTTOM", button, "TOP", 0, 2)
     end
 end

@@ -1,4 +1,4 @@
--- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561, #577, #574, #581, #599, #606, #611, #627, #633
+-- Spec: #557, #52, #112, #158, #47, #169, #208, #209, #254, #160, #44, #343, #362, #383, #408, #45, #491, #508, #521, #496, #497, #561, #577, #574, #581, #599, #606, #611, #627, #633, #644
 -- The UI simulator's fill (uitests/pages.lua), loaded against the simulated
 -- client. The addon checks saved settings when it uses them and repairs what
 -- it can't trust, so a fill it would throw away leaves the simulator's
@@ -100,6 +100,14 @@ describe("the UI simulator's options tabs", function()
             -- Favours tab (#491).
             assert.is_true(shot == "top" or shot == "buff-mode" or places[place] == true, shot .. " names no place")
         end
+    end)
+
+    -- #644: at 1024 x 768 "buff-mode" and "party" were the same picture.
+    it("shoots Buff mode's rows but not Party at rest, which is the same view (white, #644)", function()
+        local shot = {}
+        for _, name in ipairs(Pages.BUFFS_SHOTS) do shot[name] = true end
+        assert.is_true(shot["buff-mode"])
+        assert.is_nil(shot.party)
     end)
 
     it("answers a Buffs place it doesn't know with a message, not a Lua error (black, #408)", function()

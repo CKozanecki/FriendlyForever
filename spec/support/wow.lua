@@ -1067,7 +1067,8 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         state.guildZoneSecret makes it a secret.
 --   Region edges: GetTop and GetBottom answer region.top and region.bottom,
 --                         set by a spec, or nil (not laid out yet, the
---                         pessimistic case). A scroll frame keeps
+--                         pessimistic case). A clamped frame's edges aren't
+--                         moved: a spec sets where they are (#645). A scroll frame keeps
 --                         SetVerticalScroll's offset, and its range is
 --                         frame.scrollRange (0 when unset). SetHeight keeps the height given.
 --   Override bindings (SetOverrideBindingClick, ClearOverrideBindings) are

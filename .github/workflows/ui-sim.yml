@@ -923,7 +923,7 @@ jobs:
       WALKTHROUGH_STEPS: welcome buff-mode-key buff-mode-triggers whats-new-requests whats-new-buffs whats-new-favours whats-new-characters whats-new-weapon-food whats-new-resurrect whats-new-saved
       # The Buffs tab's shots (#408): uitests/pages.lua's Pages.BUFFS_SHOTS
       # (spec/uitests_pages_spec.lua checks they match).
-      BUFFS_SHOTS: top buff-mode strangers party raid pvp party-list raid-names party-choice
+      BUFFS_SHOTS: top buff-mode strangers raid pvp party-list raid-names party-choice
       # The Favours tab's lines' sub-tabs (#491): uitests/pages.lua's
       # Pages.FAVOURS_LINES names (spec/uitests_pages_spec.lua checks they match).
       FAVOURS_LINES: thanks lands
@@ -949,7 +949,7 @@ jobs:
         run: |
           states="$RUNNER_TEMP/shot-lua"
           mkdir -p "$states"
-          for state in favour buffmode bufflist buffgroup alreadydone longreason asked weapon formback formrefused formkey passersby resurrect resurrectdimmed resurrectrefused; do
+          for state in favour buffmode bufflist buffgroup alreadydone longreason asked weapon formback formrefused formkey passersby resurrect resurrectdimmed resurrectrefused resultbottom; do
             { cat uitests/button_states.lua; printf '\nFriendlyForeverUIStates.Show("%s")\n' "$state"; } \
               > "$states/$state.lua"
           done
@@ -1145,7 +1145,7 @@ jobs:
             shoot options-favours-move-unlocked --exec-lua "@/shot-lua/tab-favours-move-unlocked.lua"
             # The Find a setting box with its list over the tabs (#557).
             shoot options-find --exec-lua "@/shot-lua/tab-find.lua"
-            # The Buffs tab (#408): options-buffs-party, options-buffs-party-list...
+            # The Buffs tab (#408): options-buffs-raid, options-buffs-party-list...
             for shot in $BUFFS_SHOTS; do
               shoot "options-buffs-$shot" --exec-lua "@/shot-lua/buffs-$shot.lua"
             done
@@ -1184,6 +1184,8 @@ jobs:
             shoot button-resurrectdimmed --exec-lua @/shot-lua/resurrectdimmed.lua
             # The same refused for a long reason (#636): the line by the resurrect button, no wider than it.
             shoot button-resurrectrefused --exec-lua @/shot-lua/resurrectrefused.lua
+            # The buff button at the screen's bottom (#645): its result line above it and its mode line, the resurrect button above that.
+            shoot button-resultbottom --exec-lua @/shot-lua/resultbottom.lua
             # The General and Favour Ledger pages, filled with long names and
             # many entries, and the copy window as /friendly export opens it (#52).
             shoot options-general --exec-lua @/shot-lua/page-general.lua
