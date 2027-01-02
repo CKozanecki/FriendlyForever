@@ -42,9 +42,9 @@ Every change can be traced from its spec to its code, tests, pull request and re
 
 **No ticket for each unconfirmed game fact, and no in-game pass for a release** (the owner, 2027-01-02, #637). This is the one place the rule is written; everything else links here.
 
-- **Research first:** the latest Forever patch notes and hotfixes, Blizzard's Forever UI code, Forever's spell data and Forever guides.
-- **If research doesn't settle it,** the code takes the pessimistic side and must work whichever way the fact turns out. A feature that depends on the fact still works when it turns out false: it falls back, and never goes silent.
-- **Write it down:** the fact, its source and that choice go in [`docs/forever-facts.md`](docs/forever-facts.md) and, where the simulated client models it, in the ASSUMPTIONS block of `spec/support/wow.lua`. No ticket is filed.
+- **A question about the game is answered by research** (the owner, 2027-01-02): lightweight research agents read what bears on it (Blizzard's Forever UI code, the API docs, Forever's spell and item data, patch notes, hotfixes and guides) and bring back an answer with its evidence. Claude's are `haiku` subagents ([CLAUDE.md](CLAUDE.md#models-and-effort)). A guess is never written down as an answer.
+- **If a question is still unanswered after that,** note what was searched. The code takes the pessimistic side and must work whichever way the fact turns out. A feature that depends on the fact still works when it turns out false: it falls back, and never goes silent.
+- **Write it down:** the fact, its source and that choice go in [`docs/forever-facts.md`](docs/forever-facts.md) and, where the simulated client models it, in the ASSUMPTIONS block of `spec/support/wow.lua`, with what was searched if it's still unanswered. No ticket is filed.
 - **The one exception:** file a ticket (labelled `quality`) to check something in game only when the answer needs the owner to run a game-testing agent: research can't settle it, and the code can't be made safe or useful either way. The ticket says why, and exactly what to run.
 - **Releases** never wait for, or ask for, an in-game test pass.
 - **Still issues:** a bug, and a fact that a patch changes (the Patch notes watcher files those).
