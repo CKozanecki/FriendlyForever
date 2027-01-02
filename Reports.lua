@@ -470,13 +470,13 @@ end
 function Reports.OnWeaponPair(slot, lost, came) Guarded(SaveWeaponPair, slot, lost, came) end
 
 -- The game refused what a button offered: action is one of ACTIONS, text the
--- game's, buff the buff's key. stillOffered() says whether the addon's own
--- checks would offer the same again now: if not, something changed between
--- the check and the press, and nobody was wrong.
+-- game's, buff the buff's key. stillOffered(reason) says whether the addon's
+-- own checks would offer the same again now: if not, something changed
+-- between the check and the press, and nobody was wrong.
 local function SaveRefusal(action, text, stillOffered, buff)
     if not Reports.On() then return end
     local reason = RefusalOf(text)
-    if not reason or stillOffered() ~= true then return end
+    if not reason or stillOffered(reason) ~= true then return end
     Save({ kind = "refused", action = action, reason = reason, buff = buff })
 end
 function Reports.OnRefusal(action, text, stillOffered, buff) Guarded(SaveRefusal, action, text, stillOffered, buff) end

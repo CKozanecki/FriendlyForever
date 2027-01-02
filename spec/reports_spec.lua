@@ -248,6 +248,140 @@ describe("Problem reports (#642)", function()
         end)
     end)
 
+    describe("a buff the game refused (black)", function()
+        local STRONGER, LOW = "A more powerful spell is already active", "Target is too low level"
+
+        -- A druid in buff mode whose party member lacks a buff, the game
+        -- refusing the cast with text. before(ann) changes things first;
+        -- returns their unit.
+        -- opts.names: the party; opts.known: the spells you know.
+        local function refused(text, before, opts)
+            opts = opts or {}
+            ns = wow.boot({ before = function(state)
+                state.class = "DRUID"
+                state.knownSpells = {}
+                for _, id in ipairs(opts.known or { 9885 }) do state.knownSpells[id] = true end -- Mark of the Wild
+                state.mana = 5000
+                state.items = { [17026] = 5 } -- Wild Thornroot, for Gift of the Wild
+            end })
+            wow.setGroup("party", opts.names or { "Ann-Vale" })
+            wow.fire("GROUP_ROSTER_UPDATE")
+            ns.BuffMode.Set(true)
+            wow.advance(3)
+            local ann = wow.state.units.party1
+            assert.are.equal("Ann-Vale", ns.BuffButton.ArmedOffer().name)
+            wow.state.castFailures["Ann-Vale"] = text
+            if before then before(ann) end
+            wow.press(ns.BuffButton.Frame(), "LeftButton")
+            wow.advance(5)
+            assert.are.same({}, wow.errors)
+            return ann
+        end
+
+        it("for something the addon checks itself saves one, with no name in it", function()
+            for text, reason in pairs({ [STRONGER] = "stronger", [LOW] = "lowLevel", ["You are mounted."] = "mounted",
+                ["Your target is dead"] = "dead", ["Spell not learned"] = "notKnown" }) do
+                refused(text)
+                assert.are.equal(1, #list(), text)
+                local report = list()[1]
+                assert.are.equal("refused", report.kind)
+                assert.are.equal("buff", report.action)
+                assert.are.equal(reason, report.reason)
+                assert.are.equal("motw", report.buff)
+                clean(ns, text)
+            end
+        end)
+
+        it("for what it couldn't know saves none", function()
+            for _, text in ipairs({ wow.OUT_OF_RANGE_ERROR, wow.LINE_OF_SIGHT_ERROR, wow.NO_MANA_ERROR,
+                "Spell is not ready yet", "Invalid target", "Ann-Vale says no" }) do
+                refused(text)
+                assert.are.equal(0, #list(), text)
+            end
+        end)
+
+        -- As the game answers, by which time the addon would see it too.
+        -- offered: what the button offered when asked then.
+        local offered
+        local function asItAnswers(change)
+            return function(ann)
+                local report = ns.Reports.OnRefusal
+                ns.Reports.OnRefusal = function(...)
+                    change(ann)
+                    report(...)
+                    offered = ns.BuffButton.ArmedOffer()
+                end
+            end
+        end
+
+        it("after something changed since the press saves none", function()
+            refused("Your target is dead", asItAnswers(function(ann) ann.dead = true end))
+            assert.are.equal(0, #list(), "they died")
+            refused(STRONGER, asItAnswers(function(ann) ann.auras = { 9885 } end))
+            assert.are.equal(0, #list(), "someone else buffed them")
+            local function marked(ann) ann.auras = { 9885 } end
+            refused(STRONGER, asItAnswers(marked), { names = { "Ann-Vale", "Bo-Lake" } })
+            assert.are.equal("Bo-Lake", offered.name)
+            assert.are.equal(0, #list(), "the button offers someone else now")
+            refused(STRONGER, function(ann)
+                ann.class, ann.role = "WARRIOR", "TANK" -- Thorns suits them too
+                asItAnswers(marked)(ann)
+            end, { known = { 9885, 9910 } })
+            assert.are.equal("thorns", offered.buff.key)
+            assert.are.equal("Ann-Vale", offered.name)
+            assert.are.equal(0, #list(), "the button offers them another buff now")
+            refused("You are mounted.", asItAnswers(function() wow.mount() end))
+            assert.are.equal(0, #list(), "you mounted up")
+            refused("Spell not learned", asItAnswers(function() wow.state.inCombat = true end))
+            assert.are.equal(0, #list(), "a fight began")
+        end)
+
+        it("about what can't be read then saves none", function()
+            refused(LOW, asItAnswers(function(ann) ann.secrets = { level = true } end))
+            assert.are.equal(0, #list(), "their level")
+            refused(STRONGER, asItAnswers(function(ann)
+                ann.auras, ann.secrets = { 10157 }, { auras = true }
+            end))
+            assert.are.equal(0, #list(), "their buffs")
+        end)
+
+        it("owed to a stranger whose buffs can't be read, about a stronger one, saves none", function()
+            for _, hidden in ipairs({ false, true }) do
+                ns = wow.boot({ before = function(state)
+                    state.class, state.knownSpells, state.mana = "DRUID", { [9885] = true }, 5000
+                end })
+                wow.addUnit("nameplate1", { name = "Bob", surname = "Stone", id = "Bob-Stone", class = "WARRIOR",
+                    auras = { 10157 }, secrets = { auras = hidden } })
+                wow.gainBuff({ sourceUnit = "nameplate1", name = "Arcane Intellect", spellId = 10157 })
+                wow.state.castFailures["Bob-Stone"] = STRONGER
+                wow.press(ns.BuffButton.Frame(), "LeftButton")
+                wow.advance(5)
+                assert.are.equal(STRONGER, wow.casts[#wow.casts].failed)
+                assert.are.equal(hidden and 0 or 1, #list())
+                assert.are.same({}, wow.errors)
+            end
+        end)
+
+        it("on yourself counts, and a group's buff counts only for what isn't about one member", function()
+            ns = wow.boot({ buffSelf = true, before = function(state)
+                state.class, state.knownSpells, state.mana = "DRUID", { [9885] = true }, 5000
+            end })
+            ns.BuffMode.Set(true)
+            wow.advance(3)
+            assert.is_true(ns.BuffButton.ArmedOffer().self)
+            wow.state.castFailures[ns.BuffButton.ArmedOffer().name] = STRONGER
+            wow.press(ns.BuffButton.Frame(), "LeftButton")
+            wow.advance(5)
+            assert.are.equal("stronger", (list()[1] or {}).reason)
+
+            for text, count in pairs({ [STRONGER] = 0, [LOW] = 0, ["You are mounted."] = 1 }) do
+                refused(text, function() assert.is_truthy(ns.BuffButton.ArmedOffer().cast, "a group cast") end,
+                    { names = { "Ann-Vale", "Bo-Lake", "Cy-Moor" }, known = { 9885, 21850 } })
+                assert.are.equal(count, #list(), text)
+            end
+        end)
+    end)
+
     describe("what a report never holds (red)", function()
         it("names and chat text in an error's text, its path or its quotes", function()
             for _, text in ipairs({
@@ -305,6 +439,61 @@ describe("Problem reports (#642)", function()
             assert.is_nil(ns.Reports.Text():find("Ann", 1, true))
             wow.advance(ns.Config.REPAIR_INTERVAL_SECONDS)
             ns.Config.Repair()
+            clean(ns)
+        end)
+
+        -- Every place a name or chat text can be while you play, all at once,
+        -- and one report of each kind made among them.
+        it("names and chat text everywhere at once: units, guild, realm, lists, notes, lines, profiles, chat", function()
+            local names = { ["ann-vale"] = "Ann-Vale", ["bo-lake"] = "Bo-Lake" }
+            local line = "Ann-Vale, meet me at the inn, hunter2"
+            local messages = {}
+            for _, type in ipairs({ "guildLogin", "buff", "guildJoin", "partyJoin", "partyHello", "levelUp" }) do
+                messages[type] = { messages = { line } }
+            end
+            messages.buffBack = { messages = { line }, whoGets = { motw = { always = names }, thorns = { never = names } } }
+            messages.ignore = { ["Lake-Vale"] = true }
+            messages.profiles = { ["Night Owls"] = {} }
+            ns = wow.boot({ db = messages, before = function(state)
+                state.class, state.knownSpells, state.mana = "DRUID", { [9885] = true }, 5000
+                state.units.player.name, state.units.player.surname = "Lake", "Ann"
+                state.inGuild, state.guildName, state.realm = true, "Night Owls", "Firemaw"
+                state.guildRoster = { "Ann-Vale", "Bo-Lake" }
+            end })
+            local roster = _G.GetGuildRosterInfo -- with their guild notes
+            _G.GetGuildRosterInfo = function(i)
+                local info = { roster(i) }
+                info[7], info[8] = line, line
+                return unpack(info, 1, 9)
+            end
+            wow.setGroup("party", { "Ann-Vale", "Bo-Lake" })
+            wow.fire("GROUP_ROSTER_UPDATE")
+            wow.fire("GUILD_ROSTER_UPDATE")
+            for _, say in ipairs({ wow.whisper, wow.say, wow.party, wow.guildChat }) do say(line, "Ann-Vale") end
+            ns.BuffMode.Set(true)
+            wow.advance(3)
+            -- They're really there, in the settings and on the button.
+            assert.are.equal(line, ns.db.buffBack.messages[1])
+            assert.are.same(names, ns.db.buffBack.whoGets.motw.always)
+            assert.is_truthy(ns.db.profiles["Night Owls"])
+            assert.is_truthy(next(ns.db.ignore))
+            local name = ns.BuffButton.ArmedOffer().name
+            assert.is_truthy(name == "Ann-Vale" or name == "Bo-Lake", name)
+            -- A cast on them refused, with the game's words.
+            wow.state.castFailures[name] = "A more powerful spell is already active"
+            wow.press(ns.BuffButton.Frame(), "LeftButton")
+            wow.advance(5)
+            -- A weapon pair, and two errors: one quotes their name, one the line.
+            ns.Reports.OnWeaponPair(16, ns.WeaponBuffs.KINDS.deadlyPoison, ns.WeaponBuffs.KINDS.manaOil)
+            ns.Ignore.List = function() error("attempt to index field '" .. name .. "' (a nil value)") end
+            raise()
+            ns.Ignore.List = function() error(line) end
+            raise()
+            local kinds = {}
+            for _, report in ipairs(list()) do kinds[report.kind] = (kinds[report.kind] or 0) + 1 end
+            assert.are.same({ refused = 1, weapon = 1, error = 2 }, kinds)
+            assert.is_truthy(wow.errors[1]:find(name, 1, true), "the error itself does quote them: " .. wow.errors[1])
+            assert.is_truthy(wow.errors[2]:find(line, 1, true))
             clean(ns)
         end)
 
