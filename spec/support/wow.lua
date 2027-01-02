@@ -1169,9 +1169,9 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         true; the wiki says it gives nothing inside). For
 --                         a released player it is to wherever unit.distance
 --                         says: whether the game measures to the ghost or
---                         the corpse is unknown (#600).
---   Resurrection (#599; UNCONFIRMED in game, #600 says
---                         how to check each): M.RESURRECT's spells, by
+--                         the corpse wasn't found (#600).
+--   Resurrection (#599; what #600's research found is in
+--                         docs/forever-facts.md): M.RESURRECT's spells, by
 --                         Forever's IDs (docs/forever-facts.md); a cast
 --                         needs a dead target (a ghost too, reached
 --                         through its slot with [@unit]: whether the game
@@ -1180,9 +1180,10 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         in state.mana, else fails with M.NOT_DEAD_ERROR or
 --                         M.NO_MANA_ERROR; then you cast for
 --                         M.RESURRECT_CAST_SECONDS (UnitCastingInfo answers),
---                         it is on its way meanwhile and after
---                         (UnitHasIncomingResurrection true, the pessimistic
---                         reading: until they accept or decline,
+--                         it is on its way meanwhile, and only then
+--                         (UnitHasIncomingResurrection, as the wiki says,
+--                         #600; state.rezStaysIncoming, the other reading,
+--                         keeps it true until they accept or decline,
 --                         M.acceptResurrect, M.declineResurrect), and the mana
 --                         is spent as it lands. While it is cast, any other
 --                         cast is refused with M.IN_PROGRESS_ERROR (Classic's
@@ -1191,12 +1192,16 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         (pessimistic), and UnitIsFeignDeath says so. The
 --                         costs are fixed numbers here; the game's are a
 --                         percent of base mana. [nocombat] holds out of a fight.
---                         The Legacy perk The Quick and the Dead (#614;
---                         UNCONFIRMED in game, #621 says how to check): while
---                         state.freeSpells is set, a resurrection costs no
---                         mana, and GetSpellPowerCost gives a list with no
---                         mana entry ("empty", the pessimistic reading: no
---                         number to compare) or a mana entry of 0 ("zero").
+--                         The Legacy perk The Quick and the Dead (#614):
+--                         while state.freeSpells is set, a resurrection costs
+--                         no mana, and GetSpellPowerCost answers in one of the
+--                         three forms the sources allow (#621, docs/forever-
+--                         facts.md; "zero" is the likely one, and the addon
+--                         takes all three): "empty", a list with no mana entry;
+--                         "zero", a mana entry of 0; "nothing", no answer at
+--                         all. C_Spell.IsSpellUsable says false, true
+--                         (insufficient power) for a resurrection you lack
+--                         the mana for, and true in the free window.
 --   Casts on members out of reach (#260): a cast on a unit that is hidden (out
 --                         of sight, or zoneOut) fails with "Target not in line
 --                         of sight", and one on a unit marked outOfRange with
@@ -1794,6 +1799,12 @@ local function cast(args)
             if not (M.state.casting and M.state.casting.guid == guid) then return end
             M.state.casting = nil
             M.state.mana = (M.state.mana or 0) - rezCost(rez)
+            -- Cast: no longer on its way (#600), and said so before the
+            -- cast is answered: the pessimistic order.
+            if not M.state.rezStaysIncoming then
+                target.incomingRez = nil
+                if token then M.fire("INCOMING_RESURRECT_CHANGED", token) end
+            end
             answer()
         end)
         return
@@ -3190,12 +3201,14 @@ function M.reset()
         if type(spell) == "string" then id = knownRank(spell) end
         local name = id and M.SPELL_NAMES[id]
         local yes, noPower = true, false
-        local reagent = id and M.GROUP_CASTS[id]
+        local reagent, rez = id and M.GROUP_CASTS[id], id and M.RESURRECT[id]
         if not name or not M.state.knownSpells[id] then
             yes = false
         elseif reagent and not M.state.reagentFree and not M.state.usableIgnoresReagents
             and (M.state.items[reagent] or 0) < 1 then
             yes = false -- no reagent (#613)
+        elseif rez and (M.state.mana or 0) < rezCost(rez) then
+            yes, noPower = false, true -- not its mana (#621)
         elseif M.state.unusable[name] == "power" then
             yes, noPower = false, true
         elseif M.state.unusable[name] then
@@ -3256,14 +3269,15 @@ function M.reset()
     -- state.costError makes it fail, state.selfSecrets.cost makes the
     -- cost a secret, state.costs[id] overrides it ({} for no cost at all,
     -- or a list of entries as the game gives them). state.freeSpells (#614,
-    -- The Quick and the Dead's window): "empty", no entry at all, the
-    -- pessimistic reading; "zero", a mana entry of 0.
+    -- The Quick and the Dead's window): "empty", no entry at all; "zero", a
+    -- mana entry of 0; "nothing", no answer at all (#621).
     _G.C_Spell.GetSpellPowerCost = function(spell)
         if M.state.costError then error("GetSpellPowerCost failed") end
         local id = spell
         if type(spell) == "string" then id = knownRank(spell) end
         if not id or not M.SPELL_NAMES[id] then return nil end
         if M.state.costs and M.state.costs[id] then return M.state.costs[id] end
+        if M.state.freeSpells == "nothing" then return end
         local rez = M.RESURRECT[id]
         if not rez or M.state.freeSpells == "empty" then return {} end
         return { { type = 0, name = "MANA", cost = selfRead("cost", rezCost(rez)), minCost = rezCost(rez), costPercent = 0,

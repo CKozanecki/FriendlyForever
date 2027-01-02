@@ -53,9 +53,10 @@ Resurrect.SPELLS = {
     DRUID = { name = "Revive", ranks = { 1237951, 1237950, 1237949, 1237948, 437138 } },
 }
 -- After your resurrection reached them, they aren't offered it again for
--- this long: the time the game gives them to accept (Classic's 60 seconds,
--- unconfirmed on Forever, docs/forever-facts.md), while the game's own
--- answer (UnitHasIncomingResurrection) may not show it yet.
+-- this long: about the time they have to accept (60 seconds by the wiki; the
+-- game's dialog stays that long, and longer while their corpse's own delay
+-- runs: docs/forever-facts.md, #600). The game's own answer
+-- (UnitHasIncomingResurrection) covers only the cast.
 Resurrect.ACCEPT_SECONDS = 60
 -- A refusal about them (out of range, out of sight), or a press the game
 -- cast nothing for, holds them this long, as a buff's refusal does
@@ -132,12 +133,18 @@ end
 -- can't be read: the game's cost entry in mana (its full cost), a plain number.
 -- A readable list with no entry in mana, empty included, is free: 0 (#614,
 -- the Legacy perk The Quick and the Dead makes your spells free after you're
--- resurrected). Any entry that can't be read is nil, as is no list at all.
+-- resurrected). So is no answer at all, as Blizzard documents for a spell
+-- with no cost (#621), but only while the game also says the spell can be
+-- cast now: that check weighs your mana, so a cost that was only missing
+-- isn't taken for free (and if that yes is wrong, the game refuses the press
+-- and they're held like after any refusal). Any entry that can't be read is nil.
 local function Cost(rank)
     local fn = C_Spell and C_Spell.GetSpellPowerCost
     if type(fn) ~= "function" then return nil end
     local ok, costs = pcall(fn, rank)
-    if not ok or Util.IsSecret(costs) or type(costs) ~= "table" then return nil end
+    if not ok or Util.IsSecret(costs) then return nil end
+    if costs == nil then return Read(C_Spell.IsSpellUsable, rank) == true and 0 or nil end
+    if type(costs) ~= "table" then return nil end
     for _, entry in ipairs(costs) do
         if Util.IsSecret(entry) or type(entry) ~= "table" then return nil end
         local kind, cost = entry.type, entry.cost
