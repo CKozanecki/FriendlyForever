@@ -945,7 +945,15 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 --                         test of the rest was found). state.unnamedReplace
 --                         is the other reading: in a pair Blizzard doesn't
 --                         name, the new one takes the other layer's off. Two
---                         of one layer: the new replaces the old. A Firestone or Spellstone goes
+--                         of one layer: the new replaces the old. M.enchant,
+--                         M.unenchant (cancelled) and M.equip (another weapon)
+--                         fire WEAPON_ENCHANT_CHANGED, as Forever's buff frame
+--                         expects, one event for one change; that one which
+--                         runs out fires it isn't known, so it doesn't here.
+--                         C_Item.GetItemGUID(ItemLocation) tells one weapon
+--                         from another of its kind (state.weaponCopy);
+--                         state.weaponSecrets.guid makes it a secret,
+--                         .guidError fails it. A Firestone or Spellstone goes
 --                         on as a stone does ("/use item:N" then "/use 16"); "/cast Create
 --                         Firestone" (or Spellstone) puts one in your bags,
 --                         unless state.unusable names it (no Soul Shard, say).
@@ -1856,6 +1864,25 @@ function M.enchant(slot, id, seconds, charges)
     end
     local held = layer == "imbue" and M.state.weaponImbues or M.state.weaponEnchants
     held[slot] = { id = id, expires = M.now + (seconds or 1800), charges = charges or 0 }
+    M.fire("WEAPON_ENCHANT_CHANGED")
+end
+
+-- You cancel a hand's layer, or it ends by itself: gone, and the game says so.
+function M.unenchant(slot, layer)
+    (layer == "imbue" and M.state.weaponImbues or M.state.weaponEnchants)[slot] = nil
+    M.fire("WEAPON_ENCHANT_CHANGED")
+end
+
+-- Put another weapon in a hand (an item ID; the same one is another of its
+-- kind), or none, with what's on it: { stone = enchant ID, imbue = enchant ID }.
+function M.equip(slot, item, on)
+    on = on or {}
+    M.state.equipped[slot] = item
+    M.state.weaponCopy[slot] = (M.state.weaponCopy[slot] or 0) + 1
+    M.state.weaponEnchants[slot] = on.stone and { id = on.stone, expires = M.now + 1800, charges = 0 } or nil
+    M.state.weaponImbues[slot] = on.imbue and { id = on.imbue, expires = M.now + 1800, charges = 0 } or nil
+    M.fire("PLAYER_EQUIPMENT_CHANGED", slot, item == nil)
+    M.fire("WEAPON_ENCHANT_CHANGED")
 end
 
 -- Whether the game would stop an action for your form: a druid's forms and a
@@ -2206,6 +2233,14 @@ function M.installWeaponApi()
         end
         if M.state.weaponSecrets.enchantList then return M.secret(list) end
         return list
+    end
+    -- One item told apart from another of its kind (#620), by where it's worn.
+    _G.ItemLocation = { CreateFromEquipmentSlot = function(_, slot) return { equipmentSlotIndex = slot } end }
+    _G.C_Item.GetItemGUID = function(location)
+        local slot = type(location) == "table" and location.equipmentSlotIndex
+        assert(type(slot) == "number", "GetItemGUID needs an item location")
+        if M.state.weaponSecrets.guidError or not M.state.equipped[slot] then error("no item there") end
+        return read("guid", "Item-1-0-" .. M.state.equipped[slot] .. "-" .. (M.state.weaponCopy[slot] or 0))
     end
     -- has, ms left, charges, enchant ID for the main hand, off hand and
     -- ranged slot: one per hand, the imbue first (Forever's shim, #619).
@@ -2725,7 +2760,7 @@ function M.reset()
         -- ([slot] = item ID), the stone or oil on it ([slot] = { expires,
         -- charges, id }), its imbue (the same, #619), items the game won't
         -- let you use yet, and secrets.
-        equipped = { [16] = M.GEAR.sword }, weaponEnchants = {}, weaponImbues = {}, unusableItems = {},
+        equipped = { [16] = M.GEAR.sword }, weaponEnchants = {}, weaponImbues = {}, weaponCopy = {}, unusableItems = {},
         weaponSecrets = {},
         -- overrides: [key] = { owner, button, mouseButton, priority } (SetOverrideBindingClick).
         -- bindings: [key] = the key's own binding action. mods: modifier keys held now.

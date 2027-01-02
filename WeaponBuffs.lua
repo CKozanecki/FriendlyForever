@@ -27,7 +27,11 @@
 -- Two layers on one hand (#619; docs/forever-facts.md, "Two weapon buffs on
 -- one hand"): an imbue and a stone or oil share a hand; two of the same
 -- layer don't, and a layer that holds one is never offered another (the
--- owner, #620). Which kind is on a hand is read from its enchant ID; one
+-- owner, #620). Blizzard names only some of the pairs, so if the game takes
+-- the hand's other weapon buff off as one goes on, that pair isn't offered
+-- together again until you log in or reload: it costs you one, not one a
+-- press (Look and Judge, below, which don't take one that ran out, or that
+-- you cancelled, for that). Which kind is on a hand is read from its enchant ID; one
 -- that isn't one of ours shares its hand with nothing.
 --
 -- What it reads, and what "can't tell" does (the owner's decisions on #45):
@@ -72,6 +76,11 @@ ns.WeaponBuffs = WeaponBuffs
 -- After a weapon buff lands, how long its hand counts as done even if the
 -- game doesn't show it yet.
 WeaponBuffs.JUST_GIVEN_SECONDS = 10
+-- A weapon buff that left a hand and one that went on this close together are
+-- one change, and so is the event that says so (#620).
+WeaponBuffs.TOGETHER_SECONDS = 0.2
+-- One with less than this left when it went may have run out (#620).
+local RAN_OUT_SECONDS = 1
 -- Right-click skips your weapon buffs for this long.
 WeaponBuffs.SKIP_SECONDS = 300
 -- A hand the game refused waits this long, so the next press tries the other.
@@ -174,6 +183,12 @@ local WEAPON_CLASS = 2
 -- unknown) landed there: until the game shows it, that layer counts as
 -- holding it (#619)
 local justGiven = {}
+-- Pairs the game turned out not to let share a hand (#620; see Look):
+-- [imbue's key .. "/" .. stone or oil's key] = true
+local apart = {}
+local seen = {}      -- [slot] = { layers, ends, weapon }: each hand at its last look; nil when it couldn't be read
+local moved = {}     -- [slot] = { lost, came }, each { kind, at = GetTime() }: what last left the hand, and went on
+local changedAt      -- GetTime() the game last said a weapon's enchants changed
 -- [slot .. layer] = { weapon = item ID, kind = kind key, count, at = GetTime() }: the game's refusals
 local refused = {}
 local skippedAt      -- GetTime() you right-clicked a weapon buff
@@ -202,6 +217,11 @@ local function Landed(slot, imbue)
     return nil
 end
 
+-- An imbue and a stone or oil (kinds, in either order), as apart's key.
+local function PairKey(a, b)
+    if b.imbue then a, b = b, a end
+    return a.key .. "/" .. b.key
+end
 
 -- All of fn's answers, as { n = count, ... }, or nil when it can't be asked
 -- (no such function, or an error). A secret answer is kept as it is: each
@@ -282,11 +302,13 @@ end
 -- top): { stone = layer, imbue = layer }, where each is false when bare, or
 -- the kind on it (KINDS), or true when it holds an enchant that isn't one of
 -- ours or can't be named; nil when the game's answer can't tell them apart.
+-- And when each runs out, { stone = GetTime(), imbue = GetTime() }, without
+-- one the game doesn't say.
 local function Layers(hand)
     local got = Answers(C_Item and C_Item.GetWeaponEnchantInfo, hand.weaponSlot)
     local list = got and got[1]
     if Util.IsSecret(list) or type(list) ~= "table" then return nil end
-    local layers = { stone = false, imbue = false }
+    local layers, ends = { stone = false, imbue = false }, {}
     for _, entry in pairs(list) do
         if Util.IsSecret(entry) or type(entry) ~= "table" then return nil end
         local has, kind = entry.hasEnchant, entry.enchantType
@@ -301,10 +323,74 @@ local function Layers(hand)
                 -- One of ours in the other layer: the game's answer isn't the one read here.
                 if found ~= true and (found.imbue == true) ~= (layer == "imbue") then return nil end
                 layers[layer] = found
+                local left = entry.timeLeft -- milliseconds
+                if not Util.IsSecret(left) and type(left) == "number" then ends[layer] = GetTime() + left / 1000 end
             end
         end
     end
+    return layers, ends
+end
+
+-- Which weapon is in a hand, told apart from another of the same kind, or
+-- nil when the game won't say.
+local function WeaponGUID(hand)
+    local at = Answers(ItemLocation and ItemLocation.CreateFromEquipmentSlot, ItemLocation, hand.slot)
+    local guid = at and Util.ReadGameValues(C_Item and C_Item.GetItemGUID, at[1])
+    return type(guid) == "string" and guid or nil
+end
+
+local function Together(a, b)
+    return a ~= nil and b ~= nil and math.abs(a - b) <= WeaponBuffs.TOGETHER_SECONDS
+end
+
+-- Whether the game just took one weapon buff off a hand as another went on:
+-- that pair doesn't share a hand, so it isn't offered together again until
+-- you log in or reload (the owner, #620). Only when both happened as the game
+-- said the enchants changed, and the first one's layer is bare now. One you
+-- cancel has its own change, at its own moment; one you replace with another
+-- doesn't leave its layer bare.
+local function Judge(slot)
+    local lost, came = moved[slot].lost, moved[slot].came
+    if not (lost and came and Together(lost.at, came.at) and Together(came.at, changedAt)) then return end
+    if seen[slot].layers[lost.kind.imbue and "imbue" or "stone"] ~= false then return end
+    apart[PairKey(lost.kind, came.kind)] = true
+end
+
+-- Layers(hand), keeping what left the hand and what went on since the last
+-- look (#620). Anything that could have another reason isn't kept: a hand or
+-- a weapon that can't be read, then or now; another weapon in the hand; a
+-- buff that ran out (or may have: the game doesn't say when it ends); and a
+-- fight, where a poison's charges get used up.
+local function Look(hand)
+    local slot = hand.slot
+    local layers, ends = Layers(hand)
+    local weapon = layers and WeaponGUID(hand)
+    local before = seen[slot]
+    seen[slot] = weapon and { layers = layers, ends = ends, weapon = weapon } or nil
+    if not (weapon and before and before.weapon == weapon) or InCombatLockdown() then
+        moved[slot] = nil
+        return layers
+    end
+    moved[slot] = moved[slot] or {}
+    local now = GetTime()
+    for layer, is in pairs(layers) do
+        local was, ending = before.layers[layer], before.ends[layer]
+        if is == false and type(was) == "table" and ending and ending - now > RAN_OUT_SECONDS then
+            moved[slot].lost = { kind = was, at = now }
+        elseif was == false and type(is) == "table" then
+            moved[slot].came = { kind = is, at = now }
+        end
+    end
+    Judge(slot)
     return layers
+end
+
+-- The game says a weapon's enchants changed: look at once, so each change is
+-- seen by itself (#620). It doesn't say which hand, or what changed.
+function WeaponBuffs.OnEnchantChanged()
+    if Setting("weaponBuffs") ~= true then return end
+    changedAt = GetTime()
+    for _, hand in ipairs(WeaponBuffs.HANDS) do Look(hand) end
 end
 
 -- The weapon in a hand: its item ID; false when the hand holds no weapon;
@@ -506,7 +592,7 @@ function WeaponBuffs.Next(out)
     local read, offered = {}, {} -- [slot] = Layers(hand); [slot] = the kind offered for it in this look
     for _, chosen in ipairs(hands) do
         local hand, kind = chosen.hand, chosen.kind
-        if read[hand.slot] == nil then read[hand.slot] = Layers(hand) or false end
+        if read[hand.slot] == nil then read[hand.slot] = Look(hand) or false end
         local layers = read[hand.slot]
         local key = RefusalKey(hand.slot, kind.imbue)
         local mine, other
@@ -523,7 +609,7 @@ function WeaponBuffs.Next(out)
         -- A layer already covered is never topped up (Q4).
         if not layers then
             why, waits = "can't read your " .. hand.words .. "'s enchants", true
-        elseif not mine and other == true then
+        elseif not mine and other and (other == true or apart[PairKey(kind, other)]) then
             why, waits = "your " .. (other == true and "weapon buff" or other.label) .. " on your " .. hand.words
                 .. " doesn't share it with " .. kind.label, false
         elseif not mine then

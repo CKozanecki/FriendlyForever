@@ -159,6 +159,8 @@ function handlers.ADDON_LOADED(name)
         ns.Battleground.OnPlayerAura()
         ns.BuffTracker.OnPlayerAura(updateInfo)
     end, "player")
+    -- A weapon buff went on or off: whether two share a hand (WeaponBuffs.lua, #620).
+    Register("WEAPON_ENCHANT_CHANGED", ns.WeaponBuffs.OnEnchantChanged)
     handlers.UNIT_SPELLCAST_SUCCEEDED = ns.BuffTracker.OnSpellcastSucceeded
     -- Buff requests in chat (#40): registered by RefreshEvents while on.
     handlers.CHAT_MSG_WHISPER = ns.Requests.OnWhisper

@@ -4,7 +4,8 @@
 -- Firestone or Spellstone), each chosen on its own. A hand with one layer is
 -- offered its missing layer, whatever the pair (the owner, #620), and nothing
 -- over an enchant the addon doesn't know or when the layers can't be told
--- apart (fail closed). A warlock carrying no Firestone or Spellstone is offered its
+-- apart (fail closed). A pair the game turns out not to keep together isn't
+-- offered together again. A warlock carrying no Firestone or Spellstone is offered its
 -- Create spell, which buff mode's key may cast; the stone itself is used by a
 -- click only (#544). Old settings, one kind per hand, load cleanly.
 local wow = require("spec.support.wow")
@@ -12,6 +13,16 @@ local wow = require("spec.support.wow")
 local W = wow.WEAPON
 local ROCKBITER_6 = 16316
 local CREATE_FIRESTONE, CREATE_SPELLSTONE = 17953, 17728
+
+-- The pairs Blizzard's deep dives name (docs/forever-facts.md, "Two weapon
+-- buffs on one hand"): [imbue's class] = stones and oils. Every other pair is
+-- offered on the owner's decision (#620); state.unnamedReplace makes the
+-- client take the old one off in those, the other reading.
+local NAMED = {
+    SHAMAN = { sharpening = true, weightstone = true, wizardOil = true },
+    ROGUE = { sharpening = true, weightstone = true },
+    WARLOCK = { wizardOil = true },
+}
 -- Each class's imbue here, the item or spell it is, and its enchant.
 local IMBUES = {
     SHAMAN = { kind = "rockbiter", enchant = 1664, macro = "/cast [@player,nodead] Rockbiter Weapon\n/use 16" },
@@ -108,8 +119,278 @@ describe("Two weapon buffs per hand (#619)", function()
                     end)
                     assert.are.equal(useStone, macro())
                 end)
+
+                -- #620, the other reading: at most one weapon buff is lost to
+                -- the pair, whichever is on first; never one a press.
+                for _, first in ipairs({ "imbue", "stone" }) do
+                    it(pair .. ": if the game keeps only one, the " .. first .. " on first is lost once at most", function()
+                        bootPair(class, stoneKey, function(s)
+                            s.unnamedReplace = true
+                            s.items = { [stone.item] = 9, [W.deadlyPoison5] = 9, [W.majorFirestone] = 9 }
+                            local on = first == "imbue" and imbue or stone
+                            s[first == "imbue" and "weaponImbues" or "weaponEnchants"][16] =
+                                { id = on.enchant, expires = 1e9, charges = 0 }
+                        end)
+                        press()
+                        for _ = 1, 6 do
+                            settle()
+                            press()
+                        end
+                        assert.are.equal(1, #wow.applied, "one press put one on, and no more")
+                        if NAMED[class][stoneKey] then
+                            assert.is_truthy(wow.enchantOn(16, "imbue") and wow.enchantOn(16, "stone"), "both stay")
+                        else
+                            assert.is_nil(wow.enchantOn(16, first), "the first was taken off")
+                            local now, other = ns.WeaponBuffs.KINDS[imbue.kind].label, ns.WeaponBuffs.KINDS[stoneKey].label
+                            if first == "imbue" then now, other = other, now end
+                            assert.are.equal("your " .. now .. " on your main hand doesn't share it with " .. other, why())
+                        end
+                        assert.are.same({}, wow.errors)
+                    end)
+                end
             end
         end
+
+        -- The safety net (#620): a pair counts as not sharing a hand only when
+        -- the game takes one off as the other goes on, never when the first is
+        -- gone for another reason. Tried with a new pair and one Blizzard names.
+        for stoneKey, useStone in pairs({ manaOil = "/use item:20748\n/use 16", sharpening = "/use item:12404\n/use 16" }) do
+            describe("a poison gone as " .. stoneKey .. " lands (#620)", function()
+                local POISON, STONE = 2630, STONES[stoneKey].enchant
+                local realInfo
+
+                -- A poison on the main hand, looked at, with the stone or oil offered beside it.
+                before_each(function()
+                    bootPair("ROGUE", stoneKey, function(s)
+                        s.weaponImbues[16] = { id = POISON, expires = 1e9, charges = 0 }
+                    end)
+                    assert.are.equal(useStone, macro())
+                    realInfo = _G.C_Item.GetWeaponEnchantInfo
+                end)
+                -- The game's own answers, each entry changed by fn.
+                local function answers(fn)
+                    _G.C_Item.GetWeaponEnchantInfo = function(slot)
+                        local list = realInfo(slot)
+                        for _, entry in ipairs(list) do fn(entry) end
+                        return list
+                    end
+                end
+                -- The stone or oil goes on and takes the poison off, in one change.
+                local function replace()
+                    wow.state.weaponImbues[16] = nil
+                    wow.enchant(16, STONE)
+                end
+                -- Later, with the poison on and the other layer bare: is the stone or oil offered beside it?
+                local function shares()
+                    settle()
+                    _G.C_Item.GetWeaponEnchantInfo = realInfo
+                    wow.state.weaponSecrets, wow.state.inCombat = {}, false
+                    wow.state.equipped[16] = wow.GEAR.sword
+                    wow.state.weaponEnchants[16] = nil
+                    wow.state.weaponImbues[16] = { id = POISON, expires = 1e9, charges = 0 }
+                    assert.are.same({}, wow.errors)
+                    return macro() == useStone
+                end
+
+                it("the game replaced it: not offered together again", function()
+                    replace()
+                    assert.is_false(shares())
+                end)
+
+                it("the game replaced it in two steps, either first, or says so a moment late: the same", function()
+                    for _, steps in ipairs({
+                        function() wow.unenchant(16, "imbue") wow.advance(0.1) wow.enchant(16, STONE) end,
+                        function() wow.enchant(16, STONE) wow.advance(0.1) wow.unenchant(16, "imbue") end,
+                        function()
+                            wow.state.weaponImbues[16] = nil
+                            wow.state.weaponEnchants[16] = { id = STONE, expires = 1e9, charges = 0 }
+                            ns.WeaponBuffs.Next({})
+                            wow.advance(0.1)
+                            wow.fire("WEAPON_ENCHANT_CHANGED")
+                        end,
+                    }) do
+                        bootPair("ROGUE", stoneKey, function(s)
+                            s.weaponImbues[16] = { id = POISON, expires = 1e9, charges = 0 }
+                        end)
+                        macro()
+                        steps()
+                        assert.is_false(shares())
+                    end
+                end)
+
+                -- [what happened] = how it looks: none of these is the game's doing.
+                local function runsOut(left)
+                    wow.state.weaponImbues[16].expires = wow.now + left
+                    wow.fire("WEAPON_ENCHANT_CHANGED")
+                end
+                for what, happens in pairs({
+                    ["it ran out before"] = function()
+                        runsOut(5)
+                        wow.advance(6)
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        wow.advance(1)
+                        wow.enchant(16, STONE)
+                    end,
+                    ["it ran out at that very moment"] = function()
+                        runsOut(5)
+                        wow.advance(4.5)
+                        replace()
+                    end,
+                    ["it ran out after"] = function()
+                        runsOut(5)
+                        wow.enchant(16, STONE)
+                        wow.advance(6)
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                    end,
+                    ["it may have run out: the game doesn't say when it ends"] = function()
+                        answers(function(entry) entry.timeLeft = nil end)
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        replace()
+                    end,
+                    ["it may have run out: when it ends is a secret"] = function()
+                        answers(function(entry) entry.timeLeft = wow.secret(entry.timeLeft) end)
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        replace()
+                    end,
+                    ["it may have run out: when it ends is junk"] = function()
+                        answers(function(entry) entry.timeLeft = "soon" end)
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        replace()
+                    end,
+                    ["you cancelled it just before"] = function()
+                        wow.unenchant(16, "imbue")
+                        wow.advance(0.3)
+                        wow.enchant(16, STONE)
+                    end,
+                    ["you cancelled it just after"] = function()
+                        wow.enchant(16, STONE)
+                        wow.advance(0.3)
+                        wow.unenchant(16, "imbue")
+                    end,
+                    ["you put another poison on"] = function()
+                        wow.state.weaponImbues[16] = { id = 625, expires = 1e9, charges = 0 }
+                        wow.enchant(16, STONE)
+                    end,
+                    ["you took the weapon off, and put one on with the stone or oil alone"] = function()
+                        wow.equip(16, nil)
+                        wow.equip(16, wow.GEAR.sword, { stone = STONE })
+                    end,
+                    ["you swapped the weapon for another with the stone or oil alone"] = function()
+                        wow.equip(16, wow.GEAR.dagger, { stone = STONE })
+                    end,
+                    ["you swapped it for another of the same kind"] = function()
+                        wow.equip(16, wow.GEAR.sword, { stone = STONE })
+                    end,
+                    ["the game won't say which weapon it is"] = function()
+                        wow.state.weaponSecrets.guid = true
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        replace()
+                    end,
+                    ["the game has no way to say which weapon it is"] = function()
+                        _G.ItemLocation = nil
+                        ns.WeaponBuffs.OnEnchantChanged() -- straight, so an error shows
+                        replace()
+                    end,
+                    ["which weapon it is can't be read"] = function()
+                        wow.state.weaponSecrets.guidError = true
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        replace()
+                    end,
+                    ["the hand was a secret meanwhile"] = function()
+                        wow.state.weaponSecrets.enchants = true
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        replace()
+                        wow.state.weaponSecrets.enchants = nil
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                    end,
+                    ["reading the hand failed meanwhile"] = function()
+                        wow.state.weaponSecrets.error = true
+                        replace()
+                        wow.state.weaponSecrets.error = nil
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                    end,
+                    ["you cancelled it, and the hand couldn't be read for a moment before the other landed"] = function()
+                        wow.unenchant(16, "imbue")
+                        wow.state.weaponSecrets.error = true
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        wow.state.weaponSecrets.error = nil
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        wow.enchant(16, STONE)
+                    end,
+                    ["what went is one the addon doesn't know"] = function()
+                        wow.state.weaponImbues[16] = { id = 9999, expires = 1e9, charges = 0 }
+                        wow.fire("WEAPON_ENCHANT_CHANGED")
+                        replace()
+                    end,
+                    ["what landed is one the addon doesn't know"] = function()
+                        wow.state.weaponImbues[16] = nil
+                        wow.state.weaponEnchants[16] = { id = 9999, expires = 1e9, charges = 0 }
+                        ns.WeaponBuffs.OnEnchantChanged() -- straight, so an error shows
+                    end,
+                    ["in a fight, where its charges may be used up"] = function()
+                        wow.state.inCombat = true
+                        replace()
+                    end,
+                    ["the game never said the enchants changed"] = function()
+                        wow.state.weaponImbues[16] = nil
+                        wow.state.weaponEnchants[16] = { id = STONE, expires = 1e9, charges = 0 }
+                        ns.WeaponBuffs.Next({})
+                    end,
+                    ["the hand read bare for a moment, and then both were back"] = function()
+                        wow.enchant(16, STONE)
+                        wow.advance(1)
+                        local both = wow.state.weaponImbues[16]
+                        wow.unenchant(16, "stone")
+                        wow.unenchant(16, "imbue")
+                        wow.state.weaponImbues[16] = both
+                        wow.enchant(16, STONE)
+                    end,
+                    ["the hand read bare the other way round, and then both were back"] = function()
+                        wow.enchant(16, STONE)
+                        wow.advance(1)
+                        local both = wow.state.weaponImbues[16]
+                        wow.unenchant(16, "imbue")
+                        wow.unenchant(16, "stone")
+                        wow.state.weaponImbues[16] = both
+                        wow.enchant(16, STONE)
+                    end,
+                }) do
+                    it(what .. ": still offered together", function()
+                        happens()
+                        assert.is_true(shares())
+                    end)
+                end
+            end)
+        end
+
+        it("looks at each hand when the game says an enchant changed, only while weapon buffs are on (#620)", function()
+            bootPair("ROGUE", "manaOil")
+            local looks, real = 0, _G.C_Item.GetWeaponEnchantInfo
+            _G.C_Item.GetWeaponEnchantInfo = function(...) looks = looks + 1 return real(...) end
+            wow.fire("WEAPON_ENCHANT_CHANGED")
+            assert.are.equal(2, looks, "each hand")
+            ns.db.buffBack.weaponBuffs = false
+            wow.fire("WEAPON_ENCHANT_CHANGED")
+            assert.are.equal(2, looks)
+        end)
+
+        it("learns a pair, not a hand or a layer: others are still offered together (#620)", function()
+            boot({ class = "ROGUE", imbue = "deadlyPoison", stone = "manaOil", offImbue = "deadlyPoison",
+                offStone = "wizardOil", items = { [W.brilliantManaOil] = 9, [W.deadlyPoison5] = 9,
+                    [W.brilliantWizardOil] = 9 },
+                before = function(s)
+                    s.unnamedReplace = true
+                    s.equipped[17] = wow.GEAR.dagger
+                    s.weaponImbues[16] = { id = 2630, expires = 1e9, charges = 0 }
+                    s.weaponImbues[17] = { id = 2630, expires = 1e9, charges = 0 }
+                end })
+            press()
+            settle()
+            assert.are.equal("/use item:20749\n/use 17", macro(), "wizard oil with a poison isn't known to fail yet")
+            ns.db.buffBack.weaponMainImbue = "instantPoison"
+            wow.state.items[W.instantPoison6] = 1
+            assert.are.equal("/use item:8928\n/use 16", macro(), "nor mana oil with another poison")
+        end)
 
         it("never offers a stone or oil over an imbue the addon doesn't know, nor an imbue over such a stone", function()
             bootPair("SHAMAN", "sharpening", function(s)

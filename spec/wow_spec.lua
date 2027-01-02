@@ -1307,6 +1307,31 @@ describe("The simulated client's chat from players (#40)", function()
             assert.is_true(_G.issecretvalue(_G.C_Item.GetWeaponEnchantInfo(0)))
         end)
 
+        it("says when a weapon's enchants change, and tells one weapon from another of its kind (#620)", function()
+            local heard, frame = {}, _G.CreateFrame("Frame")
+            frame:RegisterEvent("WEAPON_ENCHANT_CHANGED")
+            frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+            frame:SetScript("OnEvent", function(_, event) heard[#heard + 1] = event end)
+            local function guid() return _G.C_Item.GetItemGUID(_G.ItemLocation:CreateFromEquipmentSlot(16)) end
+            wow.enchant(16, 1643, 60)
+            wow.enchant(16, 2630, 60)
+            local first = guid()
+            wow.unenchant(16, "imbue")
+            assert.is_nil(wow.enchantOn(16, "imbue"))
+            assert.are.equal(1643, wow.enchantOn(16, "stone").id)
+            assert.are.equal(first, guid(), "the same weapon")
+            wow.equip(16, wow.GEAR.sword, { imbue = 2630 })
+            assert.are.equal(2630, wow.enchantOn(16, "imbue").id)
+            assert.is_nil(wow.enchantOn(16, "stone"), "what was on the old one went with it")
+            assert.are_not.equal(first, guid())
+            assert.are.same({ "WEAPON_ENCHANT_CHANGED", "WEAPON_ENCHANT_CHANGED", "WEAPON_ENCHANT_CHANGED",
+                "PLAYER_EQUIPMENT_CHANGED", "WEAPON_ENCHANT_CHANGED" }, heard)
+            wow.state.weaponSecrets.guid = true
+            assert.is_true(_G.issecretvalue(guid()))
+            wow.equip(16, nil)
+            assert.is_false((pcall(guid)), "an empty hand has none")
+        end)
+
         it("makes a stone with a warlock's Create spell, unless the game says it can't be cast (#619)", function()
             wow.state.knownSpells[17953] = true
             wow.runMacro("/cast Create Firestone")
