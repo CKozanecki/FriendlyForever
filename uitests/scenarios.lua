@@ -1713,19 +1713,35 @@ local function GuildPageInside(view, shows)
             function() FrameTextInside(content, label) end,
             function() PushedDownInside(content, label) end,
         }
-        for _, child in ipairs({ content:GetChildren() }) do
-            if child:IsShown() and child:GetObjectType() == "Frame" then
-                checks[#checks + 1] = function() FrameTextInside(child, label .. " row", 1) end
-            elseif child:IsShown() and child:GetObjectType() == "CheckButton" then
-                for _, region in ipairs({ child:GetRegions() }) do
-                    if region:GetObjectType() == "FontString" and (region:GetText() or "") ~= "" then
-                        checks[#checks + 1] = function()
-                            TextInside(content, region, label .. " rank \"" .. Short(region:GetText()) .. "\"", 1)
-                        end
+        -- A rank's checkbox sits in a row of its own (#631), so its name and
+        -- its members' names are measured through the row, against the page.
+        local ranks = 0
+        local function CheckBoxText(box)
+            for _, region in ipairs({ box:GetRegions() }) do
+                if region:GetObjectType() == "FontString" and (region:GetText() or "") ~= "" then
+                    checks[#checks + 1] = function()
+                        TextInside(content, region, label .. " rank \"" .. Short(region:GetText()) .. "\"", 1)
                     end
                 end
             end
         end
+        for _, child in ipairs({ content:GetChildren() }) do
+            if child:IsShown() and child:GetObjectType() == "Frame" then
+                local box
+                for _, inner in ipairs({ child:GetChildren() }) do
+                    if inner:GetObjectType() == "CheckButton" then box = inner end
+                end
+                if box then
+                    ranks = ranks + 1
+                    CheckBoxText(box)
+                else
+                    checks[#checks + 1] = function() FrameTextInside(child, label .. " row", 1) end
+                end
+            elseif child:IsShown() and child:GetObjectType() == "CheckButton" then
+                CheckBoxText(child)
+            end
+        end
+        check(ranks > 0, label .. ": no rank's row to measure")
         CheckAll(checks)
     end)
     undo()
