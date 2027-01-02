@@ -1178,7 +1178,7 @@ test("the resurrect button offers a resurrection above the buff button, its word
         local button = States.ResurrectButton()
         Expect(button ~= nil, "there is no resurrect button")
         Expect(button:IsShown(), "the resurrect button isn't up")
-        local want = "/cast [@party1,help,nocombat] " .. States.REZ.name
+        local want = "/cast [@party1,dead,nocombat] " .. States.REZ.name
         Expect(States.ResurrectMacro() == want,
             ("the resurrect button holds %q, not %q"):format(tostring(States.ResurrectMacro()), want))
         local buffMacro = States.Macro()
@@ -1208,6 +1208,88 @@ test("the resurrect button offers a resurrection above the buff button, its word
     end)
 end)
 
+-- Runs look with the buff button against the screen's top, as a player can
+-- drag it, then puts it back.
+local function AtScreenTop(buffButton, look)
+    local saved = { buffButton:GetPoint(1) }
+    local function Put(point, relativeTo, relativePoint, x, y)
+        buffButton:ClearAllPoints()
+        buffButton:SetPoint(point, relativeTo, relativePoint, x, y)
+        buffButton:GetScript("OnDragStop")(buffButton)
+    end
+    local ok, failed = pcall(function()
+        Put("TOP", UIParent, "TOP", 0, 0)
+        look()
+    end)
+    Put(unpack(saved))
+    if not ok then error(failed, 0) end
+end
+
+-- Room under the buff button, above the resurrect button below it, for two
+-- lines of the buff button's own result.
+local function RoomBelow(buffButton, button)
+    local buffBottom, rezTop = Measure(buffButton, "GetBottom"), Measure(button, "GetTop")
+    if buffBottom and rezTop then
+        report(("LAYOUT room under the buff button: %.0f"):format(buffBottom - rezTop))
+        Expect(buffBottom - rezTop >= 27, "no room for two lines under the buff button")
+    else
+        report("LAYOUT room under the buff button: edges can't be read here")
+    end
+end
+
+-- Everyone dead out of range (#640): the button is there, its icon and words
+-- dimmed and inside it, "(out of range)" bright above it, clear of it, and
+-- nothing to cast; below the buff button, with no room above, the label is
+-- below. Once they're in range, its own re-check lights it.
+test("with the dead out of range, the resurrect button is dimmed, (out of range) above it, and lights up", function()
+    InState("resurrect dimmed", FriendlyForeverUIStates.ResurrectDimmed, function(buffButton, States)
+        local button = States.ResurrectButton()
+        Expect(button ~= nil and button:IsShown(), "the resurrect button isn't up")
+        Expect(States.ResurrectMacro() == nil,
+            "dimmed, yet it holds a macro: " .. tostring(States.ResurrectMacro()))
+        local function Alphas()
+            return ("icon %.2f, title %.2f, line %.2f"):format(button.icon:GetAlpha(), button.title:GetAlpha(),
+                button.subtitle:GetAlpha())
+        end
+        report("LAYOUT resurrect dimmed: " .. Alphas())
+        Expect(Alphas() == "icon 0.50, title 0.50, line 0.50", "not dimmed: " .. Alphas())
+        Expect(button.title:GetText() == "Resurrect " .. States.DEAD:match("^(%S+)"),
+            ("the title reads %q"):format(tostring(button.title:GetText())))
+        TextInside(button, button.title, "resurrect dimmed title", 1)
+        local inside = TextInside(button, button.subtitle, "resurrect dimmed line")
+        Expect(not inside:find("cut short", 1, true), inside .. ": the line is cut short")
+        OnScreen(button, "resurrect button (dimmed)")
+        local text = ResultLine(button, "resurrect dimmed")
+        Expect(text == "(out of range)", ("the label reads %q"):format(text))
+        local labelBottom, top = Measure(button.result, "GetBottom"), Measure(button, "GetTop")
+        if labelBottom and top then Expect(labelBottom >= top - 1, "the label isn't above the button") end
+        local bottom, buffTop = Measure(button, "GetBottom"), Measure(buffButton, "GetTop")
+        local modeTop = Measure(buffButton.mode, "GetTop")
+        if bottom and buffTop then
+            Expect(bottom >= math.max(buffTop, modeTop or buffTop) - 1,
+                "the dimmed button overlaps the buff button or its mode line")
+        end
+
+        AtScreenTop(buffButton, function()
+            Expect(button:GetPoint(1) == "TOP", "the dimmed button didn't go below the buff button")
+            Expect(ResultLine(button, "resurrect dimmed below") == "(out of range)",
+                "the label went as the button moved")
+            local labelTop, rezBottom = Measure(button.result, "GetTop"), Measure(button, "GetBottom")
+            if labelTop and rezBottom then
+                Expect(labelTop <= rezBottom + 1, "the label isn't on the side away from the buff button")
+            end
+            RoomBelow(buffButton, button)
+        end)
+
+        FriendlyForeverUIStates.ResurrectDimmed.ComeCloser()
+        report("LAYOUT resurrect in range again: " .. Alphas())
+        Expect(Alphas() == "icon 1.00, title 1.00, line 1.00", "in range, yet still dimmed: " .. Alphas())
+        Expect(States.ResurrectMacro() == "/cast [@party1,dead,nocombat] " .. States.REZ.name,
+            "in range, yet it holds " .. tostring(States.ResurrectMacro()))
+        Expect((button.result:GetText() or "") == "", "the label stayed: " .. tostring(button.result:GetText()))
+    end)
+end)
+
 -- A refused resurrection's line (#636), above the resurrect button and, with
 -- the buff button at the screen's top, below it: both within the button.
 test("with a resurrection refused for a long reason, the line by the resurrect button stays in bounds", function()
@@ -1218,28 +1300,11 @@ test("with a resurrection refused for a long reason, the line by the resurrect b
         local text = ResultLine(button, "refused resurrection above")
         Expect(text == want, ("the result line reads %q, not %q"):format(text, want))
 
-        -- The buff button against the screen's top, as a player can drag it.
-        local saved = { buffButton:GetPoint(1) }
-        local function Put(point, relativeTo, relativePoint, x, y)
-            buffButton:ClearAllPoints()
-            buffButton:SetPoint(point, relativeTo, relativePoint, x, y)
-            buffButton:GetScript("OnDragStop")(buffButton)
-        end
-        local ok, failed = pcall(function()
-            Put("TOP", UIParent, "TOP", 0, 0)
+        AtScreenTop(buffButton, function()
             Expect(button:GetPoint(1) == "TOP", "the resurrect button didn't go below the buff button")
             ResultLine(button, "refused resurrection below")
-            -- Room under the buff button for two lines of its own result.
-            local buffBottom, rezTop = Measure(buffButton, "GetBottom"), Measure(button, "GetTop")
-            if buffBottom and rezTop then
-                report(("LAYOUT room under the buff button: %.0f"):format(buffBottom - rezTop))
-                Expect(buffBottom - rezTop >= 27, "no room for two lines under the buff button")
-            else
-                report("LAYOUT room under the buff button: edges can't be read here")
-            end
+            RoomBelow(buffButton, button)
         end)
-        Put(unpack(saved))
-        if not ok then error(failed, 0) end
     end)
 end)
 

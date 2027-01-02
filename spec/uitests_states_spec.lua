@@ -698,7 +698,7 @@ describe("UI scenarios: a dead party member to resurrect (#599, #606)", function
         _G.UnitPowerMax = function(unit, kind) if unit == "player" and kind == 0 then return 4321 end end
         local spell = { GetSpellName = function() return "simulator's GetSpellName" end,
             IsSpellInRange = function() return "simulator's IsSpellInRange" end,
-            GetSpellPowerCost = function() return "simulator's GetSpellPowerCost" end }
+            IsSpellUsable = function() return "simulator's IsSpellUsable" end }
         local book = { IsSpellInSpellBook = function() return "simulator's IsSpellInSpellBook" end }
         local spellCopy, bookCopy = {}, {}
         for k, v in pairs(spell) do spellCopy[k] = v end
@@ -722,12 +722,11 @@ describe("UI scenarios: a dead party member to resurrect (#599, #606)", function
             assert.are.equal(R.name, C_Spell.GetSpellName(R.id))
             assert.is_true(C_Spell.IsSpellInRange(R.id, "party1"))
             assert.is_true(C_Spell.IsSpellInRange(R.name, "party1"))
-            assert.are.equal(R.cost, C_Spell.GetSpellPowerCost(R.id)[1].cost)
-            assert.are.equal(0, C_Spell.GetSpellPowerCost(R.id)[1].type)
+            assert.are.same({ true }, { C_Spell.IsSpellUsable(R.id) }, "castable, and not short of mana (#640)")
             -- Everything else is the simulator's.
             assert.are.equal("simulator's GetSpellName", C_Spell.GetSpellName(10938))
             assert.are.equal("simulator's IsSpellInRange", C_Spell.IsSpellInRange(R.id, "party2"))
-            assert.are.equal("simulator's GetSpellPowerCost", C_Spell.GetSpellPowerCost(10938))
+            assert.are.equal("simulator's IsSpellUsable", C_Spell.IsSpellUsable(10938))
             States.Resurrect.Undo()
             assert.is_false(db.buffBack.resurrect)
             for k, v in pairs(spellCopy) do assert.are.equal(v, spell[k], k) end
@@ -738,6 +737,18 @@ describe("UI scenarios: a dead party member to resurrect (#599, #606)", function
             db.buffBack.resurrect = "kept"
             States.Resurrect.Undo()
             assert.are.equal("kept", db.buffBack.resurrect, "a second Undo changes nothing")
+            -- Out of range (#640), until they come closer; Undo leaves the next state in range.
+            assert.are.equal(States.ResurrectDimmed, States.SHOWN.resurrectdimmed)
+            States.ResurrectDimmed.Set()
+            assert.is_false(C_Spell.IsSpellInRange(R.id, "party1"))
+            States.ResurrectDimmed.ComeCloser()
+            assert.is_true(C_Spell.IsSpellInRange(R.id, "party1"))
+            States.ResurrectDimmed.Undo()
+            States.ResurrectDimmed.Set()
+            States.ResurrectDimmed.Undo()
+            States.Resurrect.Set()
+            assert.is_true(C_Spell.IsSpellInRange(R.id, "party1"), "in range again after a dimmed state")
+            States.Resurrect.Undo()
         end)
         for name, value in pairs(saved) do _G[name] = value end
         assert.is_true(ok, tostring(err))
@@ -764,7 +775,16 @@ describe("UI scenarios: a dead party member to resurrect (#599, #606)", function
         assert.is_true(button:IsShown())
         assert.are.equal("Resurrect " .. first, button.title:GetText())
         assert.are.equal(R.name .. " on " .. States.DEAD, button.subtitle:GetText())
-        assert.are.equal("/cast [@party1,help,nocombat] " .. R.name, button:GetAttribute(States.MACRO_ATTRIBUTE))
+        assert.are.equal("/cast [@party1,dead,nocombat] " .. R.name, button:GetAttribute(States.MACRO_ATTRIBUTE))
+        -- Out of range, then closer (#640): what the dimmed scenario expects.
+        wow.state.units.party1.outOfSpellRange = true
+        ns.ResurrectButton.Refresh()
+        assert.are.equal("(out of range)", button.result:GetText())
+        assert.are.equal(0.5, button.title:GetAlpha())
+        wow.state.units.party1.outOfSpellRange = nil
+        assert.is_true(States.REZ_RECHECK_SECONDS > ns.ResurrectButton.RECHECK_SECONDS)
+        wow.advance(States.REZ_RECHECK_SECONDS)
+        assert.are.equal(1, button.title:GetAlpha())
         local buffMacro = ns.BuffButton.Frame():GetAttribute(ns.BuffButton.SECURE_ATTRIBUTE.leftButtonMacroText)
         assert.is_falsy(buffMacro and buffMacro:find(R.name, 1, true), "the buff button holds no resurrection")
         assert.is_true(#first <= 12, "a Forever first name is at most 12 letters")

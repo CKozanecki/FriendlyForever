@@ -66,7 +66,8 @@ One tab holds all of it: thanking players who buff you, offering your buff back,
 
 ## Resurrect button
 
-- **Its own button (off by default):** priests, paladins, shamans and druids get a resurrect button just above the buff button whenever someone in your party or raid is dead and in range, and you have the mana. A click casts your Resurrection, Redemption, Ancestral Spirit or Revive on them, released ones too; never a battle resurrection.
+- **Its own button (off by default):** priests, paladins, shamans and druids get a resurrect button just above the buff button whenever you're out of combat and someone in your party or raid is dead. A click casts your Resurrection, Redemption, Ancestral Spirit or Revive on them, released ones too; never a battle resurrection.
+- **Says why not:** when nobody can be resurrected yet, it's dimmed, with the reason above it, such as "(out of range)". It lights up by itself as soon as someone can be.
 - **Click only:** it has its own key in Key Bindings, unbound until you set one. Buff mode's key never resurrects, and it works with buff mode off.
 - **The right person first:** those who can resurrect others, then the tank, then everyone else, the nearest first where the game says.
 - **Stays out of the way:** never in combat, in a battleground or while you ride. Right-click dismisses it for a few seconds.

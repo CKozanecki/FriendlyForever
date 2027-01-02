@@ -1,11 +1,12 @@
--- Spec: #599, #606, #614, #622
+-- Spec: #594, #599, #600, #606, #614, #621, #622, #640
 -- The resurrect button (#606, the owner's decisions of 2026-12-10; first
 -- #599's "Resurrect with buff button"): off by default; on, a secure button
 -- of its own, just above the buff button, offers your out-of-combat
 -- resurrection spell to a dead party or raid member in range (released ones
 -- too) when you have the mana for its own cost, buff mode or not. A click or
--- its key casts it; buff mode's key never does. Never in combat, in a
--- battleground or while riding; never a battle resurrection. Those who can
+-- its key casts it; buff mode's key never does. With someone dead and nobody
+-- to resurrect now, it's there dimmed, the reason above it (#640). Never in
+-- combat, in a battleground or while riding; never a battle resurrection. Those who can
 -- resurrect first, then the tank, then everyone else, nearest first.
 local wow = require("spec.support.wow")
 local random = require("spec.support.random")
@@ -47,7 +48,7 @@ describe("The resurrect button (#606)", function()
         wow.fire("GROUP_ROSTER_UPDATE")
         wow.advance(0)
     end
-    local function rezMacro(unit, spell) return "/cast [@" .. unit .. ",help,nocombat] " .. (spell or "Resurrection") end
+    local function rezMacro(unit, spell) return "/cast [@" .. unit .. ",dead,nocombat] " .. (spell or "Resurrection") end
     -- A click on the resurrect button: the cast it made, if any.
     local function press()
         local before = #wow.casts
@@ -58,6 +59,23 @@ describe("The resurrect button (#606)", function()
         for _, line in ipairs(ns.ResurrectButton.StatusLines()) do
             local text = line:match("^resurrect last result: (.*)$")
             if text then return text end
+        end
+    end
+    -- There, with nothing to cast, the reason above it (#640).
+    local function dimmed(label, what)
+        assert.is_nil(ns.ResurrectButton.Armed(), what)
+        assert.is_nil(macro(), what)
+        assert.is_true(button:IsShown(), what)
+        assert.are.equal("(" .. label .. ")", button.result:GetText(), what)
+        for _, part in ipairs({ "icon", "title", "subtitle" }) do
+            assert.are.equal(ns.ResurrectButton.DIMMED_ALPHA, button[part]:GetAlpha(), part)
+        end
+    end
+    local function lit(unit, what)
+        assert.are.equal(rezMacro(unit, ns.Resurrect.Spell().name), macro(), what)
+        assert.is_true(button:IsShown(), what)
+        for _, part in ipairs({ "icon", "title", "subtitle" }) do
+            assert.are.equal(1, button[part]:GetAlpha(), part)
         end
     end
     local function rezCasts()
@@ -102,7 +120,7 @@ describe("The resurrect button (#606)", function()
             refresh()
             assert.is_nil(macro())
             wow.advance(ns.ResurrectButton.RESULT_SHOWN_SECONDS + 1)
-            assert.is_false(button:IsShown(), "gone once its result has shown")
+            dimmed("waiting for them to accept", "once its result has shown (#640)")
             wow.acceptResurrect("party2")
             wow.advance(0)
             assert.is_false(button:IsShown())
@@ -456,10 +474,11 @@ describe("The resurrect button (#606)", function()
             assert.is_nil(macro(), "not offered again inside the accept window")
         end)
 
-        it("a refusal about you (not about them) holds nobody: they're still offered", function()
+        it("a refusal about you (not about them) holds nobody: they're still offered, and first", function()
             boot()
-            group("party", { "Ann-Vale" })
+            group("party", { "Ann-Vale", "Bob-Reed" })
             wow.killUnit("party1")
+            wow.killUnit("party2")
             wow.advance(0)
             wow.state.castFailures["Ann-Vale"] = "You can't do that right now."
             press()
@@ -503,6 +522,31 @@ describe("The resurrect button (#606)", function()
             assert.is_true(button:IsShown())
         end)
 
+        -- #594: in retail, UnitOnTaxi still says no as PLAYER_CONTROL_LOST
+        -- fires at takeoff, and may still say yes at PLAYER_CONTROL_GAINED.
+        it("an event that comes before the game's answer changes: a click before the next look casts nothing, and the "
+            .. "re-check hides it, and brings it back (#594)", function()
+            deadAnn()
+            for _, case in ipairs({
+                { "onTaxi", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED" },
+                { "mounted", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_MOUNT_DISPLAY_CHANGED" },
+            }) do
+                wow.fire(case[2]) -- still on foot, as the game tells it
+                wow.advance(0)
+                assert.is_true(button:IsShown(), case[1])
+                wow.state[case[1]] = true
+                assert.is_nil(press(), case[1] .. ": a click before the re-check casts nothing")
+                wow.advance(ns.ResurrectButton.RECHECK_SECONDS + 0.1)
+                assert.is_false(button:IsShown(), case[1] .. ": hidden on the re-check")
+                wow.fire(case[3]) -- still riding, as the game tells it
+                wow.advance(0)
+                assert.is_false(button:IsShown(), case[1])
+                wow.state[case[1]] = false
+                wow.advance(ns.ResurrectButton.RECHECK_SECONDS + 0.1)
+                assert.is_true(button:IsShown(), case[1] .. ": back on the re-check")
+            end
+        end)
+
         it("into a battleground's preparation phase, buffing there on (ZONE_CHANGED_NEW_AREA): hidden", function()
             deadAnn()
             ns.db.buffBack.bgPrepBuff = true
@@ -515,12 +559,16 @@ describe("The resurrect button (#606)", function()
             assert.is_false(button:IsShown())
         end)
 
-        it("someone else's resurrection on its way (INCOMING_RESURRECT_CHANGED): the next, or hidden", function()
+        it("someone else's resurrection on its way (INCOMING_RESURRECT_CHANGED): dimmed, or the next (#640)", function()
             deadAnn()
             wow.state.units.party1.incomingRez = true
             wow.fire("INCOMING_RESURRECT_CHANGED", "party1")
             wow.advance(0)
-            assert.is_false(button:IsShown())
+            dimmed("already being resurrected")
+            wow.state.units.party2.dead = true
+            wow.fire("INCOMING_RESURRECT_CHANGED", "party1")
+            wow.advance(0)
+            lit("party2")
         end)
 
         it("the spell learned (SPELLS_CHANGED, through the buff button's refresh): shown", function()
@@ -581,12 +629,6 @@ describe("The resurrect button (#606)", function()
             wow.flightPath(false)
             refresh()
             assert.are.equal(rezMacro("party1"), macro())
-        end)
-
-        it("with nobody in range", function()
-            deadAnn()
-            wow.state.units.party1.outOfSpellRange = true
-            never("out of range")
         end)
 
         it("the mouse wheel never resurrects, and the buff button never offers it, buff mode on", function()
@@ -678,15 +720,16 @@ describe("The resurrect button (#606)", function()
             assert.are.equal("Bob-Reed", press().target)
         end)
 
-        it("a slot the game won't say isn't you is passed over", function()
+        it("a dead slot the game won't say isn't you is someone else, since you're alive (#640)", function()
             boot()
             group("raid", { "Ann-Vale", "Bob-Reed" })
             wow.state.units.raid2.dead = true
             local was = _G.UnitIsUnit
             _G.UnitIsUnit = function(a, b) if a == "raid2" then return wow.secret(false) end return was(a, b) end
-            assert.is_nil(ns.Resurrect.Next())
+            assert.are.equal("raid2", ns.Resurrect.Next().unit)
+            wow.state.units.player.dead = true -- your own slot is dead with you
             _G.UnitIsUnit = was
-            assert.is_truthy(ns.Resurrect.Next())
+            assert.is_nil(ns.Resurrect.Next())
         end)
     end)
 
@@ -700,7 +743,7 @@ describe("The resurrect button (#606)", function()
         local function notOffered(what)
             refresh()
             local text = macro()
-            assert.is_falsy(text and text:find("help,nocombat", 1, true), what)
+            assert.is_falsy(text and text:find("dead,nocombat", 1, true), what)
             assert.is_nil(ns.Resurrect.Next(), what)
         end
 
@@ -754,52 +797,58 @@ describe("The resurrect button (#606)", function()
             assert.are.equal(rezMacro("party1"), macro(), "exactly the cost")
         end)
 
-        it("when your mana or the spell's cost can't be read", function()
+        -- #640: on Forever your mana is always a secret value, so the button
+        -- that waited for a plain number never showed. #621: a free spell's
+        -- cost may be no list at all. Neither is read now.
+        it("your mana, a secret as on Forever, and a cost that can't be read hide nobody (#640, #621)", function()
             deadAnn()
-            wow.state.selfSecrets.mana = true
-            notOffered("mana a secret")
-            wow.state.selfSecrets.mana = nil
-            wow.state.selfSecrets.cost = true
-            notOffered("cost a secret")
-            wow.state.selfSecrets.cost = nil
-            wow.state.costError = true
-            notOffered("cost errors")
-            wow.state.costError = nil
-            -- #614: any entry that can't be read, or no list at all, refuses.
-            local readable = _G.C_Spell.GetSpellPowerCost
+            assert.is_true(_G.issecretvalue(UnitPower("player", 0)), "the client keeps your mana from addons")
+            lit("party1", "mana a secret")
+            _G.UnitPower = function() error("your mana is never asked for") end
             for what, answer in pairs({
                 ["no list"] = function() return nil end,
                 ["a secret list"] = function() return wow.secret({}) end,
-                ["a list that isn't one"] = function() return "free" end,
-                ["a secret entry"] = function() return { wow.secret({ type = 0, cost = 0 }) } end,
-                ["an entry that isn't one"] = function() return { "MANA" } end,
-                ["a secret kind"] = function() return { { type = wow.secret(0), cost = 0 } } end,
                 ["a secret cost"] = function() return { { type = 0, cost = wow.secret(0) } } end,
-                ["a secret cost on an entry that isn't mana"] = function()
-                    return { { type = 3, cost = wow.secret(10) } }
-                end,
-                ["a cost that isn't a number"] = function() return { { type = 0, cost = "0" } } end,
-                ["a negative cost"] = function() return { { type = 0, cost = -1 } } end,
-                ["a cost that is NaN"] = function() return { { type = 0, cost = 0 / 0 } } end,
-                ["an unreadable entry before a free one"] = function()
-                    return { { type = wow.secret(3), cost = 10 }, { type = 0, cost = 0 } }
-                end,
+                ["an error"] = function() error("no cost") end,
             }) do
                 _G.C_Spell.GetSpellPowerCost = answer
-                notOffered(what)
+                refresh()
+                lit("party1", what)
             end
-            _G.C_Spell.GetSpellPowerCost = readable
+        end)
+
+        it("only the game's plain word that you're short of mana counts (IsSpellUsable's second answer)", function()
+            deadAnn()
+            local asked
+            for what, case in pairs({
+                ["usable"] = { function() return true, false end, true },
+                ["not usable, mana not named"] = { function() return false, false end, true },
+                ["short"] = { function(id) asked = id return false, true end, false },
+                ["a secret"] = { function() return wow.secret(false), wow.secret(true) end, true },
+                ["nothing"] = { function() return nil end, true },
+                ["an error"] = { function() error("no answer") end, true },
+            }) do
+                _G.C_Spell.IsSpellUsable = case[1]
+                refresh()
+                if case[2] then lit("party1", what) else dimmed("not enough mana", what) end
+            end
+            assert.are.equal(REZ.PRIEST, asked, "asked of the rank the cast uses")
+            _G.C_Spell.IsSpellUsable = nil
+            _G.IsUsableSpell = function() return false, true end
             refresh()
-            assert.are.equal(rezMacro("party1"), macro())
+            dimmed("not enough mana", "the older function")
+            _G.IsUsableSpell = nil
+            refresh()
+            lit("party1", "neither function")
         end)
 
         -- #614: The Quick and the Dead (a Legacy perk) makes your spells free
         -- for a minute or two after you're resurrected. However the game says
-        -- so (no mana entry, or one of 0), the resurrection is offered with
+        -- so (no list at all, #621; no mana entry, or one of 0), the resurrection is offered with
         -- no mana at all, and casts.
-        it("in a free window, with no mana entry or a mana entry of 0, with no mana: offered, and it casts (#614)",
+        it("in a free window, whatever form its cost takes, with no mana: offered, and it casts (#614, #621)",
             function()
-                for _, form in ipairs({ "empty", "zero" }) do
+                for _, form in ipairs({ "nil", "empty", "zero" }) do
                     deadAnn({ mana = 0 })
                     wow.state.freeSpells = form
                     refresh()
@@ -813,16 +862,6 @@ describe("The resurrect button (#606)", function()
                 end
             end)
 
-        it("a readable list with no mana entry is free, whatever else it holds (#614)", function()
-            deadAnn({ mana = 0 })
-            wow.state.costs = { [REZ.PRIEST] = { { type = 3, name = "ENERGY", cost = 10 } } }
-            refresh()
-            assert.are.equal(rezMacro("party1"), macro(), "an entry that isn't mana")
-            wow.state.costs = { [REZ.PRIEST] = {} }
-            refresh()
-            assert.are.equal(rezMacro("party1"), macro(), "an empty list")
-        end)
-
         it("outside the free window, its mana cost is checked as before (#614)", function()
             local cost = wow.RESURRECT[REZ.PRIEST].cost
             deadAnn({ mana = cost - 1 })
@@ -833,13 +872,11 @@ describe("The resurrect button (#606)", function()
             notOffered("the window over: one short again")
         end)
 
-        it("out of range, or when the game won't say", function()
+        it("out of range: nothing to cast", function()
             deadAnn()
             wow.state.units.party1.outOfSpellRange = true
             notOffered("out of range")
-            wow.state.units.party1.outOfSpellRange = nil
-            wow.state.units.party1.spellRangeUnknown = true
-            notOffered("range unknown")
+            dimmed("out of range")
         end)
 
         it("while riding: no button; offered once you dismount", function()
@@ -870,16 +907,22 @@ describe("The resurrect button (#606)", function()
             wow.SPELL_NAMES[REZ.PRIEST] = was
         end)
 
-        it("on someone with a resurrection already on its way, or when that can't be read", function()
+        it("on someone with a resurrection already on its way; no answer to that is no reason (#640)", function()
             deadAnn()
             wow.state.units.party1.incomingRez = true
             notOffered("pending")
+            dimmed("already being resurrected")
             wow.state.units.party1.incomingRez = nil
+            assert.is_nil(UnitHasIncomingResurrection("party1"), "no is a nil in the game")
+            refresh()
+            lit("party1", "none")
             wow.state.units.party1.secrets = { incomingRez = true }
-            notOffered("a secret")
+            refresh()
+            lit("party1", "a secret")
             wow.state.units.party1.secrets = nil
             wow.state.noIncomingRezApi = true
-            notOffered("no such API")
+            refresh()
+            lit("party1", "no such API")
         end)
 
         it("on the living, a hunter feigning death, someone offline, or a name that can't be read", function()
@@ -890,61 +933,85 @@ describe("The resurrect button (#606)", function()
             _G.UnitIsDeadOrGhost = was
             wow.state.units.party1.dead = false
             notOffered("alive")
+            assert.is_false(button:IsShown(), "alive")
             wow.state.units.party1.feigning = true
             notOffered("feigning")
+            assert.is_false(button:IsShown(), "feigning is no death (#640)")
             wow.state.feignError = true
             wow.state.units.party1.feigning = nil
             wow.state.units.party1.dead = true
-            notOffered("feigning can't be read")
+            refresh()
+            lit("party1", "feigning can't be read (#640)")
             wow.state.feignError = nil
             wow.state.units.party1.offline = true
             notOffered("offline")
+            dimmed("offline")
             wow.state.units.party1.offline = nil
             wow.state.units.party1.nameLoading = true
             notOffered("name loading")
+            dimmed("name not loaded yet")
+            assert.are.equal("Resurrect a group member", button.title:GetText())
         end)
 
-        it("while you're dead, casting, or flagged rules forbid it", function()
+        it("while you're dead, casting, or flagged rules forbid it; only a plain yes counts for the first two (#640)",
+            function()
             deadAnn()
             wow.state.units.player.dead = true
             notOffered("you're dead")
+            assert.is_false(button:IsShown(), "hidden while you're dead")
             wow.state.units.player.dead = false
             local was = _G.UnitIsDeadOrGhost
             _G.UnitIsDeadOrGhost = function(unit) if unit == "player" then return wow.secret(false) end return was(unit) end
-            notOffered("whether you're dead can't be read")
+            refresh()
+            lit("party1", "whether you're dead can't be read")
             _G.UnitIsDeadOrGhost = was
             wow.state.casting = { name = "Heal", id = 6064, guid = "x" }
             notOffered("casting")
+            dimmed("you're casting")
             wow.state.casting = nil
             wow.state.castingInfoError = true
-            notOffered("casting can't be read")
+            refresh()
+            lit("party1", "casting can't be read")
             wow.state.castingInfoError = nil
             wow.state.units.party1.pvp = true
             notOffered("flagged for PvP, you aren't")
+            dimmed("flagged for PvP")
             wow.state.units.party1.pvp = nil
             wow.state.units.party1.secrets = { pvp = true }
             notOffered("their PvP flag can't be read")
             wow.state.units.party1.secrets = { offline = true }
-            notOffered("whether they're online can't be read")
+            refresh()
+            lit("party1", "whether they're online can't be read")
             wow.state.units.party1.secrets = nil
             wow.state.casting = { name = "Heal", id = 6064, guid = "x" }
             wow.state.selfSecrets.casting = true
-            notOffered("what you're casting can't be read")
+            notOffered("what you're casting can't be read: still a cast")
             wow.state.casting, wow.state.selfSecrets.casting = nil, nil
             refresh()
             assert.are.equal(rezMacro("party1"), macro(), "offered again once all can be read")
         end)
 
-        it("a refusal about them holds them a moment, and says why", function()
+        it("a refusal about them puts them last a moment, and says why; alone, they're tried again at once (#640)",
+            function()
             deadAnn()
             wow.state.castFailures["Ann-Vale"] = wow.OUT_OF_RANGE_ERROR
             press()
             assert.are.equal("Couldn't resurrect Ann Vale: Out of range.", lastResult())
-            notOffered("held back")
-            wow.state.castFailures["Ann-Vale"] = nil
-            wow.advance(ns.Resurrect.HELD_BACK_SECONDS + 1)
             refresh()
-            assert.are.equal(rezMacro("party1"), macro(), "offered again after the hold")
+            lit("party1", "nobody else: still there to press")
+            wow.state.units.party2.dead = true
+            refresh()
+            lit("party2", "someone else first")
+            wow.state.castFailures["Bob-Reed"] = wow.LINE_OF_SIGHT_ERROR
+            wow.advance(1)
+            press()
+            lit("party1", "both refused: the longest ago first")
+            wow.state.castFailures = {}
+            assert.are.equal("Ann-Vale", press().target)
+            wow.declineResurrect("party1")
+            wow.advance(ns.Resurrect.HELD_BACK_SECONDS + ns.Resurrect.ACCEPT_SECONDS + 1)
+            refresh()
+            lit("party1", "the group's order again after the hold")
         end)
 
         it("a press the game casts nothing for holds them a moment, and the next press tries the next", function()
@@ -980,6 +1047,91 @@ describe("The resurrect button (#606)", function()
             assert.are.equal(rezMacro("party1"), macro(), "offered again once the window is over")
         end)
 
+        -- #600: facts research couldn't settle. The button must be safe, and
+        -- still useful, whichever way each turns out.
+        it("holds them after yours lands, and no longer, whether the game shows it on its way until they answer "
+            .. "or only while it's cast (#600)", function()
+            for _, stays in ipairs({ false, true }) do
+                local what = stays and "until they answer" or "only while it's cast"
+                deadAnn()
+                wow.state.rezStaysIncoming = stays
+                press()
+                wow.advance(wow.RESURRECT_CAST_SECONDS + ns.ResurrectButton.RESULT_SHOWN_SECONDS + 1)
+                assert.are.equal(stays, UnitHasIncomingResurrection("party1") == true, what)
+                refresh()
+                dimmed("waiting for them to accept", what)
+                wow.advance(ns.Resurrect.ACCEPT_SECONDS - ns.ResurrectButton.RESULT_SHOWN_SECONDS - 2)
+                notOffered(what .. ": still inside the minute")
+                wow.declineResurrect("party1")
+                wow.advance(2)
+                refresh()
+                lit("party1", what .. ": offered again after it")
+            end
+        end)
+
+        it("a released player: the range answer decides, the distance only the order, and a cast the game refuses or "
+            .. "ignores moves on to the next (#600)", function()
+            deadAnn()
+            wow.state.units.party2.dead = true
+            local ann = wow.state.units.party1
+            wow.releaseSpirit("party1")
+            for _, far in ipairs({ 5, 4000, false }) do -- measured to the corpse, to the ghost, or not at all
+                ann.distance = far or nil
+                ann.outOfSpellRange = true
+                refresh()
+                lit("party2", "Ann not in range: Bob")
+                ann.outOfSpellRange = nil
+                local offers, seen = {}, {}
+                ns.Resurrect.Next(offers)
+                for _, offer in ipairs(offers) do seen[offer.unit] = true end
+                assert.are.same({ party1 = true, party2 = true }, seen, "in range: both, at " .. tostring(far))
+            end
+            ann.distance = 5
+            refresh()
+            lit("party1")
+            wow.state.castFailures["Ann-Vale"] = "Invalid target."
+            assert.are.equal("Invalid target.", press().failed)
+            wow.state.castFailures["Ann-Vale"] = nil
+            refresh()
+            lit("party2", "refused: Bob next")
+            wow.advance(ns.Resurrect.HELD_BACK_SECONDS + 1)
+            refresh()
+            lit("party1")
+            local was = wow.runMacro
+            wow.runMacro = function() end
+            press()
+            wow.runMacro = was
+            wow.advance(ns.ResurrectButton.ANSWER_SECONDS + 1)
+            refresh()
+            lit("party2", "nothing cast: Bob next")
+        end)
+
+        it("a hunter feigning death is never offered, whether the game calls them dead or not (#600)", function()
+            deadAnn()
+            local ann = wow.state.units.party1
+            ann.dead, ann.feigning = false, true
+            assert.is_true(UnitIsDeadOrGhost("party1"), "reads as dead")
+            notOffered("reads as dead")
+            local was = _G.UnitIsDeadOrGhost
+            _G.UnitIsDeadOrGhost = function(unit) if unit == "party1" then return false end return was(unit) end
+            notOffered("reads as alive")
+            _G.UnitIsDeadOrGhost = was
+        end)
+
+        -- BadRotations' author saw IsSpellUsable say yes without the mana.
+        it("the game wrongly saying you have the mana: a press is refused, says so, and stays there to try (#621)",
+            function()
+            deadAnn({ mana = 0 })
+            _G.C_Spell.IsSpellUsable = function() return true, false end
+            refresh()
+            lit("party1")
+            assert.are.equal(wow.NO_MANA_ERROR, press().failed)
+            assert.are.equal("Couldn't resurrect Ann Vale: " .. wow.NO_MANA_ERROR .. ".",
+                (lastResult():gsub("%.?$", ".")))
+            lit("party1")
+            assert.are.equal(0, #wow.landed)
+        end)
+
         it("a second death after they accepted, or after a refusal, is offered at once (white)", function()
             deadAnn()
             press()
@@ -994,10 +1146,10 @@ describe("The resurrect button (#606)", function()
             wow.state.castFailures["Ann-Vale"] = wow.OUT_OF_RANGE_ERROR
             press()
             wow.state.castFailures["Ann-Vale"] = nil
-            notOffered("held back")
             wow.acceptResurrect("party1")
             refresh()
             wow.killUnit("party1")
+            wow.state.units.party2.dead = true
             refresh()
             assert.are.equal(rezMacro("party1"), macro(), "a new death, inside the hold")
         end)
@@ -1017,7 +1169,7 @@ describe("The resurrect button (#606)", function()
         it("its macro takes only a group slot and a safe spell name", function()
             boot()
             local M = ns.Resurrect.Macro
-            assert.are.equal("/cast [@raid40,help,nocombat] Revive", M("raid40", "Revive"))
+            assert.are.equal("/cast [@raid40,dead,nocombat] Revive", M("raid40", "Revive"))
             for _, bad in ipairs({ "player", "target", "party5", "party0", "raid41", "raid0", "raid1;x", "party1 " }) do
                 assert.is_nil(M(bad, "Resurrection"), bad)
             end
@@ -1026,6 +1178,549 @@ describe("The resurrect button (#606)", function()
         end)
     end)
 
+
+    -- #640 (the owner): "It should be appearing on the screen when there are
+    -- dead people and we are out of combat, and then allowing me to just click
+    -- and have it auto-rez. if its not appearing cause of range then it should
+    -- appear and be dimmed and say (out of range) above."
+    describe("there whenever someone is dead, out of combat (#640)", function()
+        local function chatLines(from, text)
+            local n = 0
+            for i = from + 1, #wow.printed do
+                if wow.printed[i]:find(text, 1, true) then n = n + 1 end
+            end
+            return n
+        end
+
+        for _, case in ipairs({
+            { "party", "party1", false }, { "party", "party1", true },
+            { "raid", "raid2", false }, { "raid", "raid2", true },
+        }) do
+            local kind, unit, released = case[1], case[2], case[3]
+            it("a " .. kind .. " member in range, " .. (released and "released" or "not released")
+                .. ": lit, and a press casts the regular resurrection (black)", function()
+                for class, id in pairs(REZ) do
+                    boot({ class = class, known = { [id] = true, [REBIRTH] = class == "DRUID" or nil } })
+                    group(kind, { "Ann-Vale", "Bob-Reed" })
+                    wow.killUnit(unit, { ghost = released })
+                    wow.state.units[unit].ghostNoHelp = true -- a macro's [help] may not hold for a ghost
+                    wow.advance(0)
+                    lit(unit, class)
+                    assert.are.equal(released, button.subtitle:GetText():find("(released)", 1, true) ~= nil)
+                    local cast = press()
+                    assert.are.equal(id, cast.id, class .. ": the regular one, never Rebirth")
+                    assert.is_nil(cast.failed)
+                    assert.is_nil(cast.battle)
+                    wow.advance(wow.RESURRECT_CAST_SECONDS + 1)
+                    assert.are.equal(1, #wow.landed, class)
+                end
+            end)
+        end
+
+        it("everyone dead out of range: dimmed, \"(out of range)\" above it; lit within the re-check, with no event, "
+            .. "once one is in range, and dimmed again once they're not (black)", function()
+            boot()
+            group("raid", { "Ann-Vale", "Bob-Reed" })
+            for _, unit in ipairs({ "raid1", "raid2" }) do
+                wow.state.units[unit].outOfSpellRange = true
+                wow.killUnit(unit)
+            end
+            wow.advance(0)
+            dimmed("out of range")
+            assert.are.equal("Resurrect Ann", button.title:GetText())
+            assert.are.equal("Resurrection on Ann Vale", button.subtitle:GetText())
+            local point, relativeTo, relativePoint = button.result:GetPoint(1)
+            assert.are.same({ "BOTTOM", "TOP" }, { point:match("^BOTTOM"), relativePoint:match("^TOP") }, "above it")
+            assert.are.equal(button, relativeTo)
+            assert.is_nil(press(), "nothing to cast")
+            wow.advance(ns.ResurrectButton.RESULT_SHOWN_SECONDS + ns.ResurrectButton.RECHECK_SECONDS + 1)
+            dimmed("out of range", "the label back once the press's answer has shown")
+            wow.state.units.raid2.outOfSpellRange = nil
+            wow.advance(ns.ResurrectButton.RECHECK_SECONDS)
+            lit("raid2")
+            assert.are.equal("", button.result:GetText())
+            wow.state.units.raid2.outOfSpellRange = true
+            wow.advance(ns.ResurrectButton.RECHECK_SECONDS)
+            dimmed("out of range")
+        end)
+
+        it("a death the game sends no event for is found by the re-check, however late (white)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.advance(120)
+            assert.is_false(button:IsShown())
+            wow.state.units.party1.dead = true
+            wow.advance(ns.ResurrectButton.RECHECK_SECONDS)
+            lit("party1")
+        end)
+
+        it("looks again only in a group, with the spell and the setting on (white)", function()
+            boot()
+            assert.is_false(ns.Resurrect.Watching(), "alone")
+            group("party", { "Ann-Vale" })
+            assert.is_true(ns.Resurrect.Watching())
+            local was = _G.IsInGroup
+            _G.IsInGroup = function() return wow.secret(true) end
+            assert.is_true(ns.Resurrect.Watching(), "no plain no")
+            _G.IsInGroup = was
+            wow.state.knownSpells = {}
+            assert.is_false(ns.Resurrect.Watching(), "no spell")
+            wow.state.knownSpells = { [REZ.PRIEST] = true }
+            ns.db.buffBack.resurrect = false
+            assert.is_false(ns.Resurrect.Watching(), "off")
+        end)
+
+        it("the group kind unreadable: its slots are still read (black)", function()
+            for _, kind in ipairs({ "party", "raid" }) do
+                boot()
+                group(kind, { "Ann-Vale" })
+                local unit = kind .. "1"
+                wow.killUnit(unit)
+                _G.IsInRaid = function() return wow.secret(true) end
+                _G.IsInGroup = function() return wow.secret(true) end
+                refresh()
+                lit(unit, kind)
+            end
+        end)
+
+        it("no answer on range is not out of range: lit, after those plainly in range (white)", function()
+            boot()
+            group("party", { "Ann-Vale", "Bob-Reed" })
+            wow.state.units.party1.spellRangeUnknown = true
+            wow.killUnit("party1")
+            wow.advance(0)
+            lit("party1")
+            wow.killUnit("party2")
+            wow.advance(0)
+            lit("party2", "known to be in range first")
+            wow.state.units.party1.class = "PRIEST"
+            refresh()
+            lit("party2", "before the owner's order")
+        end)
+
+        it("range by the spell's name when its ID gives none; with neither, a body plainly out of view is out of "
+            .. "range, a released player's isn't judged by their ghost (white)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            local byName = false
+            _G.C_Spell.IsSpellInRange = function(spell)
+                if spell == "Resurrection" then return byName end
+                return nil
+            end
+            refresh()
+            dimmed("out of range", "by name")
+            byName = true
+            refresh()
+            lit("party1", "by name")
+            byName = nil
+            refresh()
+            lit("party1", "in view")
+            _G.UnitIsVisible = function() return false end
+            refresh()
+            dimmed("out of range", "out of view")
+            wow.releaseSpirit("party1")
+            refresh()
+            lit("party1", "released")
+            _G.UnitIsVisible = function() return wow.secret(false) end
+            wow.state.units.party1.ghost = nil
+            refresh()
+            lit("party1", "whether they're in view unreadable")
+        end)
+
+        it("the spell's own yes stands, whatever is in view (white)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            _G.UnitIsVisible = function() return false end
+            refresh()
+            lit("party1")
+        end)
+
+        it("flagged for PvP as they are: lit (white)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.state.units.party1.pvp = true
+            wow.killUnit("party1")
+            wow.advance(0)
+            dimmed("flagged for PvP")
+            wow.state.pvp = true
+            refresh()
+            lit("party1")
+        end)
+
+        it("every slot of a raid of 40, an empty first one too; never an empty slot, your own, or a group you've "
+            .. "left (black)", function()
+            boot()
+            local names = {}
+            for i = 1, 40 do names[i] = ("Aa%s-Vale"):format(string.char(96 + math.ceil(i / 2), 97 + i % 2)) end
+            group("raid", names)
+            wow.killUnit("raid40")
+            wow.advance(0)
+            lit("raid40")
+            wow.state.units.raid1 = nil
+            refresh()
+            lit("raid40", "the first slot empty")
+            local exists, dead = _G.UnitExists, _G.UnitIsDeadOrGhost
+            _G.UnitExists = function(unit) if unit == "raid40" then return false end return exists(unit) end
+            refresh()
+            assert.is_false(button:IsShown(), "no such slot")
+            _G.UnitExists = exists
+
+            group("raid", { "Ann-Vale" })
+            wow.state.units.player.dead = true -- raid2 is you
+            _G.UnitIsDeadOrGhost = function(unit)
+                if unit == "player" then return wow.secret(true) end
+                return dead(unit)
+            end
+            refresh()
+            assert.is_false(button:IsShown(), "only your own slot is dead")
+            _G.UnitIsDeadOrGhost = dead
+            wow.state.units.player.dead = nil
+
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            _G.IsInGroup = function() return false end
+            refresh()
+            assert.is_false(button:IsShown(), "no group")
+        end)
+
+        it("a refused member is last for 10 seconds, then in the group's order again (white)", function()
+            boot()
+            group("party", { "Ann-Vale", "Bob-Reed" })
+            wow.killUnit("party1")
+            wow.killUnit("party2")
+            wow.state.castFailures["Ann-Vale"] = wow.LINE_OF_SIGHT_ERROR
+            wow.advance(0)
+            press()
+            lit("party2")
+            wow.advance(ns.Resurrect.HELD_BACK_SECONDS - 1)
+            refresh()
+            lit("party2")
+            wow.advance(1)
+            refresh()
+            lit("party1")
+        end)
+
+        it("one label: the first that holds for anyone, and whoever it's about; anyone who can have it lights it "
+            .. "(white)", function()
+            boot()
+            group("party", { "Ann-Vale", "Bob-Reed", "Cid-Rock", "Dot-Fern" })
+            local u = wow.state.units
+            u.party1.offline, u.party2.incomingRez, u.party3.pvp, u.party4.outOfSpellRange = true, true, true, true
+            for i = 1, 4 do wow.killUnit("party" .. i) end
+            wow.advance(0)
+            for _, step in ipairs({ { "out of range", "Dot", "party4" }, { "flagged for PvP", "Cid", "party3" },
+                { "already being resurrected", "Bob", "party2" }, { "offline", "Ann", "party1" } }) do
+                dimmed(step[1])
+                assert.are.equal("Resurrect " .. step[2], button.title:GetText())
+                u[step[3]].dead = false
+                refresh()
+            end
+            assert.is_false(button:IsShown(), "nobody dead")
+            u.party1.dead, u.party4.dead, u.party3.dead, u.party3.pvp = true, true, true, nil
+            refresh()
+            lit("party3")
+        end)
+
+        it("not enough mana or casting: named only when someone could be resurrected otherwise (white)", function()
+            boot({ mana = 0 })
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            dimmed("not enough mana")
+            wow.state.units.party1.outOfSpellRange = true
+            refresh()
+            dimmed("out of range")
+            wow.state.units.party1.outOfSpellRange = nil
+            wow.state.casting = { name = "Heal", id = 6064, guid = "x" }
+            refresh()
+            dimmed("you're casting")
+            local out = {}
+            ns.Resurrect.Next(out)
+            assert.are.same({}, out, "nobody offered meanwhile")
+            wow.state.casting = nil
+            wow.state.mana = 5000
+            wow.advance(ns.ResurrectButton.RECHECK_SECONDS)
+            lit("party1", "mana back: lit by the re-check")
+        end)
+
+        it("a press while dimmed looks again first: it casts if someone has just come into range (black)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.state.units.party1.outOfSpellRange = true
+            wow.killUnit("party1")
+            wow.advance(0)
+            dimmed("out of range")
+            wow.state.units.party1.outOfSpellRange = nil
+            assert.are.equal("Ann-Vale", press().target)
+        end)
+
+        it("still dimmed, a press casts nothing and says why not above it, once a press, never in chat (black)",
+            function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.state.bindings["F7"] = BINDING
+            wow.state.units.party1.outOfSpellRange = true
+            wow.killUnit("party1")
+            wow.advance(0)
+            local said, was = 0, ns.Diag.LogFolded
+            ns.Diag.LogFolded = function(kind, key, form, text, ...)
+                if kind == "result" and tostring(text):find("Can't resurrect", 1, true) then said = said + 1 end
+                return was(kind, key, form, text, ...)
+            end
+            local before = #wow.printed
+            for i, go in ipairs({ function() wow.press(button, "LeftButton") end, function() wow.pressKey("F7") end,
+                function() button:GetScript("PreClick")(button, "LeftButton", false) end,
+                function() button:GetScript("PreClick")(button, "LeftButton", true) end }) do
+                wow.advance(ns.ResurrectButton.RESULT_SHOWN_SECONDS + ns.ResurrectButton.RECHECK_SECONDS)
+                dimmed("out of range", "the last answer gone")
+                go()
+                assert.are.equal(i, said, "once a press, both halves of it")
+                assert.are.equal("Can't resurrect Ann Vale: out of range.", button.result:GetText())
+            end
+            button:GetScript("PreClick")(button, "RightButton", true)
+            assert.are.equal(4, said, "only a left press")
+            ns.Diag.LogFolded = was
+            assert.are.equal(before, #wow.printed, "nothing in chat")
+            assert.are.equal(0, #wow.casts)
+        end)
+
+        it("refused over and over, one or two of them: each reason is in chat once (black)", function()
+            for _, both in ipairs({ false, true }) do
+                boot()
+                group("party", { "Ann-Vale", "Bob-Reed" })
+                wow.killUnit("party1")
+                if both then wow.killUnit("party2") end
+                wow.advance(0)
+                wow.state.castFailures = { ["Ann-Vale"] = wow.LINE_OF_SIGHT_ERROR, ["Bob-Reed"] = wow.LINE_OF_SIGHT_ERROR }
+                local before = #wow.printed
+                for _ = 1, 12 do
+                    assert.is_truthy(press(), "still there to press")
+                    wow.advance(1)
+                end
+                assert.are.equal(1, chatLines(before, "Couldn't resurrect Ann Vale"))
+                assert.are.equal(both and 1 or 0, chatLines(before, "Couldn't resurrect Bob Reed"))
+                -- After a pause, it's news again.
+                wow.advance(ns.ResurrectButton.RESULT_SHOWN_SECONDS + 1)
+                press()
+                press()
+                assert.are.equal(2, chatLines(before, "Couldn't resurrect Ann Vale"))
+            end
+        end)
+
+        it("any refusal that names the target puts them last; one about you, nobody (black)", function()
+            for text, last in pairs({ ["Target has a resurrection pending"] = true,
+                ["Target cannot be resurrected"] = true, ["Target is alive"] = true,
+                ["Target must be in this instance"] = true, ["Your vision of the target is obscured"] = true,
+                ["|cffff0000Target cannot be resurrected|r."] = true,
+                ["Can't do that while moving"] = false, ["Targeting is off"] = false }) do
+                boot()
+                group("party", { "Ann-Vale", "Bob-Reed" })
+                wow.killUnit("party1")
+                wow.killUnit("party2")
+                wow.advance(0)
+                wow.state.castFailures["Ann-Vale"] = text
+                assert.are.equal("Ann-Vale", press().target)
+                refresh()
+                lit(last and "party2" or "party1", text)
+            end
+        end)
+
+        it("clicked every second or two while the game casts nothing: each click tries the next (black)", function()
+            boot()
+            group("party", { "Ann-Vale", "Bob-Reed" })
+            wow.killUnit("party1")
+            wow.killUnit("party2")
+            wow.advance(0)
+            local was = wow.runMacro
+            local tried = {}
+            wow.runMacro = function(text) tried[#tried + 1] = text:match("@(%w+)") end
+            for _ = 1, 4 do
+                wow.press(button, "LeftButton")
+                wow.advance(1)
+            end
+            assert.are.same({ "party1", "party2", "party1", "party2" }, tried)
+            assert.are.equal("No answer: the game cast nothing on Ann Vale.", lastResult())
+            -- A double-click is one try, and a key held down isn't two.
+            wow.advance(ns.Resurrect.HELD_BACK_SECONDS + ns.ResurrectButton.ANSWER_SECONDS + 1)
+            refresh()
+            lit("party1")
+            wow.press(button, "LeftButton")
+            wow.advance(0.3)
+            wow.press(button, "LeftButton")
+            assert.are.equal("party1", tried[#tried])
+            wow.advance(ns.Resurrect.HELD_BACK_SECONDS + ns.ResurrectButton.ANSWER_SECONDS + 1)
+            refresh()
+            lit("party1")
+            local pre = button:GetScript("PreClick")
+            pre(button, "LeftButton", true)
+            wow.advance(1)
+            pre(button, "LeftButton", false)
+            lit("party1", "the up half, a second later, may be the one that casts")
+            wow.runMacro = was
+        end)
+
+        it("an error in one look doesn't end the re-checks (black)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            local was = ns.Resurrect.Next
+            ns.Resurrect.Next = function() error("a look that fails") end
+            wow.state.units.party1.dead = true
+            wow.advance(ns.ResurrectButton.RECHECK_SECONDS + 0.1)
+            assert.is_false(button:IsShown())
+            ns.Resurrect.Next = was
+            wow.advance(ns.ResurrectButton.RECHECK_SECONDS + 0.1)
+            lit("party1")
+        end)
+
+        it("the spell's name from GetSpellInfo alone, and never from a secret in it (black)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            _G.C_Spell.GetSpellName = nil
+            _G.C_Spell.GetSpellInfo = function() return { name = "Resurrection" } end
+            refresh()
+            lit("party1")
+            for what, info in pairs({ ["a secret name"] = { name = wow.secret("Resurrection") },
+                ["a secret"] = wow.secret({ name = "Resurrection" }), ["no table"] = "Resurrection" }) do
+                _G.C_Spell.GetSpellInfo = function() return info end
+                assert.is_nil(ns.Resurrect.Spell(), what)
+            end
+        end)
+
+        it("pressed over and over with the game casting nothing: in chat once (black)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            local before, was = #wow.printed, wow.runMacro
+            wow.runMacro = function() end
+            for _ = 1, 4 do
+                press()
+                wow.advance(ns.ResurrectButton.ANSWER_SECONDS + 0.2)
+            end
+            wow.runMacro = was
+            assert.are.equal(1, chatLines(before, "No answer: the game cast nothing on Ann Vale."))
+            lit("party1", "still there to press")
+        end)
+
+        it("your own death hides it, and your return brings it back, at once (white)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.killUnit("party1")
+            wow.advance(0)
+            for _, back in ipairs({ "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
+                wow.state.units.player.dead = true
+                wow.fire("PLAYER_DEAD")
+                wow.advance(0)
+                assert.is_false(button:IsShown())
+                assert.is_nil(macro())
+                wow.state.units.player.dead = nil
+                wow.fire(back)
+                wow.advance(0)
+                lit("party1", back)
+            end
+        end)
+
+        it("dimmed as a fight starts: hidden; after it, dimmed again; nothing written meanwhile (red)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.state.units.party1.outOfSpellRange = true
+            wow.killUnit("party1")
+            wow.advance(0)
+            dimmed("out of range")
+            wow.enterCombat()
+            assert.is_false(button:IsShown())
+            local wrote = 0
+            for _, method in ipairs({ "SetAttribute", "Show", "Hide", "SetShown", "SetPoint", "ClearAllPoints" }) do
+                local was = button[method]
+                button[method] = function(...) wrote = wrote + 1 return was(...) end
+            end
+            wow.state.units.party1.outOfSpellRange = nil
+            wow.fire("UNIT_HEALTH", "party1")
+            wow.fire("PLAYER_ALIVE")
+            wow.fire("GROUP_ROSTER_UPDATE")
+            wow.press(button, "LeftButton")
+            wow.advance(20)
+            assert.are.equal(0, wrote, "nothing written in combat")
+            assert.are.equal(0, #wow.casts)
+            wow.leaveCombat()
+            wow.advance(0)
+            lit("party1")
+        end)
+
+        it("dimmed, it can be dismissed, and comes back (black)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.state.units.party1.outOfSpellRange = true
+            wow.killUnit("party1")
+            wow.advance(0)
+            wow.press(button, "RightButton")
+            assert.is_false(button:IsShown())
+            wow.advance(ns.ResurrectButton.DISMISS_SECONDS + 0.1)
+            dimmed("out of range")
+        end)
+
+        it("unlocked for moving, or cast, after being dimmed: its words are bright again (white)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.state.units.party1.outOfSpellRange = true
+            wow.killUnit("party1")
+            wow.advance(0)
+            dimmed("out of range")
+            ns.db.buffBack.unlocked = true
+            refresh()
+            assert.are.equal("Moves with the buff button", button.subtitle:GetText())
+            assert.are.equal(1, button.title:GetAlpha())
+            assert.are.equal("", button.result:GetText())
+        end)
+
+        it("its tooltip says what the dimming means (white)", function()
+            boot()
+            group("party", { "Ann-Vale" })
+            wow.state.units.party1.outOfSpellRange = true
+            wow.killUnit("party1")
+            wow.advance(0)
+            local lines, was = {}, GameTooltip.AddLine
+            GameTooltip.AddLine = function(self, text, ...) lines[#lines + 1] = text return was(self, text, ...) end
+            button:GetScript("OnEnter")(button)
+            GameTooltip.AddLine = was
+            assert.is_truthy(table.concat(lines, "\n"):find("Nobody can be resurrected now (out of range). "
+                .. "It lights up by itself when someone can.", 1, true))
+        end)
+
+        it("/friendly buffback has a line for each dead member, why or why not, and your mana (white)", function()
+            boot()
+            group("party", { "Ann-Vale", "Bob-Reed", "Cid-Rock", "Dot-Fern" })
+            local u = wow.state.units
+            u.party1.ghost, u.party1.spellRangeUnknown = true, true
+            u.party2.outOfSpellRange = true
+            u.party3.incomingRez = true
+            u.party4.feigning = true
+            for i = 1, 3 do u["party" .. i].dead = true end
+            local before = #wow.printed
+            slash("buffback")
+            for _, line in ipairs({
+                "Ann Vale (party1, released): can be resurrected; in range: the game won't say",
+                "Bob Reed (party2): out of range; in range: no",
+                "Cid Rock (party3): a resurrection is on its way; in range: yes",
+                "Dot Fern (party4): feigning death",
+                "mana for Resurrection: enough",
+            }) do assert.are.equal(1, chatLines(before, line), line) end
+            wow.state.castFailures["Ann-Vale"] = wow.LINE_OF_SIGHT_ERROR
+            refresh()
+            press()
+            wow.state.mana, before = 0, #wow.printed
+            refresh()
+            slash("buffback")
+            assert.are.equal(1, chatLines(before, "can be resurrected, just refused;"))
+            assert.are.equal(1, chatLines(before, "mana for Resurrection: not enough"))
+            assert.are.equal(1, chatLines(before, "(shown dimmed)"))
+            wow.state.knownSpells = {}
+            assert.are.same({}, ns.Resurrect.Lines(), "no spell: nothing to say")
+        end)
+    end)
 
     describe("the setting (white, black)", function()
         local STEP = "The resurrect button"
@@ -1149,10 +1844,11 @@ describe("The resurrect button (#606)", function()
     end
 
     describe("chaos (red)", function()
-        local counted, byClass, byGroup = 0, {}, {}
+        local counted, byClass, byGroup, litLooks, dimLooks = 0, {}, {}, 0, 0
         for _, seed in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }) do
             it("seed " .. seed .. ": nothing cast without a click, never in combat lockdown, never a battle "
-                .. "resurrection, never in a battleground or riding, never on the living or out of range", function()
+                .. "resurrection, never in a battleground or riding, never on the living or out of range; there whenever "
+                .. "someone is dead, lit when one can have it (#640)", function()
                 random.seed(seed)
                 local classes = { "PRIEST", "PALADIN", "SHAMAN", "DRUID" }
                 local class = classes[random.random(1, 4)]
@@ -1170,6 +1866,7 @@ describe("The resurrect button (#606)", function()
                         if u ~= wow.state.units.player and (token:find("^party") or token:find("^raid")) then
                             u.dead = chance(60)
                             u.ghost = u.dead and chance(40) or nil
+                            u.ghostNoHelp = chance(50) or nil
                             u.feigning = chance(8) or nil
                             u.outOfSpellRange = chance(15) or nil
                             u.spellRangeUnknown = chance(5) or nil
@@ -1197,12 +1894,36 @@ describe("The resurrect button (#606)", function()
                         wow.casts[i].pvpInstance = (wow.state.inInstance and wow.state.instanceType == "pvp") or nil
                     end
                 end
-                for _ = 1, 300 do
+                -- #640, worked out from the client's own state: whether anyone is
+                -- dead, and whether a resurrection could go to one of them now
+                -- (nil when a secret or a recent one of yours makes it unsure).
+                local lastDismissed = -100
+                local function expected()
+                    local dead, can, unsure = false, false, false
+                    for token, u in pairs(wow.state.units) do
+                        if u ~= wow.state.units.player and token:find("^%a+%d") and u.dead and not u.feigning then
+                            dead = true
+                            if u.secrets then unsure = true end
+                            for _, landed in ipairs(wow.landed) do
+                                if landed.target == u.id and wow.now - landed.at <= 61 then unsure = true end
+                            end
+                            -- Out of range only when the game says so: no answer is no reason.
+                            local far = u.outOfSpellRange and not u.spellRangeUnknown
+                            if not (u.offline or u.incomingRez or u.pvp or far) then can = true end
+                        end
+                    end
+                    if not wow.state.freeSpells and wow.state.mana < wow.RESURRECT[REZ[class]].cost then can = false end
+                    return dead, can, unsure
+                end
+                for _ = 1, 1200 do
                     local before = #wow.casts
                     local clicked = false
                     local roll = random.random(1, 16)
                     if roll <= 3 then storm()
-                    elseif roll == 4 then wow.state.mana = random.random(0, 3000)
+                    elseif roll == 4 then
+                        -- Your mana, and The Quick and the Dead's free window, in each form (#621).
+                        wow.state.mana = random.random(0, 3000)
+                        wow.state.freeSpells = ({ "nil", "empty", "zero" })[random.random(1, 9)]
                     elseif roll == 5 then
                         if wow.state.inCombat then wow.leaveCombat() elseif chance(33) then wow.enterCombat() end
                     elseif roll == 6 then if wow.state.mounted then wow.dismount() elseif chance(33) then wow.mount() end
@@ -1216,7 +1937,9 @@ describe("The resurrect button (#606)", function()
                         ns.db.buffBack.resurrect = chance(33) and values[random.random(1, 3)] or true
                     elseif roll == 9 then wow.advance(random.random(1, 12))
                     elseif roll == 10 then refresh()
-                    elseif roll == 11 then wow.press(button, "RightButton")
+                    elseif roll == 11 then
+                        wow.press(button, "RightButton")
+                        lastDismissed = wow.now
                     elseif roll == 12 then
                         -- Buff mode's key and the buff button: never a resurrection.
                         if chance(50) then wow.pressKey("MOUSEWHEELUP") else wow.press(buffButton, "LeftButton") end
@@ -1242,18 +1965,43 @@ describe("The resurrect button (#606)", function()
                             assert.is_true(cast.mana >= cast.cost, "never short of mana")
                             assert.is_true(cast.targetDead == true and not cast.targetFeigning, "never on the living")
                             assert.is_nil(cast.targetOutOfRange, "never out of range")
-                            assert.is_nil(cast.targetIncoming, "never on one already on its way")
+                            local hidden = false -- the game won't say one is on its way: offered (#640)
+                            for _, u in pairs(wow.state.units) do
+                                if u.id == cast.target and u.secrets then hidden = true end
+                            end
+                            if not hidden then
+                                assert.is_nil(cast.targetIncoming, "never on one plainly on its way")
+                            end
                         end
                     end
                     -- Whom it holds, just after a look, is someone dead and in range, out of combat lockdown.
-                    if roll == 10 then
+                    if roll == 10 or chance(25) then
+                        refresh()
                         local armed = ns.ResurrectButton.Armed()
                         if armed then
                             local u = wow.state.units[armed.unit]
                             assert.is_falsy(wow.state.inCombat, "armed in combat")
                             assert.is_true(u.dead == true and not u.feigning, "armed for the living")
-                            assert.is_falsy(u.outOfSpellRange or u.spellRangeUnknown, "armed for one out of range")
+                            assert.is_falsy(u.outOfSpellRange and not u.spellRangeUnknown, "armed for one out of range")
                             assert.is_true(button:IsShown(), "armed but hidden")
+                            assert.are.equal(1, button.title:GetAlpha(), "armed but dimmed")
+                        end
+                        local state = wow.state
+                        local away = state.inCombat or state.mounted or state.onTaxi
+                            or (state.inInstance and state.instanceType == "pvp") or ns.db.buffBack.resurrect ~= true
+                        if away then
+                            assert.is_false(button:IsShown(), "shown where it's never there")
+                        elseif wow.now - lastDismissed > ns.ResurrectButton.DISMISS_SECONDS + 0.1 then
+                            local dead, can, unsure = expected()
+                            if dead then assert.is_true(button:IsShown(), "someone is dead and it's hidden") end
+                            if dead and not unsure and not state.casting then
+                                assert.are.equal(can, armed ~= nil, "lit just when someone can have it")
+                                if can then litLooks = litLooks + 1 else dimLooks = dimLooks + 1 end
+                                if not can then
+                                    assert.are.equal(ns.ResurrectButton.DIMMED_ALPHA, button.title:GetAlpha())
+                                    assert.are_not.equal("", button.result:GetText(), "dimmed, and no reason above it")
+                                end
+                            end
                         end
                     end
                 end
@@ -1267,6 +2015,7 @@ describe("The resurrect button (#606)", function()
                 assert.is_true((byClass[class] or 0) > 0, class .. " cast none")
             end
             assert.is_true((byGroup.party or 0) > 0 and (byGroup.raid or 0) > 0, "a party and a raid each")
+            assert.is_true(litLooks >= 20 and dimLooks >= 20, litLooks .. " lit, " .. dimLooks .. " dimmed")
         end)
     end)
 end)
