@@ -58,6 +58,11 @@ BuffButton.BOTTOM_PAD = 6
 -- /friendly status give it whole.
 BuffButton.MODE_LINES = 2
 
+-- The result line under the button, and the resurrect button's, likewise: no
+-- wider than its button, on this many lines, then cut with "..." (#636).
+-- /friendly status gives it whole.
+BuffButton.RESULT_LINES = 2
+
 -- Attribute names of Blizzard's SecureActionButtonTemplate
 -- (https://warcraft.wiki.gg/wiki/SecureActionButtonTemplate). "*" matches any
 -- modifier keys held (so Shift+key bindings work too); "1" is the left mouse
@@ -1567,6 +1572,8 @@ local function ReportRefusal(press, text)
         -- A press in the global cooldown (#483) isn't a refusal: nobody
         -- waits and nothing is said. The next press offers the same.
         ns.Diag.LogFolded("cooldown", "buffBack", "not ready yet: %s", press.spell)
+        -- Nor a result: a line still showing stays the last one (#636).
+        if press.resultBefore then lastResultText = press.resultBefore end
         BuffButton.Refresh()
         return
     end
@@ -1620,6 +1627,7 @@ function BuffButton.OnSpellcastFailed(unit, castGUID, spellId)
     if not press then return end
     local now = GetTime()
     press.sent, press.failed, press.failedAt = true, true, now
+    press.resultBefore = lastResultText
     lastResultText = "the cast of " .. press.spell .. " failed"
     local recent = unclaimedError
     unclaimedError = nil
@@ -1887,6 +1895,9 @@ function BuffButton.Create()
     button.subtitle:SetWordWrap(true)
     button.result = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     button.result:SetPoint("TOP", button, "BOTTOM", 0, -2)
+    button.result:SetWidth(BuffButton.WIDTH)
+    button.result:SetWordWrap(true)
+    button.result:SetMaxLines(BuffButton.RESULT_LINES)
     button.mode = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     button.mode:SetPoint("BOTTOM", button, "TOP", 0, 2)
     button.mode:SetWidth(BuffButton.WIDTH)
@@ -1952,6 +1963,10 @@ end
 function BuffButton.ArmedOffer() return armedOffer end
 BuffButton.SECURE_ATTRIBUTE = SECURE_ATTRIBUTE
 
+-- The last line under the button, whole, for /friendly status (#636) and
+-- /friendly buffback: the button may cut it with "...".
+function BuffButton.LastResultLine() return "last result: " .. lastResultText end
+
 function BuffButton.StatusLines()
     local out = {}
     out[#out + 1] = string.format("offer my buff back: %s, %d favour(s) owed",
@@ -1973,6 +1988,6 @@ function BuffButton.StatusLines()
     out[#out + 1] = ns.BuffMode.StatusLine()
     if not button then out[#out + 1] = "the button is made when this fight ends" end
     if InCombatLockdown() then out[#out + 1] = "in combat: the button stays empty until the fight ends" end
-    out[#out + 1] = "last result: " .. lastResultText
+    out[#out + 1] = BuffButton.LastResultLine()
     return out
 end
