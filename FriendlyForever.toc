@@ -39,6 +39,7 @@ Receipts.lua
 GuildHellos.lua
 Versioned.lua
 GuildLead.lua
+Updates.lua
 Parser.lua
 Announcer.lua
 Greeter.lua

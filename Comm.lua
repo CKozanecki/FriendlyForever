@@ -498,7 +498,7 @@ local function MyVersion()
 end
 
 -- Tell a player (WHISPER) or a group or guild that this copy is here. A
--- whispered HELLO asks for one back.
+-- whispered HELLO asks for one back. Updates.lua says it to your group (#641).
 function Comm.SayHello(route, target)
     return Comm.Send("HELLO", { MyVersion(), route == "WHISPER" and "1" or "0" }, route, target)
 end
@@ -514,6 +514,7 @@ local function OnHello(sender, fields, route)
     end
     peer.version, peer.seen = fields[1], now
     ns.Diag.Log("comm", "%s runs Friendly Forever %s", sender, fields[1])
+    ns.Updates.OnHello(sender, fields[1], route) -- whether a newer version is out (#641)
     -- Only whispers are answered, and once per player per REPLY_GAP: a
     -- guild or raid saying hello can't make everyone answer at once.
     if route == "WHISPER" and fields[2] == "1" then

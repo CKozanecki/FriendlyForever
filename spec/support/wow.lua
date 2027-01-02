@@ -3926,6 +3926,12 @@ function M.boot(opts)
         ns.GuildLead.CheckIn = function() return false end
         ns.GuildLead.ReportLine = function() return false end
     end
+    -- So is the HELLO each copy says to its group (#641), on the group's
+    -- route, and the hourly check for a newer version leaves a timer waiting:
+    -- neither starts unless opts.updates.
+    if not opts.updates then
+        ns.Updates.OnLogin, ns.Updates.OnGroupRosterUpdate = noop, noop
+    end
     -- Each new character sees the walkthrough's step about its own settings
     -- once (#508), which specs don't want at every boot, the walkthrough's
     -- own included: unless opts.welcome, it counts as seen.
