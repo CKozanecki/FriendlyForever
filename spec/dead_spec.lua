@@ -221,7 +221,9 @@ describe("The buff button while you're dead (#654)", function()
             local tried = 0
             local function try(press)
                 return function()
-                    if wow.state.units.player.dead and ns.Offers.Count() > 0 then tried = tried + 1 end
+                    if wow.state.units.player.dead and not wow.state.inCombat and ns.Offers.Count() > 0 then
+                        tried = tried + 1
+                    end
                     press()
                 end
             end
