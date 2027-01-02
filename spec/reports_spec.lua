@@ -569,6 +569,11 @@ describe("Problem reports (#642)", function()
                 ["a junk stack"] = { function(r) r.stack = { 1, 2 } end, 1, "stack", nil },
                 ["junk switches"] = { function(r) r.on = "Ann" end, 1, "on", {} },
                 ["switches that don't exist"] = { function(r) r.on = { "Ann", "enabled" } end, 1, "on", { "enabled" } },
+                ["a hand there isn't"] = { function(r)
+                    r.kind, r.imbue, r.stone, r.hand, r.lost = "weapon", "frostbrand", "manaOil", "Ann", "imbue" end, 0 },
+                ["a buff there isn't"] = { function(r)
+                    r.kind, r.action, r.reason, r.buff = "refused", "buff", "alive", "Ann-Vale" end, 1, "buff", nil },
+                ["a junk last time"] = { function(r) r.last = "Ann-Vale" end, 1, "last", nil },
                 ["an unknown field"] = { function(r) r.name = "Ann" end, 1, "name", nil },
             }) do
                 ns = wow.boot({ db = saved(case[1]) })
@@ -585,6 +590,32 @@ describe("Problem reports (#642)", function()
             for _, junk in ipairs({ "x", 5, true, { list = {} } }) do
                 ns = wow.boot({ db = { reports = junk } })
                 assert.are.same({ form = 1, addon = TOC.Version, list = {} }, ns.db.reports)
+            end
+        end)
+
+        it("a name planted in any field of any kind is dropped, and never an error (red)", function()
+            local kinds = {
+                error = function() end,
+                weapon = function(r)
+                    r.kind, r.imbue, r.stone, r.hand, r.lost = "weapon", "frostbrand", "manaOil", 16, "imbue" end,
+                refused = function(r)
+                    r.kind, r.action, r.reason, r.buff = "refused", "buff", "alive", "motw" end,
+            }
+            for kind, make in pairs(kinds) do
+                ns = wow.boot({ db = saved(make) })
+                -- Every field such a report has, as saved: a new one is covered too.
+                local fields = {}
+                for field in pairs(ns.db.reports.list[1]) do fields[#fields + 1] = field end
+                assert.is_true(#fields >= 14, kind .. " has its fields: " .. #fields)
+                for _, field in ipairs(fields) do
+                    for _, junk in ipairs({ "Ann-Vale", { "Ann-Vale", ["Ann-Vale"] = "Ann-Vale" } }) do
+                        ns = wow.boot({ db = saved(function(r) make(r); r[field] = junk end) })
+                        local what = kind .. "." .. field
+                        assert.is_table(ns.db, what)
+                        assert.are.same({}, wow.errors, what)
+                        clean(ns, what)
+                    end
+                end
             end
         end)
 
@@ -649,11 +680,48 @@ describe("Problem reports (#642)", function()
             end
         end)
 
+        it("leaves out another addon's file, also of a folder that ends like ours", function()
+            for _, path in ipairs({ "Interface/AddOns/BagnonForever/", "Interface/AddOns/Forever/",
+                "Interface/AddOns/NotFriendlyForever/", "...nForever/", "...Forever/", "...otFriendlyForever/",
+                "Interface/AddOns/FriendlyForever/Libs/", "[string \"@Interface/AddOns/BagnonForever/" }) do
+                ns.Reports.Clear()
+                local close = path:find("[", 1, true) and "\"]" or ""
+                local at = path .. "Core.lua" .. close .. ":40: "
+                -- Theirs raised it, ours called it.
+                _G.debugstack = function() return at .. "in function 'x'\n" .. PATH .. "Offers.lua:7: in function 'y'\n" end
+                ns.Diag.OnError(at .. "attempt to call a nil value, " .. PATH .. "Offers.lua:12: too")
+                assert.is_nil(list()[1].place, path)
+                assert.are.same({ "Offers.lua:7" }, list()[1].stack, path)
+            end
+        end)
+
+        it("takes the place an error starts with, never one later in its text", function()
+            ns.Diag.OnError("Interface/AddOns/Other/Lib-1.0.lua:40: " .. PATH .. "Offers.lua:12: too")
+            assert.is_nil(list()[1].place)
+        end)
+
         it("knows every file of the addon, and no other", function()
             local known = {}
             for _, file in ipairs(FILES) do known[file] = true end
             assert.are.same(known, ns.Reports.FILES)
         end)
+    end)
+
+    it("after an update that adds Reports.lua and a /reload (no restart), the addon stays inert and says so", function()
+        local parse = wow.parseToc
+        wow.parseToc = function()
+            local meta, files = parse()
+            for i = #files, 1, -1 do if files[i] == "Reports.lua" then table.remove(files, i) end end
+            return meta, files
+        end
+        wow.reset()
+        ns = wow.load()
+        wow.parseToc = parse
+        wow.fire("ADDON_LOADED", wow.ADDON_NAME)
+        assert.is_nil(ns.db)
+        assert.is_truthy(table.concat(wow.printed, "\n"):find("Restart the game", 1, true))
+        wow.fire("PLAYER_ENTERING_WORLD", true, false)
+        assert.are.same({}, wow.errors)
     end)
 
     it("docs/problem-reports.md describes every field of the saved form", function()

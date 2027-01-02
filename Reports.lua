@@ -144,12 +144,22 @@ local function Place(file, line)
     return string.format("%s:%d", file, line)
 end
 
--- Where an error's text says it happened, when that is a file of ours:
--- "Interface/AddOns/FriendlyForever/Offers.lua:12: ...", which Lua may cut at
--- the front ("...yForever/Offers.lua:12: ...").
+-- Whether a path's last folder is ours: another addon's may end in "Forever"
+-- too. Lua may cut a long path at the front ("...yForever"): an ending counts
+-- only while it shows more than that word.
+local FOLDER, SHARED_ENDING = "FriendlyForever", "Forever"
+local function OurFolder(folder)
+    if folder == FOLDER then return true end
+    local ending = folder:match("^%.%.%.(%a+)$")
+    return ending ~= nil and #ending > #SHARED_ENDING and FOLDER:sub(-#ending) == ending
+end
+
+-- Where a line of an error or a stack says it happened, when that is a file
+-- of ours: "Interface/AddOns/FriendlyForever/Offers.lua:12: ...".
 local function PlaceIn(text)
     if Util.IsSecret(text) or type(text) ~= "string" then return nil end
-    local file, line = text:sub(1, MAX_READ):match("^[^\n]-Forever[/\\](%a+%.lua)\"?%]?:(%d+):")
+    local path, file, line = text:sub(1, MAX_READ):match("^([^\n:]-)[/\\](%a+%.lua)\"?%]?:(%d+):")
+    if not path or not OurFolder(path:match("[^/\\\"@]*$")) then return nil end
     return Place(file, line)
 end
 
@@ -160,9 +170,10 @@ local function StackPlaces()
     local places = {}
     if Util.IsSecret(stack) or type(stack) ~= "string" then return places end
     for line in stack:sub(1, MAX_READ):gmatch("[^\n]+") do
-        local file, number = line:match("Forever[/\\](%a+%.lua)\"?%]?:(%d+)")
-        local place = file ~= "Diagnostics.lua" and file ~= "Reports.lua" and Place(file, number)
-        if place then places[#places + 1] = place end
+        local place = PlaceIn(line)
+        if place and not place:find("^Diagnostics%.lua:") and not place:find("^Reports%.lua:") then
+            places[#places + 1] = place
+        end
     end
     return places
 end

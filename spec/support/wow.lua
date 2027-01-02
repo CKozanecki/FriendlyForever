@@ -768,6 +768,21 @@ M.COMBAT_ERROR = "You can't do that while in combat."
 -- right before launch (#208), and the [@player] cast added since (#198),
 -- which is unconfirmed: #213. The simulation stays as it is, as a record of
 -- what it models.
+--   Errors and stacks (#642, unconfirmed): an addon file's error starts
+--                         "Interface/AddOns/<addon>/<file>.lua:<line>: ", and
+--                         debugstack(level) lists one call a line, the
+--                         nearest first, each starting the same way: M.load
+--                         names the files so. Searched: warcraft.wiki.gg's
+--                         debugstack page (shows only "file.lua:2: in
+--                         function") and Blizzard's Forever UI code at
+--                         2b3f093, which doesn't say. The addon also reads
+--                         backslashes, [string "@..."] and a path cut at the
+--                         front; any other form leaves the file and line out
+--                         of a report.
+--   Chat links (#642): a click on an addon's own link ("|Haddon:...") only
+--                         triggers EventRegistry's "SetItemRef"; M.clickLink
+--                         is that click. Source: Blizzard's Forever UI code,
+--                         ItemRefHandlersShared.lua (docs/forever-facts.md).
 --   Pressing a disabled button (#562; key bindings confirmed in game, #563):
 --                         wow.press and wow.pressHalf do nothing on a button
 --                         that is disabled (SetEnabled(false) or Disable()):
