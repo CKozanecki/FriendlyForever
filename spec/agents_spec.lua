@@ -118,7 +118,10 @@ describe("the agents' instruction files", function()
         assert.are.equal(1, count)
         assert.is_truthy(claude:find("It doesn't guess or assume Classic values. What research can't settle is handled"
             .. " as CONTRIBUTING.md's [Unconfirmed game facts](CONTRIBUTING.md#unconfirmed-game-facts) says.", 1, true))
-        assert.is_truthy(claude:find("many calls are fine. They answer questions about the game, not only look facts up",
+        assert.is_truthy(claude:find("many calls are fine. Split research by question and by source across as many of"
+            .. " them as it needs, in parallel (the owner, 2027-01-02: research is cheap). This covers research only,"
+            .. " not developer sessions or reviews, and [Plan limits](#plan-limits) still apply.", 1, true))
+        assert.is_truthy(claude:find("They answer questions about the game, not only look facts up",
             1, true))
         assert.is_falsy(agents:find("cheap `haiku` subagents", 1, true), "written once, not repeated in AGENTS.md")
     end)
