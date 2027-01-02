@@ -441,6 +441,25 @@ describe("A newer version is out (#641)", function()
             end
         end)
 
+        -- Written out, not taken from the TOC: only across 9 to 10 do the
+        -- order of numbers and that of text differ (#658).
+        it("says so across 1.9 and 1.10 by number, heard from the group or the guild", function()
+            for _, case in ipairs({ { "1.9.1", "1.10.0", 1 }, { "1.9.9", "1.10.0", 1 }, { "1.10.0", "1.9.1", 0 },
+                { "1.10.0", "1.9.9", 0 }, { "1.10.0", "1.10.0", 0 }, { "1.10.9", "1.10.10", 1 },
+                { "1.10.10", "1.10.9", 0 } }) do
+                for route, tell in pairs({ group = hello, guild = checkIn }) do
+                    local ns = boot()
+                    ns.VERSION = case[1]
+                    wow.fire("GUILD_ROSTER_UPDATE") -- a check-in counts once the guild is known
+                    tell("Ann-Vale", case[2])
+                    tell("Bo-Lake", case[2])
+                    wow.advance(ns.Updates.LOGIN_WAIT)
+                    assert.are.equal(case[3], said(), case[1] .. " hearing " .. case[2] .. " from the " .. route)
+                    noErrors(ns)
+                end
+            end
+        end)
+
         it("an own version that can't be read says nothing", function()
             local ns = boot()
             ns.VERSION = "@project-version@"
