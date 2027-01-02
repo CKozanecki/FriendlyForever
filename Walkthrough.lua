@@ -548,7 +548,7 @@ local function Create()
     -- The choice of how buff rules start (#408), shown only while offered.
     frame.keep = Button("Keep my settings", 150, function() Walkthrough.Choose("kept") end)
     frame.keep:SetPoint("BOTTOMLEFT", 14, 12 + CHOICE_ROW)
-    frame.new = Button("Use the new defaults (recommended)", 240, function() Walkthrough.Choose("new") end)
+    frame.new = Button("Use the new defaults (recommended)", 260, function() Walkthrough.Choose("new") end)
     frame.new:SetPoint("LEFT", frame.keep, "RIGHT", 8, 0)
     frame.keep:Hide()
     frame.new:Hide()

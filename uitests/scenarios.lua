@@ -903,13 +903,29 @@ end)
 
 -- A druid in a form (#500, #452, #495): the words the button and its mode line
 -- show for the shift back, a refused one and the key's "click to buff", with
--- the longest form name, Dire Bear Form, and a long reason. The mode line is
--- one line anchored by its bottom only, so it grows with the reason: it must
--- stay on screen at every size. Each reports a LAYOUT line.
+-- the longest form name, Dire Bear Form, and the longest reason. The mode line
+-- is anchored by its bottom and grows upward: it is no wider than the button,
+-- on at most two lines (#622), so it stays clear of the frames beside the
+-- button, and on screen at every size. Each reports a LAYOUT line.
 local function ModeLine(button, what)
     local text = button.mode:GetText() or ""
     report("LAYOUT " .. what .. " mode line: " .. text)
     OnScreen(button.mode, what .. " mode line")
+    local left, right = Edges(button.mode, "GetLeft", "GetRight")
+    local bl, br = Edges(button, "GetLeft", "GetRight")
+    local bottom, top = Edges(button.mode, "GetBottom", "GetTop")
+    local buttonTop = Measure(button, "GetTop")
+    if not (left and bl and bottom and buttonTop) then
+        report("LAYOUT " .. what .. " mode line bounds: edges can't be read here")
+        return text
+    end
+    local line = ("LAYOUT %s mode line bounds: %.0f..%.0f x %.0f..%.0f, button %.0f..%.0f, top %.0f"):format(
+        what, left, right, bottom, top, bl, br, buttonTop)
+    report(line)
+    check(left >= bl - 1 and right <= br + 1, line .. ": wider than the button")
+    check(bottom >= buttonTop - 1, line .. ": runs over the button")
+    -- Two lines of the small font, each 10 px here and no more than 13 in game.
+    check(top - bottom <= 27, line .. ": more than two lines")
     return text
 end
 
@@ -949,13 +965,19 @@ test("with the shift back into Dire Bear Form offered, the button, its mode line
     end)
 end)
 
-test("with the shift back refused for a long reason, the mode line gives it whole and stays on screen", function()
+test("with the shift back refused for a long reason, the mode line stays in bounds, the tooltip whole", function()
     InState("refused shift back", FriendlyForeverUIStates.FormRefused, function(button, States)
         Expect(button:IsShown(), "the button isn't up")
         Expect(States.Macro() == "/cast !" .. States.FORM.name, "a click doesn't try the shift back again")
         local text = ModeLine(button, "refused shift back")
         Expect(text:find("click to shift back (" .. States.LONG_REFUSAL .. ")", 1, true) ~= nil,
             ("the mode line reads %q, not the click to shift back with the game's reason"):format(text))
+        button:GetScript("OnEnter")(button)
+        local said = TooltipText()
+        report("LAYOUT refused shift back tooltip: " .. said)
+        Expect(said:find("click to shift back (" .. States.LONG_REFUSAL .. ")", 1, true) ~= nil,
+            "the tooltip doesn't give the reason whole: " .. said)
+        GameTooltip:Hide()
         TextInside(button, button.subtitle, "refused shift back hint")
         OnScreen(button, "buff-back button (refused shift back)")
     end)
@@ -1697,19 +1719,35 @@ local function GuildPageInside(view, shows)
             function() FrameTextInside(content, label) end,
             function() PushedDownInside(content, label) end,
         }
-        for _, child in ipairs({ content:GetChildren() }) do
-            if child:IsShown() and child:GetObjectType() == "Frame" then
-                checks[#checks + 1] = function() FrameTextInside(child, label .. " row", 1) end
-            elseif child:IsShown() and child:GetObjectType() == "CheckButton" then
-                for _, region in ipairs({ child:GetRegions() }) do
-                    if region:GetObjectType() == "FontString" and (region:GetText() or "") ~= "" then
-                        checks[#checks + 1] = function()
-                            TextInside(content, region, label .. " rank \"" .. Short(region:GetText()) .. "\"", 1)
-                        end
+        -- A rank's checkbox sits in a row of its own (#631), so its name and
+        -- its members' names are measured through the row, against the page.
+        local ranks = 0
+        local function CheckBoxText(box)
+            for _, region in ipairs({ box:GetRegions() }) do
+                if region:GetObjectType() == "FontString" and (region:GetText() or "") ~= "" then
+                    checks[#checks + 1] = function()
+                        TextInside(content, region, label .. " rank \"" .. Short(region:GetText()) .. "\"", 1)
                     end
                 end
             end
         end
+        for _, child in ipairs({ content:GetChildren() }) do
+            if child:IsShown() and child:GetObjectType() == "Frame" then
+                local box
+                for _, inner in ipairs({ child:GetChildren() }) do
+                    if inner:GetObjectType() == "CheckButton" then box = inner end
+                end
+                if box then
+                    ranks = ranks + 1
+                    CheckBoxText(box)
+                else
+                    checks[#checks + 1] = function() FrameTextInside(child, label .. " row", 1) end
+                end
+            elseif child:IsShown() and child:GetObjectType() == "CheckButton" then
+                CheckBoxText(child)
+            end
+        end
+        check(ranks > 0, label .. ": no rank's row to measure")
         CheckAll(checks)
     end)
     undo()

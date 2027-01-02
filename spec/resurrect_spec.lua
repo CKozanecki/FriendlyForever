@@ -1,4 +1,4 @@
--- Spec: #599, #606, #614
+-- Spec: #599, #606, #614, #622
 -- The resurrect button (#606, the owner's decisions of 2026-12-10; first
 -- #599's "Resurrect with buff button"): off by default; on, a secure button
 -- of its own, just above the buff button, offers your out-of-combat
@@ -337,6 +337,13 @@ describe("The resurrect button (#606)", function()
             assert.are.equal(buffButton, relativeTo)
             return point .. ">" .. relativePoint
         end
+
+        it("sits above both lines the buff button's mode line can take (#622)", function()
+            boot()
+            local line = wow.LINE_HEIGHT.GameFontHighlightSmall
+            local _, _, _, _, offset = buffButton.mode:GetPoint(1)
+            assert.is_true(ns.ResurrectButton.GAP >= offset + ns.BuffButton.MODE_LINES * line)
+        end)
 
         it("just above the buff button; with no room above (the buff button at the screen's top), just below it, "
             .. "and back above once there's room", function()

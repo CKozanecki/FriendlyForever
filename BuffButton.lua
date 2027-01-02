@@ -44,13 +44,19 @@ BuffButton.MACRO_MAX_LENGTH = 255
 BuffButton.PLACEHOLDER_ICON = "Interface\\AddOns\\FriendlyForever\\Media\\Icon"
 -- The button's size. Its second line (why it's empty, or what it offers)
 -- wraps, never cut short (#270): the button grows to hold every line, from its saved anchor point (centred by default).
-BuffButton.WIDTH = 220
+-- 230 holds "Already done by" and a 12-letter first name on one line (#632).
+BuffButton.WIDTH = 230
 BuffButton.MIN_HEIGHT = 44
 BuffButton.TEXT_LEFT = 46        -- the text starts right of the icon (4 + 36 + 6)
 BuffButton.TEXT_RIGHT = 6
 BuffButton.SUBTITLE_TOP = 24     -- the second line starts this far below the top
 BuffButton.SUBTITLE_LINE_HEIGHT = 12 -- at least as tall as a line of its font
 BuffButton.BOTTOM_PAD = 6
+-- The mode line above the button is no wider than it and wraps onto this
+-- many lines, then is cut with "..." (#622): a long reason from the game
+-- would otherwise run over the frames beside the button. The tooltip and
+-- /friendly status give it whole.
+BuffButton.MODE_LINES = 2
 
 -- Attribute names of Blizzard's SecureActionButtonTemplate
 -- (https://warcraft.wiki.gg/wiki/SecureActionButtonTemplate). "*" matches any
@@ -94,6 +100,8 @@ local chosenName          -- the player a row of the list was clicked for: the n
 local chosenKind          -- and the kind of that row's offer: "self" (a self-buff, #44), "weapon" (#45),
                           -- "food" (#544) or "other"
 local alreadyDone         -- the "Already done by" note showing (#256): { title, spell, icon, shownAt, round, over }
+local modeSaysWhy = false -- the mode line gives a reason, which the tooltip repeats whole (#622)
+local subtitleTop         -- how far below the button's top the second line hangs now
 local offerList = {}      -- everyone the button would offer to now, in order (BuffList.lua shows it)
 
 ------------------------------------------------------------------------
@@ -573,11 +581,30 @@ function BuffButton.HeightFor(subtitle)
     return math.max(BuffButton.MIN_HEIGHT, math.ceil(BuffButton.SUBTITLE_TOP + height + BuffButton.BOTTOM_PAD))
 end
 
+-- How much taller the title is than one line: only the "Already done" note
+-- wraps, when a name is too wide for its line (#632).
+local function TitleExtra()
+    if not button.title:CanWordWrap() then return 0 end
+    -- The lines the client counts, or the text's width needs, as HeightFor does.
+    local room = BuffButton.WIDTH - BuffButton.TEXT_LEFT - BuffButton.TEXT_RIGHT
+    local lines = math.max(MeasureText(button.title, "GetNumLines") or 1,
+        math.ceil((MeasureText(button.title, "GetStringWidth") or 0) / room))
+    return math.max(lines - 1, 0) * BuffButton.SUBTITLE_LINE_HEIGHT
+end
+
 -- Grow or shrink the button to its text. Secure buttons can't change size
 -- in a fight; the next re-arm after it fits them.
 local function FitHeight()
     if InCombatLockdown() then return end
-    local height = BuffButton.HeightFor(button.subtitle)
+    local extra = TitleExtra()
+    -- The second line hangs below the title, however many lines that takes.
+    local top = BuffButton.SUBTITLE_TOP + extra
+    if top ~= subtitleTop then
+        subtitleTop = top
+        button.subtitle:SetPoint("TOPLEFT", button, "TOPLEFT", BuffButton.TEXT_LEFT, -top)
+        button.subtitle:SetPoint("TOPRIGHT", button, "TOPRIGHT", -BuffButton.TEXT_RIGHT, -top)
+    end
+    local height = BuffButton.HeightFor(button.subtitle) + extra
     if button:GetHeight() ~= height then button:SetHeight(height) end
 end
 
@@ -588,6 +615,8 @@ end
 local function SetLabels(title, subtitle, small)
     button.title:SetFontObject(small and "GameFontNormalSmall" or "GameFontNormal")
     button.title:SetJustifyH("LEFT")
+    -- The note is who got there first: it wraps rather than lose the name (#632).
+    button.title:SetWordWrap(small and true or false)
     button.title:SetText(title or "")
     button.subtitle:SetText(subtitle or "")
     FitHeight()
@@ -638,6 +667,7 @@ end
 local function ShowMode(keyWaits, shiftBack, keyIdle)
     local active = ns.BuffMode.Active()
     local text = ""
+    modeSaysWhy = active and (keyWaits or keyIdle) and true or false
     if active and keyWaits then
         text = ns.Colours.Text("title", "Buff mode:") .. " "
             .. (shiftBack and BuffButton.ShiftBackText(keyWaits) or BuffButton.KeyWaitText(keyWaits))
@@ -1687,6 +1717,8 @@ local function ShowTooltip(self)
     if subtitle and subtitle ~= "" then GameTooltip:AddLine(subtitle, r, g, b, true) end
     -- Why not the group version, when that isn't worth the button's face.
     if armedOffer and armedOffer.hint then GameTooltip:AddLine(armedOffer.hint, r, g, b, true) end
+    -- Why the key waits, whole: the line above the button may be cut (#622).
+    if modeSaysWhy then GameTooltip:AddLine(button.mode:GetText(), r, g, b, true) end
     if armedOffer then
         r, g, b = ns.Colours.RGB("bright")
         local reach = armedOffer.cast and string.format(" (reaches %s, %d missing)", armedOffer.cast.label,
@@ -1857,6 +1889,9 @@ function BuffButton.Create()
     button.result:SetPoint("TOP", button, "BOTTOM", 0, -2)
     button.mode = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     button.mode:SetPoint("BOTTOM", button, "TOP", 0, 2)
+    button.mode:SetWidth(BuffButton.WIDTH)
+    button.mode:SetWordWrap(true)
+    button.mode:SetMaxLines(BuffButton.MODE_LINES)
     if ns.db.buffBack.unlocked then button:RegisterForDrag("LeftButton") end
     button:Hide()
 

@@ -1,4 +1,4 @@
--- Spec: #496, #577
+-- Spec: #496, #577, #631
 -- Guild leader controls, part 3: the Guild page. Every guildmate with the
 -- addon sees who leads, the guild's limits, who has the addon and the
 -- vetoed lines; a leader's copy also lists the lines said recently, each
@@ -114,6 +114,10 @@ describe("Guild leader controls: the Guild page (#496)", function()
                 if cb:IsShown() then shown[#shown + 1] = index end
             end
             assert.are.same({ 1, 2, 3, 4 }, shown)
+            -- A rank the guild lacks takes no room: its row hides with its box (#631).
+            for index, cb in ipairs(f.ranks) do
+                assert.are.equal(cb:IsShown(), cb.row:IsShown(), "rank " .. index .. "'s row")
+            end
             assert.are.equal("Officer", Text(f.ranks[1].label))
             assert.are.equal("Rank 3", Text(f.ranks[2].label))
             assert.truthy(Text(f.ranks[1].members):find("Otto-Reed", 1, true))
@@ -123,6 +127,40 @@ describe("Guild leader controls: the Guild page (#496)", function()
             assert.truthy(four:find("Ada-Kent, Bea-Lowe, Cal-Moor and 3 more", 1, true), four)
             assert.truthy(Text(f.master):find("Gina-Moss", 1, true))
             assert.truthy(Text(f.master):find("Guild Master", 1, true))
+        end)
+
+        it("ends each rank's names at the page's right edge, on one line, however long they are (#631)", function()
+            local long = {}
+            for i, first in ipairs({ "Aerendhiliel", "Brannoctavus", "Caelithrandr", "Dorotheannas" }) do
+                long[i] = first .. "-Stormwhisper"
+            end
+            local clients = Guild({ GM, OFFICER }, { alsoInRoster = long })
+            local f = Page(clients[1])
+            local content = f.content
+            content:SetWidth(580)
+            for index, cb in ipairs(f.ranks) do
+                if cb:IsShown() then
+                    local _, right = wow.horizontalEdges(cb.members, content)
+                    assert.is_true(right <= content:GetWidth(), ("rank %d ends at %d"):format(index, right))
+                    assert.is_false(cb.members:CanWordWrap())
+                end
+            end
+            local drawn = wow.drawnText(f.ranks[4].members, content)
+            assert.are.equal(1, drawn.lines)
+            assert.is_truthy(drawn.text:find("…", 1, true), "the cut shows: " .. drawn.text)
+            assert.is_true(drawn.right <= content:GetWidth())
+        end)
+
+        it("keeps the names inside the page beside the longest rank name (#631, black)", function()
+            local clients = Guild({ GM, OFFICER }, { before = function()
+                _G.GuildControlGetRankName = function() return string.rep("W", 40) end
+            end })
+            local f = Page(clients[1])
+            f.content:SetWidth(580)
+            local cb = f.ranks[1]
+            assert.are.equal(string.rep("W", 32), cb.label:GetText(), "the longest name the page shows")
+            local drawn = wow.drawnText(cb.members, f.content)
+            assert.is_true(drawn.right <= f.content:GetWidth(), "ends at " .. drawn.right)
         end)
 
         it("lets the guild master pick a rank with its box, and every copy then counts that rank as leading", function()
