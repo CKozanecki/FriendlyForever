@@ -1108,8 +1108,8 @@ States.ResurrectRefused = {
 }
 
 -- The buff button against the screen's bottom edge with a result (#645):
--- the resurrect state with a second member who is missing your buff, a press
--- of the buff button the game refuses for the long reason, and the button
+-- the resurrect state with a second member, so the buff button has an offer,
+-- a press of it the game refuses for the long reason, and the button
 -- dragged to the bottom. Its result line then sits above it and its "Buff
 -- mode:" line, and the resurrect button above that.
 local draggedFrom -- where the buff button was, to put it back

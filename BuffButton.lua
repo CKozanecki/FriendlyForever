@@ -1760,8 +1760,19 @@ end
 -- Creating
 ------------------------------------------------------------------------
 
+-- Above the button, or, with the result line up there (#645), above the
+-- room that line and the "Buff mode:" line take, so a click's result isn't
+-- behind the tooltip under the pointer. By the button, not the lines: where
+-- the game puts an empty one is unconfirmed.
+local function OwnTooltip(self)
+    if not resultOn then return GameTooltip:SetOwner(self, "ANCHOR_TOP") end
+    local modeRoom = (button.mode:GetText() or "") ~= "" and ns.ResurrectButton.GAP or 0
+    GameTooltip:SetOwner(self, "ANCHOR_NONE")
+    GameTooltip:SetPoint("BOTTOM", self, "TOP", 0, modeRoom + BuffButton.RESULT_ROOM)
+end
+
 local function ShowTooltip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    OwnTooltip(self)
     GameTooltip:AddLine(ns.TITLE .. ": buff button")
     -- The button's second line, in full (it wraps on the button too, #270).
     local subtitle = button.subtitle:GetText()

@@ -316,8 +316,9 @@ end
 function methods:GetFontObject() return self.font and M.font(self.font) end
 function methods:CreateTexture() return M.newFrame("Texture", nil, self) end
 function methods:AddLine(text) self.lines = self.lines or {}; self.lines[#self.lines + 1] = text end
--- Giving a tooltip an owner starts it afresh, as in the game.
-function methods:SetOwner(owner) self.owner, self.lines = owner, {} end
+-- Giving a tooltip an owner starts it afresh, its anchors included, as in the
+-- game.
+function methods:SetOwner(owner, anchor) self.owner, self.anchorType, self.points, self.lines = owner, anchor, nil, {} end
 
 ------------------------------------------------------------------------
 -- Layout

@@ -238,6 +238,33 @@ describe("The result lines (#636)", function()
         assert.are.same({}, wow.errors)
     end)
 
+    -- The tooltip under the pointer after a click must not hide the line.
+    it("with the line above the button, the button's tooltip opens above the line, and as usual once it is under "
+        .. "the button again (white)", function()
+        gave()
+        local function hover()
+            button:GetScript("OnEnter")(button)
+            return _G.GameTooltip.anchorType
+        end
+        atHeight(0)
+        assert.are.equal("ANCHOR_NONE", hover())
+        local point, to, toPoint, _, y = _G.GameTooltip:GetPoint(1)
+        assert.are.same({ "BOTTOM", button, "TOP" }, { point, to, toPoint })
+        local mode = 2 + ns.BuffButton.MODE_LINES * wow.LINE_HEIGHT.GameFontHighlightSmall
+        assert.is_true(y >= mode + 2 + lineHeight(), "the tooltip is over the result line: " .. y)
+        slash("buffmode off")
+        wow.advance(0.1)
+        ns.BuffButton.Refresh()
+        hover()
+        y = select(5, _G.GameTooltip:GetPoint(1))
+        assert.are.equal(ns.BuffButton.RESULT_ROOM, y, "no mode line: just above the result line")
+        _G.UIParent.bottom, button.bottom = 0, 300
+        ns.BuffButton.Refresh()
+        assert.are.equal("ANCHOR_TOP", hover())
+        assert.are.equal(0, _G.GameTooltip:GetNumPoints())
+        assert.are.same({}, wow.errors)
+    end)
+
     it("an edge the game won't say keeps the line under the button (black)", function()
         gave()
         for _, bad in ipairs({ "nil", "secret", "string", "nan" }) do

@@ -1332,6 +1332,19 @@ test("with the buff button at the screen's bottom, its result line is on screen 
             report("LAYOUT result above at the bottom: edges can't be read here")
         end
 
+        -- The pointer on the button, as after a click: its tooltip opens
+        -- above the result line, never over it.
+        buffButton:GetScript("OnEnter")(buffButton)
+        local tipBottom, textTop = Measure(GameTooltip, "GetBottom"), Measure(buffButton.result, "GetTop")
+        if tipBottom and textTop then
+            report(("LAYOUT tooltip over the result line: its bottom %.0f, the line's top %.0f"):format(
+                tipBottom, textTop))
+            Expect(tipBottom >= textTop - 1, "the tooltip covers the result line")
+        else
+            report("LAYOUT tooltip over the result line: edges can't be read here")
+        end
+        buffButton:GetScript("OnLeave")(buffButton)
+
         States.DragButton("TOP", UIParent, "TOP", 0, 0)
         ResultLine(buffButton, "result at the top")
         Expect(rez:GetPoint(1) == "TOP", "the resurrect button didn't go below the buff button")
