@@ -40,7 +40,7 @@ For each session, keep: its issue, its branch and PR, who drives the PR (one dri
 
 ## Estimates
 
-The owner asked for this on 2027-01-01, after the coordinator gave #627 5 to 8 hours and it took 2 hours 19 minutes. It had scaled up from the number of upstream commits (388 took 1h36m, 3,000 took 4h42m, so 8,455 looked longer still). The commits weren't the work: what broke was a handful of scenarios, half of them from our own test harness, and that didn't grow with the commits.
+The owner asked for this on 2027-01-01, after the coordinator gave #627 5 to 8 hours and it took 2 hours 19 minutes. It had scaled up from the number of upstream commits (388 took 1h36m, 3,000 took 4h42m, so 8,455 looked longer still). The number of commits didn't predict the time. The work was what broke on the first run: 12 of 53 scenarios, half of them from our own test harness.
 
 **Start from the kind of PR,** not the size of what prompted it. Time from a PR opening to its merge, for the 126 PRs merged from #282 to #630, release PRs left out:
 
