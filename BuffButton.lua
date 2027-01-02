@@ -1573,7 +1573,8 @@ local function ReportRefusal(press, text)
         -- waits and nothing is said. The next press offers the same.
         ns.Diag.LogFolded("cooldown", "buffBack", "not ready yet: %s", press.spell)
         -- Nor a result: a line still showing stays the last one (#636).
-        if press.resultBefore then lastResultText = press.resultBefore end
+        -- Only over this press's own note: a newer result stays.
+        if press.failedNote and lastResultText == press.failedNote then lastResultText = press.resultBefore end
         BuffButton.Refresh()
         return
     end
@@ -1627,8 +1628,10 @@ function BuffButton.OnSpellcastFailed(unit, castGUID, spellId)
     if not press then return end
     local now = GetTime()
     press.sent, press.failed, press.failedAt = true, true, now
-    press.resultBefore = lastResultText
-    lastResultText = "the cast of " .. press.spell .. " failed"
+    -- Kept once, should the game say it twice (#636).
+    press.resultBefore = press.resultBefore or lastResultText
+    press.failedNote = "the cast of " .. press.spell .. " failed"
+    lastResultText = press.failedNote
     local recent = unclaimedError
     unclaimedError = nil
     if recent and recent.at >= press.lastHalfAt and now - recent.at <= BuffButton.ERROR_ANSWER_SECONDS then

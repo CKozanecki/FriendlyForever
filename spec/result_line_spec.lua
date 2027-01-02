@@ -106,6 +106,42 @@ describe("The result lines (#636)", function()
         end
     end)
 
+    -- One press answered, then `count` presses the game hasn't answered yet.
+    local function waiting(count)
+        druid()
+        wow.press(button)
+        local gave = button.result:GetText()
+        wow.state.castLatency = 60
+        local casts = {}
+        for i = 1, count do
+            wow.advance(0.1)
+            wow.press(button)
+            casts[i] = { guid = wow.lastCastGuid, id = wow.casts[#wow.casts].id }
+        end
+        return gave, casts
+    end
+
+    local function failed(cast) wow.fire("UNIT_SPELLCAST_FAILED", "player", cast.guid, cast.id) end
+
+    it("a cooldown press the game fails twice leaves the last result as it was (black)", function()
+        local gave, casts = waiting(1)
+        failed(casts[1])
+        failed(casts[1])
+        wow.uiError(GCD)
+        assert.are.equal(1, inStatus("last result: " .. gave))
+    end)
+
+    it("a result that arrives before a cooldown press's error text stays the last one (black)", function()
+        local gave, casts = waiting(2)
+        failed(casts[2])
+        wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", casts[1].guid, casts[1].id)
+        local newer = button.result:GetText()
+        assert.are_not.equal(gave, newer)
+        wow.uiError(GCD)
+        assert.are.equal(1, inStatus("last result: " .. newer))
+        assert.are.same({}, wow.errors)
+    end)
+
     it("the resurrect button leaves room for two lines of each result, and goes below when its own wouldn't fit "
         .. "above (white)", function()
         priest()
