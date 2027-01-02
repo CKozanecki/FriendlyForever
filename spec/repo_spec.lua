@@ -1,4 +1,4 @@
--- Spec: #49, #50, #65, #77, #80, #82, #89, #95, #103, #104, #106, #117, #118, #119, #122, #127, #130, #147, #153, #154, #170, #172, #173, #178, #182, #186, #197, #215, #218, #226, #229, #241, #242, #261, #318, #160, #309, #310, #164, #317, #347, #356, #360, #345, #308, #343, #367, #371, #375, #408, #415, #478, #491, #508, #492, #522, #527, #561, #569, #627
+-- Spec: #49, #50, #65, #77, #80, #82, #89, #95, #103, #104, #106, #117, #118, #119, #122, #127, #130, #147, #153, #154, #170, #172, #173, #178, #182, #186, #197, #215, #218, #226, #229, #241, #242, #261, #318, #160, #309, #310, #164, #317, #347, #356, #360, #345, #308, #343, #367, #371, #375, #408, #415, #478, #491, #508, #492, #522, #527, #561, #569, #627, #637
 -- Checks the GitHub workflows, the CurseForge packager config and the release
 -- scripts. Mistakes here only show up on GitHub or after a release ships, so
 -- they're caught here instead.
@@ -6186,10 +6186,8 @@ describe("Claude sessions' agents, knowledge and skills", function()
         end)
 
     -- The launch-day pass is complete (#197): a rule file never sends a session
-    -- to #50 to file an unconfirmed fact; it names the `quality` issue instead.
-    -- Each rule is pinned whole (a phrase that also sits elsewhere in the file
-    -- would still pass after the rule itself was deleted).
-    it("the rule files send unconfirmed game facts to a new quality issue, never to #50", function()
+    -- to #50 to file an unconfirmed fact.
+    it("the rule files never send a session to #50", function()
         local function flatten(path) return (wow.readFile(path):gsub("%s+", " ")) end
         for _, path in ipairs({ "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md",
             ".claude/agents/lua-architect.md", ".claude/agents/lua-tester.md" }) do
@@ -6206,21 +6204,120 @@ describe("Claude sessions' agents, knowledge and skills", function()
             assert.is_falsy(flat:find("#50%f[%D]"), path)
             assert.is_falsy(flat:find("/issues/50%f[%D]"), path)
         end
-        local agents = flatten("AGENTS.md")
-        for _, rule in ipairs({
-            "**Unconfirmed game facts:** the launch-day test pass is complete and its checks worked in game, "
-                .. "except four IDs on #207 and the Salvation, Mass Salvation and Revoke checks, removed by Blizzard (#208) (#50, closed; #197). A game fact that can only be checked in game and isn't confirmed yet "
-                .. "(spell IDs, role APIs and the like) goes on a new issue labelled `quality`, with the source "
-                .. "and how to check it in game. Don't reopen #50.",
-            "Document it in the ASSUMPTIONS block, with the new `quality` issue that says what to verify in game, "
-                .. "if it isn't confirmed.",
-        }) do
-            assert.is_truthy(agents:find(rule, 1, true), rule)
+        assert.is_truthy(flatten("AGENTS.md"):find("Don't reopen #50.", 1, true))
+    end)
+
+    -- Spec: #637. No ticket per unconfirmed game fact and no in-game pass per
+    -- release: CONTRIBUTING.md holds the rule, the others link to it.
+    describe("unconfirmed game facts (#637)", function()
+        local function flatten(text) return (text:gsub("%s+", " ")) end
+
+        -- What the old rules said, lower case. Any of these asks for a ticket or
+        -- an in-game check again.
+        local OLD = {
+            "new `quality` issue",
+            "new issue labelled `quality`",
+            "new issue labelled quality",
+            "how to check it in game",
+            "what to verify in game",
+            "check it in game or",
+            "tried in game (say where",
+            "defer a fact to an in-game check",
+        }
+
+        local function oldInstructions(text)
+            local flat, found = flatten(text):lower(), {}
+            for _, phrase in ipairs(OLD) do
+                if flat:find(phrase, 1, true) then found[#found + 1] = phrase end
+            end
+            for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+                if line:lower():find("^%s*%- %[.%].*in[ %-]game") then found[#found + 1] = line end
+            end
+            return found
         end
-        assert.is_truthy(flatten(".claude/agents/lua-architect.md"):find("Anything unconfirmed goes on a new issue "
-            .. "labelled `quality`, with its source and how to check it in game (#73, #74, #197).", 1, true))
-        assert.is_truthy(flatten(".claude/agents/lua-tester.md"):find("in the ASSUMPTIONS block, and if it is an "
-            .. "unconfirmed game fact, with a new `quality` issue that says how to check it in game", 1, true))
+
+        -- The rule files: every tracked file under .claude/ is among them, so a
+        -- new agent or skill is checked too.
+        local function ruleFiles()
+            local paths = { "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", ".github/pull_request_template.md",
+                "docs/ui-simulator.md", "docs/agent-facts.md", "docs/visual-style.md" }
+            local listed = assert(io.popen("cd '" .. wow.ROOT .. "' && git ls-files .claude .github/ISSUE_TEMPLATE"))
+            for path in listed:lines() do paths[#paths + 1] = path end
+            listed:close()
+            return paths
+        end
+
+        it("finds the old instructions when they come back (black)", function()
+            for _, text in ipairs({
+                "put anything unconfirmed on a new issue labelled `quality`",
+                "with the new\n`quality` issue that says",
+                "with the source and how to\r\ncheck it in game",
+                "- [ ] Tried in game (say where: beta) and what was checked:",
+                "- [x] Checked in game",
+                "defer a fact to an in-game check until",
+            }) do
+                assert.are_not.same({}, oldInstructions(text), text)
+            end
+            assert.are.same({}, oldInstructions("Tried in game (optional):\nThe owner confirmed it in game."))
+        end)
+
+        it("no rule file, skill, agent, doc or template has an old instruction (white)", function()
+            local paths, claude = ruleFiles(), 0
+            for _, path in ipairs(paths) do
+                if path:find("^%.claude/") then claude = claude + 1 end
+                assert.are.same({}, oldInstructions(wow.readFile(path)), path)
+            end
+            assert.is_true(claude >= 5, "the agents and skills were listed")
+        end)
+
+        it("CONTRIBUTING.md holds the whole rule, once (white)", function()
+            local text = wow.readFile("CONTRIBUTING.md"):gsub("\r\n", "\n")
+            local section = flatten(text:match("\n### Unconfirmed game facts\n(.-)\n##") or "")
+            for _, rule in ipairs({
+                "**No ticket for each unconfirmed game fact, and no in-game pass for a release** (the owner,"
+                    .. " 2027-01-02, #637).",
+                "This is the one place the rule is written; everything else links here.",
+                "**Research first:** the latest Forever patch notes and hotfixes, Blizzard's Forever UI code,"
+                    .. " Forever's spell data and Forever guides.",
+                "the code takes the pessimistic side and must work whichever way the fact turns out.",
+                "A feature that depends on the fact still works when it turns out false: it falls back, and never"
+                    .. " goes silent.",
+                "go in [`docs/forever-facts.md`](docs/forever-facts.md) and, where the simulated client models it,"
+                    .. " in the ASSUMPTIONS block of `spec/support/wow.lua`. No ticket is filed.",
+                "only when the answer needs the owner to run a game-testing agent: research can't settle it, and"
+                    .. " the code can't be made safe or useful either way. The ticket says why, and exactly what to run.",
+                "**Releases** never wait for, or ask for, an in-game test pass.",
+                "**Still issues:** a bug, and a fact that a patch changes (the Patch notes watcher files those).",
+            }) do
+                assert.is_truthy(section:find(rule, 1, true), rule)
+            end
+            local _, count = flatten(text):gsub("No ticket for each unconfirmed game fact", "")
+            assert.are.equal(1, count)
+        end)
+
+        it("the other rule files link to it and don't repeat it (white)", function()
+            local links = {
+                ["AGENTS.md"] = "(CONTRIBUTING.md#unconfirmed-game-facts)",
+                ["CLAUDE.md"] = "(CONTRIBUTING.md#unconfirmed-game-facts)",
+                [".claude/agents/lua-architect.md"] = "(../../CONTRIBUTING.md#unconfirmed-game-facts)",
+                [".claude/agents/lua-tester.md"] = "(../../CONTRIBUTING.md#unconfirmed-game-facts)",
+                ["docs/launch-day-runbook.md"] = "(../CONTRIBUTING.md#unconfirmed-game-facts)",
+                [".github/pull_request_template.md"] = "CONTRIBUTING.md's Unconfirmed game facts",
+            }
+            for path, link in pairs(links) do
+                local flat = flatten(wow.readFile(path))
+                assert.is_truthy(flat:find(link, 1, true), path)
+                assert.is_falsy(flat:find("game-testing agent", 1, true), path .. " repeats the rule")
+            end
+            local _, count = flatten(wow.readFile("AGENTS.md")):gsub("%(CONTRIBUTING%.md#unconfirmed%-game%-facts%)", "")
+            assert.are.equal(3, count, "AGENTS.md: specs, unconfirmed facts and the simulated client")
+        end)
+
+        it("the PR template asks about an in-game try only as optional information (white)", function()
+            local flat = flatten(wow.readFile(".github/pull_request_template.md"))
+            assert.is_truthy(flat:find("Optional information, never a condition", 1, true))
+            assert.is_truthy(flat:find("Tried in game (optional):", 1, true))
+        end)
     end)
 
     it("CLAUDE.md sends reviews to the agents and points to every knowledge file and skill", function()

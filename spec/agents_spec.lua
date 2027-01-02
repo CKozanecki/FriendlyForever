@@ -1,4 +1,4 @@
--- Spec: #183, #186, #217, #237, #345
+-- Spec: #183, #186, #217, #237, #345, #637
 -- The drift check for the agents' instruction files. AGENTS.md holds the rules
 -- every product follows; CLAUDE.md imports it and adds only Claude's own.
 -- Codex reads AGENTS.md (or an AGENTS.override.md, which Claude never reads)
@@ -116,8 +116,8 @@ describe("the agents' instruction files", function()
     it("CLAUDE.md records the owner's research rule once, under Models and effort (white)", function()
         local _, count = claude:gsub("Research facts with cheap `haiku` subagents", "")
         assert.are.equal(1, count)
-        assert.is_truthy(claude:find("doesn't guess, assume Classic values, or defer a fact to an in-game check until"
-            .. " the research is done", 1, true))
+        assert.is_truthy(claude:find("It doesn't guess or assume Classic values. What research can't settle is handled"
+            .. " as CONTRIBUTING.md's [Unconfirmed game facts](CONTRIBUTING.md#unconfirmed-game-facts) says.", 1, true))
         assert.is_falsy(agents:find("cheap `haiku` subagents", 1, true), "written once, not repeated in AGENTS.md")
     end)
 
